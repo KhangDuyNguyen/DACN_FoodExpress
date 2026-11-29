@@ -17,7 +17,7 @@ import Profile from './pages/customer/Profile'
 import Register from './pages/customer/Register'
 import RestaurantDetail from './pages/customer/RestaurantDetail'
 import RestaurantList from './pages/customer/RestaurantList'
-import VnPayReturn from './pages/customer/VnPayReturn'
+import PaymentReturn from './pages/customer/PaymentReturn'
 
 // Quản trị viên (Admin - Sầm Xuân Điệp)
 import AdminDriverApprovalPage from './pages/admin/AdminDriverApprovalPage'
@@ -61,7 +61,8 @@ export default function App() {
           <Route path="orders" element={<MyOrders />} />
           <Route path="orders/:id" element={<OrderTracking />} />
           <Route path="orders/:id/success" element={<OrderSuccess />} />
-          <Route path="payment/vnpay-return" element={<VnPayReturn />} />
+          <Route path="payment/vnpay-return" element={<PaymentReturn gateway="vnpay" />} />
+          <Route path="payment/momo-return" element={<PaymentReturn gateway="momo" />} />
           <Route path="profile" element={<Profile />} />
           <Route path="profile/addresses" element={<Addresses />} />
         </Route>
