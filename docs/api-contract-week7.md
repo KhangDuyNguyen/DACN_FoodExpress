@@ -53,6 +53,31 @@ Test: thiếu nhóm bắt buộc → 400; chọn quá `max_select` → 400; tùy
 - Theo bảng mã của tài liệu refund: `00` (nhận yêu cầu) và `94` (đã gửi yêu cầu trước đó, VNPay đang xử lý) → `refunds.COMPLETED`, `payments.REFUNDED`; `91` (không thấy giao dịch), `95` (giao dịch không thành công bên VNPay) → `REJECTED`, ghi log để admin xử lý tay; còn lại (lỗi mạng, sai chữ ký phản hồi, `99`...) → giữ `PENDING`, lần sau gửi lại.
 - Chi tiết đơn thêm `paymentStatus`: `PENDING` / `SUCCESS` / `FAILED` / `REFUNDING` (đang chờ hoàn) / `REFUNDED` / `REFUND_FAILED` (VNPay từ chối hoàn); COD = `null`. Web hiện "đã thanh toán", "đang hoàn tiền", "đã hoàn tiền".
 
+### Kết quả Module N (27/11)
+
+- `RefundService` (ghi yêu cầu khi hủy, gửi định kỳ), `RefundRepository`, `VnPayClient.refund`, chuỗi ký refund trong `VnPaySigner`. Test: chữ ký refund tính độc lập bằng openssl, nội dung yêu cầu refund (`VnPayClientTest`), 6 ca tích hợp (khách hủy, quán hủy, VNPay từ chối, lỗi mạng giữ PENDING, mã 94, tiền về sau khi đơn đã hủy, COD không hoàn).
+- Sửa tối thiểu 2 test có sẵn vì `OrderManagementService` / `OrderDetailResponse` có thêm tham số: `MerchantOrderControllerWebMvcTest`, `OrderEventListenerTest` (của Điệp, nhắn Điệp biết).
+
 ## Module O. Thanh toán MoMo sandbox
 
-Làm theo tài liệu chính thức của MoMo (sẽ tra lại khi bắt đầu, không đoán tham số): tạo giao dịch (chữ ký HMAC-SHA256), IPN, trang quay về hỏi lại MoMo, tự hủy đơn quá hạn và hoàn tiền dùng chung cách làm với VNPay. Khóa `MOMO_PARTNER_CODE`, `MOMO_ACCESS_KEY`, `MOMO_SECRET_KEY` đọc từ `.env` (đã có chỗ trong `.env.example`). Test dùng khóa giả, chưa có khóa thì đặt MoMo trả 409 giống VNPay.
+Nguồn: tài liệu MoMo API v2. Trang developers.momo.vn chặn truy cập từ máy này (403) nên đọc bản lưu trên web.archive.org: One-Time Payments (05/12/2025), Payment Notification (23/03/2025), Check Transaction Status (14/03/2026), Reverse & Refund (14/12/2025), List Result Codes (24/05/2026); đối chiếu thêm mã mẫu chính thức github.com/momo-wallet/payment (`python/MoMo.py`, `php/PayMoMo/ipn_momo.php`). Mọi chuỗi ký đều HMAC-SHA256, dạng `accessKey=..&amount=..&...` theo đúng danh sách trường của từng API (xếp theo tên a-z).
+
+| Bước | API MoMo | Cách làm |
+|---|---|---|
+| Tạo giao dịch | `POST {api}/create`, `requestType=captureWallet` | `orderId` = mã đơn, `amount` = tổng đơn (đồng, kiểu số). Gọi **trong** transaction đặt hàng: MoMo từ chối (`resultCode ≠ 0`) hoặc chưa cấu hình → 409, cả đơn rollback, giỏ còn nguyên. Thành công → trả `payUrl` để web chuyển khách sang MoMo. |
+| IPN | MoMo `POST` JSON tới `ipnUrl` | Kiểm tra chữ ký → mã đối tác → giao dịch → số tiền → đã xử lý chưa, rồi **trả 204** (tài liệu yêu cầu). Sai thì chỉ ghi log. |
+| Trang quay về | `GET /payment/momo-return?...` (cùng chữ ký với IPN) | Sai chữ ký → 400. Giao dịch còn chờ thì hỏi MoMo (`POST {api}/query`) rồi cập nhật — chạy localhost MoMo không gọi IPN tới được. |
+| Đơn chờ quá lâu | `query` | Mỗi phút hỏi MoMo các giao dịch chờ quá 16 phút; chỉ hủy khi MoMo trả mã thất bại cuối cùng (vd `1005` hết hạn), còn `1000` (đang chờ khách) thì để nguyên. |
+| Hoàn tiền | `POST {api}/refund` | Dùng chung `RefundService`. `orderId` mới `RF{id}-{mã đơn}`, `requestId` cố định (gửi lại vẫn là 1 yêu cầu), `transId` lấy từ IPN/query đã lưu. `0` → xong; `1081`, `1088` → từ chối; còn lại → gửi lại. |
+
+Mã kết quả (bảng List Result Codes): `0` thành công, `9000` đã xác nhận (thanh toán 1 bước coi như thành công) → đã trả; `1001–1007`, `1017`, `1026`, `4001`, `4002`, `4100` (Final Status = Yes) → không trả, hủy đơn; còn lại (`1000`, `7000`, `7002`, lỗi hệ thống) → để nguyên, hỏi lại sau.
+
+Cấu hình (`application.yml`, đọc từ `.env`): `MOMO_PARTNER_CODE`, `MOMO_ACCESS_KEY`, `MOMO_SECRET_KEY`; tùy chọn `MOMO_API_URL` (mặc định `https://test-payment.momo.vn/v2/gateway/api`), `MOMO_REDIRECT_URL`, `MOMO_IPN_URL` (phải là URL công khai, vd ngrok, thì MoMo mới gọi IPN được).
+
+Web: thêm lựa chọn "Thanh toán qua ví MoMo" ở trang thanh toán; trang `PaymentReturn` dùng chung cho VNPay và MoMo (`/payment/vnpay-return`, `/payment/momo-return`).
+
+### Kết quả Module O (27/11)
+
+- Test viết trước và chạy đỏ trước khi code: `MomoSignerTest` (3, giá trị mong đợi tính bằng openssl), `MomoClientTest` (3), `MomoPaymentIntegrationTest` (9: tạo đơn, MoMo từ chối tạo → rollback, IPN thành công 1 lần, IPN sai chữ ký/sai tiền/không có đơn, IPN thất bại hủy đơn, trang quay về hỏi MoMo, URL bị sửa → 400, đơn quá hạn, hoàn tiền qua MoMo).
+- Đã thử trên app: trang thanh toán có lựa chọn MoMo, nút "Đặt hàng và thanh toán MoMo"; chưa có khóa thì báo "Hệ thống chưa cấu hình MoMo…" và giữ giỏ; URL quay về bị giả → "Sai chữ ký MoMo…".
+- **Chưa thử với sandbox thật** (chưa có khóa MoMo, VNPay trong `.env`).
