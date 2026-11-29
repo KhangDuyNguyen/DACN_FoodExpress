@@ -51,10 +51,10 @@ public class VnPayCleanupScheduler {
         try {
             int finished = refundService.sendPendingRefunds();
             if (finished > 0) {
-                log.info("Da co ket qua {} yeu cau hoan tien VNPay", finished);
+                log.info("Da co ket qua {} yeu cau hoan tien (VNPay, MoMo)", finished);
             }
         } catch (RuntimeException ex) {
-            log.error("Loi khi gui yeu cau hoan tien VNPay", ex);
+            log.error("Loi khi gui yeu cau hoan tien", ex);
         }
     }
 }
