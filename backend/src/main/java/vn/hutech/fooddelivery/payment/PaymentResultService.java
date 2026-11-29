@@ -13,18 +13,15 @@ import vn.hutech.fooddelivery.order.event.OrderStatusChangedEvent;
 
 /**
  * Ghi ket qua thanh toan vao database trong MOT transaction: bang payments va trang thai don + lich su.
- * Dung chung cho IPN va cho lan hoi lai VNPay (querydr) khi khach quay ve; tu tuan 7 ghi ca ket qua hoan tien.
+ * Dung chung cho VNPay va MoMo (tuan 7): IPN, lan hoi lai cong thanh toan khi khach quay ve; ghi ca ket qua hoan tien.
  *
- * Tach thanh class rieng vi VnPayService goi ham nay sau khi goi HTTP sang VNPay: goi 1 ham @Transactional
- * ngay trong cung class thi Spring KHONG mo transaction (khong di qua proxy), con goi sang bean khac thi co.
+ * Tach thanh class rieng vi VnPayService / MomoService goi ham nay sau khi goi HTTP sang cong thanh toan: goi 1 ham
+ * @Transactional ngay trong cung class thi Spring KHONG mo transaction (khong di qua proxy), goi sang bean khac thi co.
  */
 @Service
 public class PaymentResultService {
 
     private static final Logger log = LoggerFactory.getLogger(PaymentResultService.class);
-
-    /** Ly do hoan tien khi tien ve sau luc don da bi huy. */
-    static final String LATE_PAYMENT_REASON = "Đơn đã hủy trước khi nhận được tiền VNPay";
 
     private final PaymentRepository paymentRepository;
     private final RefundRepository refundRepository;
@@ -40,9 +37,9 @@ public class PaymentResultService {
     }
 
     /**
-     * @param success true = VNPay xac nhan da tru tien
-     * @param code    ma ket qua VNPay (vnp_ResponseCode), ghi vao ly do huy khi that bai
-     * @param payload du lieu VNPay tra ve (JSON), luu de doi soat
+     * @param success true = cong thanh toan xac nhan da tru tien
+     * @param code    ma ket qua cua cong (VNPay: vnp_ResponseCode, MoMo: resultCode), ghi vao ly do huy khi that bai
+     * @param payload du lieu cong thanh toan tra ve (JSON), luu de doi soat va de hoan tien sau nay
      * @return false neu giao dich da duoc xu ly truoc do (khong lam gi them)
      */
     @Transactional
@@ -56,14 +53,14 @@ public class PaymentResultService {
         if (success) {
             placePaidOrder(order, payment);
         } else {
-            cancelUnpaidOrder(order, "Thanh toán VNPay không thành công (mã " + code + ")");
+            cancelUnpaidOrder(order, "Thanh toán " + gatewayName(payment) + " không thành công (mã " + code + ")");
         }
         return true;
     }
 
     /**
      * Ghi ket qua hoan tien (tuan 7) trong 1 transaction:
-     * VNPay nhan -> refunds COMPLETED va payments REFUNDED; VNPay tu choi -> refunds REJECTED
+     * cong thanh toan nhan -> refunds COMPLETED va payments REFUNDED; cong tu choi -> refunds REJECTED
      * (giao dich van SUCCESS, admin xu ly tay).
      */
     @Transactional
@@ -80,13 +77,15 @@ public class PaymentResultService {
     private void placePaidOrder(OrderRow order, PaymentRow payment) {
         if (orderRepository.updateStatus(order.id(), "PENDING_PAYMENT", "PLACED", null) == 0) {
             // Tien da ve nhung don khong con cho thanh toan nua (vd da bi huy): khong mo lai don,
-            // ghi yeu cau hoan tien; tac vu dinh ky se gui sang VNPay (RefundService)
-            log.warn("Don {} da duoc VNPay xac nhan thanh toan nhung dang o trang thai {}, tao yeu cau hoan tien",
+            // ghi yeu cau hoan tien; tac vu dinh ky se gui sang cong thanh toan (RefundService)
+            log.warn("Don {} da duoc xac nhan thanh toan nhung dang o trang thai {}, tao yeu cau hoan tien",
                     order.id(), order.status());
-            refundRepository.insertPending(payment.id(), payment.amount(), LATE_PAYMENT_REASON);
+            refundRepository.insertPending(payment.id(), payment.amount(),
+                    "Đơn đã hủy trước khi nhận được tiền " + gatewayName(payment));
             return;
         }
-        orderRepository.insertStatusHistory(order.id(), "PLACED", order.customerId(), "Đã thanh toán VNPay");
+        orderRepository.insertStatusHistory(order.id(), "PLACED", order.customerId(),
+                "Đã thanh toán " + gatewayName(payment));
         events.publishEvent(new OrderStatusChangedEvent(order.id(), order.restaurantId(), order.customerId(),
                 "PENDING_PAYMENT", "PLACED", order.customerId()));
         // Ben nghe dung AFTER_COMMIT: chi chay khi transaction nay commit (giong luc dat don COD)
@@ -107,5 +106,10 @@ public class PaymentResultService {
         orderRepository.insertStatusHistory(order.id(), "CANCELLED", order.customerId(), reason);
         events.publishEvent(new OrderStatusChangedEvent(order.id(), order.restaurantId(), order.customerId(),
                 "PENDING_PAYMENT", "CANCELLED", order.customerId()));
+    }
+
+    /** Ten cong thanh toan de ghi ly do huy, lich su: MOMO -> "MoMo", VNPAY -> "VNPay". */
+    private static String gatewayName(PaymentRow payment) {
+        return "MOMO".equals(payment.method()) ? "MoMo" : "VNPay";
     }
 }

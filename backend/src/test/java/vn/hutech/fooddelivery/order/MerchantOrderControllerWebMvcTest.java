@@ -127,13 +127,13 @@ class MerchantOrderControllerWebMvcTest {
 
         @Bean
         OrderService orderService(OrderRepository orderRepository) {
-            return new OrderService(null, orderRepository, null, null, null);
+            return new OrderService(null, orderRepository, null, null, null, null);
         }
 
         /** Hoan tien (Khang, tuan 7): API danh sach don khong dung toi, chi can co bean de tao OrderManagementService. */
         @Bean
         RefundService refundService() {
-            return new RefundService(null, null, null, null, null);
+            return new RefundService(null, null, null, null, null, null, null);
         }
     }
 

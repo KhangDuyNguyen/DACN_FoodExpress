@@ -10,7 +10,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 /**
  * Tac vu dinh ky cua VNPay, moi phut:
  *   - xu ly cac don VNPay qua han thanh toan (khach bo ngang trang VNPay): VnPayService.settleExpiredPayments;
- *   - gui cac yeu cau hoan tien dang cho sang VNPay (tuan 7): RefundService.sendPendingRefunds.
+ *   - gui cac yeu cau hoan tien dang cho (ca VNPay va MoMo, tuan 7): RefundService.sendPendingRefunds.
  * Bat mac dinh; tat bang app.vnpay.cleanup.enabled=false (bien moi truong VNPAY_CLEANUP_ENABLED=false).
  * Logic nam trong cac service de test goi thang duoc, lop nay chi lo hen gio.
  */

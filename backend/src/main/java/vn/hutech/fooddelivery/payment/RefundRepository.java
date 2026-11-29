@@ -40,27 +40,32 @@ public class RefundRepository {
     }
 
     /**
-     * Yeu cau hoan tien VNPay dang cho gui, cu nhat truoc, kem thong tin giao dich goc.
-     * vnp_TransactionNo lay tu du lieu VNPay da luu luc thanh toan thanh cong (payments.gateway_payload, kieu JSON):
+     * Yeu cau hoan tien dang cho gui (VNPay va MoMo), cu nhat truoc, kem thong tin giao dich goc.
+     * Ma giao dich phia cong thanh toan lay tu du lieu cong da gui luc thanh toan thanh cong
+     * (payments.gateway_payload, kieu JSON): VNPay la truong vnp_TransactionNo, MoMo la truong transId.
      * JSON_EXTRACT lay gia tri theo ten truong, JSON_UNQUOTE bo dau ngoac kep.
      */
-    public List<RefundRow> findPendingVnPay(int limit) {
+    public List<RefundRow> findPending(int limit) {
         String sql = """
-                SELECT r.id, r.payment_id, r.amount, p.transaction_ref, p.created_at,
-                       JSON_UNQUOTE(JSON_EXTRACT(p.gateway_payload, '$.vnp_TransactionNo')) AS vnp_transaction_no
+                SELECT r.id, r.payment_id, p.method, r.amount, p.transaction_ref, p.created_at,
+                       CASE p.method
+                         WHEN 'VNPAY' THEN JSON_UNQUOTE(JSON_EXTRACT(p.gateway_payload, '$.vnp_TransactionNo'))
+                         WHEN 'MOMO' THEN JSON_UNQUOTE(JSON_EXTRACT(p.gateway_payload, '$.transId'))
+                       END AS gateway_transaction_no
                 FROM refunds r
                 JOIN payments p ON p.id = r.payment_id
-                WHERE r.status = 'PENDING' AND p.method = 'VNPAY'
+                WHERE r.status = 'PENDING'
                 ORDER BY r.id
                 LIMIT :limit
                 """;
         return jdbc.query(sql, Map.of("limit", limit), (rs, i) -> new RefundRow(
                 rs.getLong("id"),
                 rs.getLong("payment_id"),
+                rs.getString("method"),
                 rs.getBigDecimal("amount"),
                 rs.getString("transaction_ref"),
                 rs.getObject("created_at", LocalDateTime.class),
-                rs.getString("vnp_transaction_no")
+                rs.getString("gateway_transaction_no")
         ));
     }
 

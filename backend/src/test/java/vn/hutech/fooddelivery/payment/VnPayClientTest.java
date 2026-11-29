@@ -22,7 +22,7 @@ class VnPayClientTest {
                 "https://sandbox.vnpayment.vn/merchant_webapi/api/transaction",
                 "http://localhost:5173/payment/vnpay-return"));
         // Don 60.000d, tra tien luc 09:30:05 ngay 27/11/2026, ma giao dich VNPay 14226112
-        RefundRow refund = new RefundRow(7, 3, new BigDecimal("60000"), "FD261127000001",
+        RefundRow refund = new RefundRow(7, 3, "VNPAY", new BigDecimal("60000"), "FD261127000001",
                 LocalDateTime.of(2026, 11, 27, 9, 30, 5), "14226112");
 
         Map<String, String> body = client.refundRequest(refund);

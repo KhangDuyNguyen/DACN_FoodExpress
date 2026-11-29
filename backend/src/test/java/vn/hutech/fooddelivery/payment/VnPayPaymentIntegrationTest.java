@@ -177,7 +177,8 @@ class VnPayPaymentIntegrationTest {
     @Test
     void unsupportedPaymentMethodIsRejected() throws Exception {
         String customer = login("0911000001");
-        String body = prepareCartAndOrderBody(customer, "MOMO");
+        // Tuan 7 da ho tro MoMo: dung 1 cach thanh toan khong ho tro de kiem tra
+        String body = prepareCartAndOrderBody(customer, "ZALOPAY");
         mockMvc.perform(post("/api/orders").header("Authorization", customer)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
