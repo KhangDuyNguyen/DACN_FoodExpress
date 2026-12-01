@@ -8,6 +8,7 @@ import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
 
 import java.math.BigDecimal;
 import java.net.InetAddress;
@@ -73,6 +74,12 @@ public class VnPayClient {
             if (response == null) {
                 return QueryResult.unknown();
             }
+            if (response.get("vnp_SecureHash") == null) {
+                // Loi khong kem chu ky, vd {"vnp_ResponseCode":"99","vnp_Message":"Unexpected error"}: chua ro ket qua
+                log.warn("VNPay tra loi querydr giao dich {} bang loi {} ({}), khong kem chu ky",
+                        txnRef, response.get("vnp_ResponseCode"), response.get("vnp_Message"));
+                return QueryResult.unknown();
+            }
             // Kiem tra phan hoi dung la cua VNPay (ky bang cung khoa bi mat)
             String expected = VnPaySigner.hmacSha512(props.hashSecret(), VnPaySigner.queryResponseData(response));
             if (!VnPaySigner.sameHash(expected, text(response.get("vnp_SecureHash")))) {
@@ -82,7 +89,7 @@ public class VnPayClient {
             return new QueryResult(text(response.get("vnp_ResponseCode")), text(response.get("vnp_TransactionStatus")),
                     text(response.get("vnp_Amount")), response);
         } catch (RestClientException ex) {
-            log.warn("Khong goi duoc querydr cua VNPay cho giao dich {}: {}", txnRef, ex.getMessage());
+            log.warn("Khong goi duoc querydr cua VNPay cho giao dich {}: {}", txnRef, shortError(ex));
             return QueryResult.unknown();
         }
     }
@@ -104,6 +111,11 @@ public class VnPayClient {
             if (response == null) {
                 return RefundResult.unknown();
             }
+            if (response.get("vnp_SecureHash") == null) {
+                log.warn("VNPay tra loi refund giao dich {} bang loi {} ({}), khong kem chu ky",
+                        refund.transactionRef(), response.get("vnp_ResponseCode"), response.get("vnp_Message"));
+                return RefundResult.unknown();
+            }
             String expected = VnPaySigner.hmacSha512(props.hashSecret(), VnPaySigner.refundResponseData(response));
             if (!VnPaySigner.sameHash(expected, text(response.get("vnp_SecureHash")))) {
                 log.warn("Phan hoi refund cua giao dich {} sai chu ky, bo qua", refund.transactionRef());
@@ -112,7 +124,7 @@ public class VnPayClient {
             return new RefundResult(text(response.get("vnp_ResponseCode")),
                     text(response.get("vnp_TransactionStatus")), response);
         } catch (RestClientException ex) {
-            log.warn("Khong goi duoc refund cua VNPay cho giao dich {}: {}", refund.transactionRef(), ex.getMessage());
+            log.warn("Khong goi duoc refund cua VNPay cho giao dich {}: {}", refund.transactionRef(), shortError(ex));
             return RefundResult.unknown();
         }
     }
@@ -153,6 +165,14 @@ public class VnPayClient {
         static RefundResult unknown() {
             return new RefundResult("99", null, Map.of());
         }
+    }
+
+    /** Loi goi API ngan gon: loi HTTP chi ghi ma (tuan 7: sandbox tra loi 500 kem ca trang HTML dai). */
+    private static String shortError(RestClientException ex) {
+        if (ex instanceof RestClientResponseException http) {
+            return "HTTP " + http.getStatusCode().value();
+        }
+        return ex.getMessage();
     }
 
     /** IP cua may chu goi API (tai lieu querydr yeu cau vnp_IpAddr la IP may chu, khong phai cua khach). */
