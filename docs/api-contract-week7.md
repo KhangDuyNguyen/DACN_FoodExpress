@@ -81,3 +81,29 @@ Web: thêm lựa chọn "Thanh toán qua ví MoMo" ở trang thanh toán; trang 
 - Test viết trước và chạy đỏ trước khi code: `MomoSignerTest` (3, giá trị mong đợi tính bằng openssl), `MomoClientTest` (3), `MomoPaymentIntegrationTest` (9: tạo đơn, MoMo từ chối tạo → rollback, IPN thành công 1 lần, IPN sai chữ ký/sai tiền/không có đơn, IPN thất bại hủy đơn, trang quay về hỏi MoMo, URL bị sửa → 400, đơn quá hạn, hoàn tiền qua MoMo).
 - Đã thử trên app: trang thanh toán có lựa chọn MoMo, nút "Đặt hàng và thanh toán MoMo"; chưa có khóa thì báo "Hệ thống chưa cấu hình MoMo…" và giữ giỏ; URL quay về bị giả → "Sai chữ ký MoMo…".
 - **Chưa thử với sandbox thật** (chưa có khóa MoMo, VNPay trong `.env`).
+
+## Thử với sandbox thật (01/12)
+
+### VNPay
+
+Khóa đăng ký ngày 01/12 tại https://pay.vnpaytest.vn/dev-registration (trang tài liệu chính thức dẫn tới), VNPay gửi `vnp_TmnCode`, `vnp_HashSecret` qua email.
+
+- **Địa chỉ mới:** tài khoản đăng ký mới nằm ở môi trường `sandbox.vnpaytest.vn`. Email VNPay ghi URL thanh toán `https://sandbox.vnpaytest.vn/paymentv2/vpcpay.html`, trong khi tài liệu vẫn ghi `sandbox.vnpayment.vn`. Đã đổi mặc định của `VNPAY_PAY_URL` theo email.
+- **Thanh toán chạy được:** đặt đơn 72.000đ, trả bằng thẻ test NCB (trang vnpay-demo). Trang thanh toán mở đúng, tức mã website và chữ ký đúng. VNPay báo `00`, web quay về kiểm chữ ký đúng.
+- **querydr hỏng:** API querydr của sandbox trả `{"vnp_ResponseCode":"99","vnp_Message":"Unexpected error"}` (không ký) cho mọi yêu cầu, ở cả `sandbox.vnpayment.vn` lẫn `sandbox.vnpaytest.vn`. Kể cả yêu cầu cố tình sai mã website hay sai chữ ký cũng nhận 99, trong khi bảng mã của tài liệu ghi phải là 02 / 97.
+- **refund hỏng:** API refund trả HTTP 500 kèm trang HTML "trang không tồn tại". Đây là lỗi phía VNPay, code không sửa được.
+- **Hệ quả:** chạy localhost thì VNPay không gọi IPN tới được, querydr cũng không trả lời, nên đơn đã trả tiền kẹt ở "Chờ thanh toán".
+- **Cách sửa (Khang đồng ý):**
+  - Trang quay về vẫn hỏi querydr trước. querydr trả `00` thì làm theo VNPay; ví dụ `01` (chưa xong) thì tiếp tục chờ.
+  - VNPay không trả lời rõ (mã khác `00`: `91`, `99`, lỗi mạng, phản hồi không ký) thì xử lý tham số quay về **y như IPN** (`handleIpn`).
+  - Cách này an toàn vì IPN và URL quay về mang cùng tham số, cùng chữ ký HMAC-SHA512, và chữ ký đã được kiểm ở bước đầu; không có khóa bí mật thì không giả được. Vẫn kiểm số tiền và trạng thái `PENDING` như IPN.
+- **Thử lại sau khi sửa:**
+  - Đơn chuyển sang "Chờ xác nhận · Đã thanh toán VNPay".
+  - Hủy đơn thì tạo yêu cầu hoàn tiền, đơn hiện "đang hoàn tiền".
+  - Tác vụ mỗi phút gửi refund nhưng VNPay trả 500, nên yêu cầu giữ `PENDING` và được gửi lại khi VNPay chạy lại (đúng thiết kế Module N).
+- **Log:**
+  - Phản hồi lỗi không ký giờ ghi `VNPay tra loi ... bang loi 99 (...)` thay vì "sai chu ky", vì log cũ dễ làm tưởng khóa sai.
+  - Lỗi HTTP chỉ ghi mã; trước đây in cả trang HTML mỗi phút.
+- **Test:**
+  - `returnPageDoesNotTrustUrlWhenVnPayCannotConfirm` đổi thành `returnPageHandlesSignedUrlLikeIpnWhenVnPayCannotAnswer`: chữ ký đúng nhưng sai số tiền thì vẫn chờ; đúng hết thì xác nhận; URL bị sửa thì 400.
+  - Thêm `returnPageKeepsWaitingWhenVnPaySaysTransactionNotFinished`.
