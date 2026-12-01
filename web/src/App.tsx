@@ -14,10 +14,11 @@ import MyOrders from './pages/customer/MyOrders'
 import NotificationsPage from './pages/customer/NotificationsPage'
 import OrderSuccess from './pages/customer/OrderSuccess'
 import OrderTracking from './pages/customer/OrderTracking'
+import Profile from './pages/customer/Profile'
 import Register from './pages/customer/Register'
 import RestaurantDetail from './pages/customer/RestaurantDetail'
 import RestaurantList from './pages/customer/RestaurantList'
-import VnPayReturn from './pages/customer/VnPayReturn'
+import PaymentReturn from './pages/customer/PaymentReturn'
 
 // Quản trị viên (Admin - Sầm Xuân Điệp)
 import AdminDriverApprovalPage from './pages/admin/AdminDriverApprovalPage'
@@ -25,6 +26,10 @@ import AdminMerchantApprovalPage from './pages/admin/AdminMerchantApprovalPage'
 import AdminOverviewPage from './pages/admin/AdminOverviewPage'
 import AdminSupportPage from './pages/admin/AdminSupportPage'
 import AdminVoucherPage from './pages/admin/AdminVoucherPage'
+// Quản trị viên (phần của Khang: người dùng, đơn toàn sàn, phí ship)
+import AdminDeliveryFeesPage from './pages/admin/AdminDeliveryFeesPage'
+import AdminOrdersPage from './pages/admin/AdminOrdersPage'
+import AdminUsersPage from './pages/admin/AdminUsersPage'
 
 // Cửa hàng (Merchant)
 import MenuManagement from './pages/merchant/MenuManagement'
@@ -59,7 +64,9 @@ export default function App() {
           <Route path="notifications" element={<NotificationsPage />} />
           <Route path="orders/:id" element={<OrderTracking />} />
           <Route path="orders/:id/success" element={<OrderSuccess />} />
-          <Route path="payment/vnpay-return" element={<VnPayReturn />} />
+          <Route path="payment/vnpay-return" element={<PaymentReturn gateway="vnpay" />} />
+          <Route path="payment/momo-return" element={<PaymentReturn gateway="momo" />} />
+          <Route path="profile" element={<Profile />} />
           <Route path="profile/addresses" element={<Addresses />} />
         </Route>
       </Route>
@@ -93,6 +100,9 @@ export default function App() {
           <Route path="merchants-approval" element={<AdminMerchantApprovalPage />} />
           <Route path="drivers-approval" element={<AdminDriverApprovalPage />} />
           <Route path="support" element={<AdminSupportPage />} />
+          <Route path="users" element={<AdminUsersPage />} />
+          <Route path="orders" element={<AdminOrdersPage />} />
+          <Route path="delivery-fees" element={<AdminDeliveryFeesPage />} />
         </Route>
       </Route>
     </Routes>

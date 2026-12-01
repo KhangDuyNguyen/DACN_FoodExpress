@@ -3,6 +3,7 @@ package vn.hutech.fooddelivery.payment;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -42,18 +43,20 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Thanh toan VNPay (Module I): dat don VNPay, IPN, trang quay ve.
+ * Thanh toan VNPay (Module I): dat don VNPay, IPN, trang quay ve; tu huy don qua han (L); hoan tien (N).
  * Dung khoa gia (khong phai khoa sandbox that). Hai phan ben ngoai duoc thay bang mock:
  *   - VnPayClient: goi API querydr cua VNPay (test khong goi Internet);
  *   - AssignmentService (cua An): de kiem tra co/khong moi tai xe.
@@ -66,7 +69,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "app.vnpay.tmn-code=" + VnPayPaymentIntegrationTest.TMN_CODE,
         "app.vnpay.hash-secret=" + VnPayPaymentIntegrationTest.SECRET,
         "app.vnpay.pay-url=https://sandbox.vnpayment.vn/paymentv2/vpcpay.html",
-        "app.vnpay.return-url=http://localhost:5173/payment/vnpay-return"
+        "app.vnpay.return-url=http://localhost:5173/payment/vnpay-return",
+        // Tat tac vu quet dinh ky; test goi thang vnPayService.settleExpiredPayments() cho chu dong
+        "app.vnpay.cleanup.enabled=false"
 })
 @AutoConfigureMockMvc
 @Testcontainers
@@ -94,6 +99,12 @@ class VnPayPaymentIntegrationTest {
 
     @MockitoBean
     VnPayClient vnPayClient;
+
+    @Autowired
+    VnPayService vnPayService;
+
+    @Autowired
+    RefundService refundService;
 
     @MockitoSpyBean
     SimpMessagingTemplate realtime;
@@ -172,7 +183,8 @@ class VnPayPaymentIntegrationTest {
     @Test
     void unsupportedPaymentMethodIsRejected() throws Exception {
         String customer = login("0911000001");
-        String body = prepareCartAndOrderBody(customer, "MOMO");
+        // Tuan 7 da ho tro MoMo: dung 1 cach thanh toan khong ho tro de kiem tra
+        String body = prepareCartAndOrderBody(customer, "ZALOPAY");
         mockMvc.perform(post("/api/orders").header("Authorization", customer)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
@@ -321,22 +333,30 @@ class VnPayPaymentIntegrationTest {
     }
 
     @Test
-    void returnPageDoesNotTrustUrlWhenVnPayCannotConfirm() throws Exception {
+    void returnPageHandlesSignedUrlLikeIpnWhenVnPayCannotAnswer() throws Exception {
         JsonNode order = placeOrder(login("0911000001"), "VNPAY");
         long orderId = order.get("id").asLong();
         String code = order.get("code").asText();
         String amount = vnpAmount(order);
-        // VNPay khong tra loi duoc (loi mang, sai chu ky phan hoi...): khong doi gi, cho IPN
+        // VNPay khong tra loi ro (sandbox tra 99 cho moi querydr, loi mang...): xu ly tham so quay ve nhu IPN
         when(vnPayClient.queryTransaction(any(), any())).thenReturn(new VnPayClient.QueryResult(
                 "99", null, null, Map.of()));
 
-        // URL quay ve noi "thanh cong" nhung server KHONG tin, van cho
-        callReturn(vnpayResult(code, amount, "00", "00"))
+        // Chu ky dung nhung so tien khac giao dich: khong xac nhan, van cho (giong IPN tra ma 04)
+        callReturn(vnpayResult(code, "100", "00", "00"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.paymentStatus").value("PENDING"))
                 .andExpect(jsonPath("$.success").value(false));
         assertEquals("PENDING_PAYMENT", orderStatus(orderId));
         verify(assignmentService, never()).createOffer(anyLong());
+
+        // Chu ky dung, dung so tien, ma 00/00: xac nhan y nhu khi nhan IPN
+        callReturn(vnpayResult(code, amount, "00", "00"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paymentStatus").value("SUCCESS"))
+                .andExpect(jsonPath("$.success").value(true));
+        assertEquals("PLACED", orderStatus(orderId));
+        verify(assignmentService).createOffer(orderId);
 
         // URL quay ve bi sua -> 400, khong hoi VNPay
         clearInvocations(vnPayClient);
@@ -349,11 +369,29 @@ class VnPayPaymentIntegrationTest {
     }
 
     @Test
+    void returnPageKeepsWaitingWhenVnPaySaysTransactionNotFinished() throws Exception {
+        JsonNode order = placeOrder(login("0911000001"), "VNPAY");
+        long orderId = order.get("id").asLong();
+        String code = order.get("code").asText();
+        String amount = vnpAmount(order);
+        // VNPay tra loi ro: co giao dich nhung chua xong (01) -> nghe VNPay, khong dung tham so tren URL
+        when(vnPayClient.queryTransaction(any(), any())).thenReturn(new VnPayClient.QueryResult(
+                "00", "01", amount, Map.of("vnp_TransactionStatus", "01")));
+
+        callReturn(vnpayResult(code, amount, "00", "00"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paymentStatus").value("PENDING"))
+                .andExpect(jsonPath("$.success").value(false));
+        assertEquals("PENDING_PAYMENT", orderStatus(orderId));
+        verify(assignmentService, never()).createOffer(anyLong());
+    }
+
+    @Test
     void returnPageCancelsOrderWhenCustomerCancelledAndVnPayHasNoTransaction() throws Exception {
         JsonNode order = placeOrder(login("0911000001"), "VNPAY");
         long orderId = order.get("id").asLong();
         String code = order.get("code").asText();
-        // 91 = VNPay khong co giao dich nao voi ma nay -> chac chan chua ai bi tru tien
+        // 91 = VNPay khong thay giao dich -> dung tham so quay ve (co chu ky) nhu IPN: khach bam huy (24) -> huy don
         when(vnPayClient.queryTransaction(any(), any())).thenReturn(new VnPayClient.QueryResult(
                 "91", null, null, Map.of("vnp_ResponseCode", "91")));
 
@@ -365,6 +403,248 @@ class VnPayPaymentIntegrationTest {
 
         assertEquals("CANCELLED", orderStatus(orderId));
         assertEquals("FAILED", paymentOf(orderId).get("status"));
+    }
+
+    // ----- Tu huy don qua han thanh toan (Module L, tuan 6) -----
+
+    @Test
+    void expiredUnpaidOrderIsCancelledAfterAskingVnPay() throws Exception {
+        JsonNode order = placeOrder(login("0911000001"), "VNPAY");
+        long orderId = order.get("id").asLong();
+        String code = order.get("code").asText();
+        makeOverdue(orderId);
+        // 91 = VNPay khong co giao dich nao voi ma nay: chac chan chua ai bi tru tien
+        when(vnPayClient.queryTransaction(eq(code), any())).thenReturn(new VnPayClient.QueryResult(
+                "91", null, null, Map.of("vnp_ResponseCode", "91")));
+
+        assertEquals(1, vnPayService.settleExpiredPayments());
+
+        verify(vnPayClient).queryTransaction(eq(code), any());
+        assertEquals("CANCELLED", orderStatus(orderId));
+        // Ma 11 cua VNPay = "Đã hết hạn chờ thanh toán"
+        assertEquals("Thanh toán VNPay không thành công (mã 11)", jdbc.queryForObject(
+                "SELECT cancel_reason FROM orders WHERE id = :id", Map.of("id", orderId), String.class));
+        assertEquals("FAILED", paymentOf(orderId).get("status"));
+        verify(assignmentService, never()).createOffer(anyLong());
+    }
+
+    @Test
+    void expiredOrderThatVnPaySaysIsPaidIsConfirmedNotCancelled() throws Exception {
+        JsonNode order = placeOrder(login("0911000001"), "VNPAY");
+        long orderId = order.get("id").asLong();
+        String code = order.get("code").asText();
+        makeOverdue(orderId);
+        // Khach tra sat gio nhung IPN chua toi: VNPay bao da tra -> xac nhan don, khong huy nham
+        when(vnPayClient.queryTransaction(eq(code), any())).thenReturn(new VnPayClient.QueryResult(
+                "00", "00", vnpAmount(order), Map.of("vnp_TransactionStatus", "00")));
+
+        assertEquals(1, vnPayService.settleExpiredPayments());
+
+        assertEquals("PLACED", orderStatus(orderId));
+        assertEquals("SUCCESS", paymentOf(orderId).get("status"));
+        verify(assignmentService).createOffer(orderId);
+    }
+
+    @Test
+    void freshOrdersAndUnreachableVnPayAreLeftAlone() throws Exception {
+        JsonNode fresh = placeOrder(login("0911000001"), "VNPAY");
+        JsonNode overdue = placeOrder(login("0911000001"), "VNPAY");
+        makeOverdue(overdue.get("id").asLong());
+        // VNPay khong tra loi duoc (loi mang, sai chu ky...): de nguyen, lan quet sau hoi lai
+        when(vnPayClient.queryTransaction(any(), any())).thenReturn(new VnPayClient.QueryResult(
+                "99", null, null, Map.of()));
+
+        assertEquals(0, vnPayService.settleExpiredPayments());
+
+        // Don moi tao chua qua han: khong hoi VNPay
+        verify(vnPayClient, never()).queryTransaction(eq(fresh.get("code").asText()), any());
+        assertEquals("PENDING_PAYMENT", orderStatus(fresh.get("id").asLong()));
+        assertEquals("PENDING_PAYMENT", orderStatus(overdue.get("id").asLong()));
+        assertEquals("PENDING", paymentOf(overdue.get("id").asLong()).get("status"));
+
+        // Tra lai thoi diem cu de giao dich nay khong lam lech so dem cua test khac (test chay khong theo thu tu co dinh)
+        jdbc.update("UPDATE payments SET created_at = created_at + INTERVAL 20 MINUTE WHERE order_id = :id",
+                Map.of("id", overdue.get("id").asLong()));
+    }
+
+    // ----- Hoan tien VNPay (Module N, tuan 7) -----
+
+    @Test
+    void cancellingPaidOrderCreatesRefundThatVnPayAccepts() throws Exception {
+        String customer = login("0911000001");
+        JsonNode order = paidVnPayOrder(customer);
+        long orderId = order.get("id").asLong();
+        String code = order.get("code").asText();
+        BigDecimal total = new BigDecimal(order.get("totalAmount").asText());
+        mockMvc.perform(get("/api/orders/{id}", orderId).header("Authorization", customer))
+                .andExpect(jsonPath("$.paymentStatus").value("SUCCESS"));
+
+        // Khach huy luc quan chua nhan don: 1 yeu cau hoan tien dung so tien da tra, ly do = ly do huy
+        cancelByCustomer(customer, orderId, "Đặt nhầm món")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CANCELLED"))
+                .andExpect(jsonPath("$.paymentStatus").value("REFUNDING"));
+        Map<String, Object> refund = refundOf(orderId);
+        assertEquals("PENDING", refund.get("status"));
+        assertEquals(0, total.compareTo((BigDecimal) refund.get("amount")));
+        assertEquals("Đặt nhầm món", refund.get("reason"));
+
+        // Tac vu dinh ky gui VNPay; VNPay nhan yeu cau (00) -> hoan tat, giao dich chuyen REFUNDED
+        when(vnPayClient.refund(any())).thenReturn(new VnPayClient.RefundResult("00", "05", Map.of()));
+        refundService.sendPendingRefunds();
+
+        // Gui dung giao dich: ma tham chieu, so tien, ma giao dich VNPay (luu tu IPN), thoi diem tao giao dich
+        RefundRow sent = sentRefund(code);
+        assertEquals(0, total.compareTo(sent.amount()));
+        assertEquals("14226112", sent.gatewayTransactionNo());
+        assertEquals(paymentCreatedAt(orderId), sent.paymentCreatedAt());
+        refund = refundOf(orderId);
+        assertEquals("COMPLETED", refund.get("status"));
+        assertNotNull(refund.get("processed_at"));
+        assertEquals("REFUNDED", paymentOf(orderId).get("status"));
+        mockMvc.perform(get("/api/orders/{id}", orderId).header("Authorization", customer))
+                .andExpect(jsonPath("$.paymentStatus").value("REFUNDED"));
+
+        // Lan quet sau khong gui lai yeu cau da xong
+        clearInvocations(vnPayClient);
+        refundService.sendPendingRefunds();
+        verify(vnPayClient, never()).refund(argThat(r -> code.equals(r.transactionRef())));
+    }
+
+    @Test
+    void merchantCancellingPaidOrderAlsoCreatesRefund() throws Exception {
+        JsonNode order = paidVnPayOrder(login("0911000001"));
+        long orderId = order.get("id").asLong();
+
+        mockMvc.perform(patch("/api/merchant/orders/{id}/status", orderId)
+                        .header("Authorization", login("0922000001"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"CANCELLED\",\"reason\":\"Hết nguyên liệu\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paymentStatus").value("REFUNDING"));
+        assertEquals("PENDING", refundOf(orderId).get("status"));
+        assertEquals("Hết nguyên liệu", refundOf(orderId).get("reason"));
+
+        when(vnPayClient.refund(any())).thenReturn(new VnPayClient.RefundResult("00", "05", Map.of()));
+        refundService.sendPendingRefunds();
+        assertEquals("COMPLETED", refundOf(orderId).get("status"));
+    }
+
+    @Test
+    void refundWaitsWhenVnPayIsUnreachableAndFailsWhenVnPayRefuses() throws Exception {
+        String customer = login("0911000001");
+        JsonNode order = paidVnPayOrder(customer);
+        long orderId = order.get("id").asLong();
+        cancelByCustomer(customer, orderId, "Đổi ý").andExpect(status().isOk());
+
+        // Khong goi duoc VNPay (loi mang, phan hoi sai chu ky...): giu PENDING, lan quet sau gui lai
+        when(vnPayClient.refund(any())).thenReturn(new VnPayClient.RefundResult("99", null, Map.of()));
+        refundService.sendPendingRefunds();
+        assertEquals("PENDING", refundOf(orderId).get("status"));
+        assertEquals("SUCCESS", paymentOf(orderId).get("status"));
+
+        // VNPay tu choi han (95 = giao dich khong thanh cong ben VNPay): REJECTED, admin xu ly tay
+        when(vnPayClient.refund(any())).thenReturn(new VnPayClient.RefundResult("95", null, Map.of()));
+        refundService.sendPendingRefunds();
+        assertEquals("REJECTED", refundOf(orderId).get("status"));
+        assertNotNull(refundOf(orderId).get("processed_at"));
+        assertEquals("SUCCESS", paymentOf(orderId).get("status"));
+        mockMvc.perform(get("/api/orders/{id}", orderId).header("Authorization", customer))
+                .andExpect(jsonPath("$.paymentStatus").value("REFUND_FAILED"));
+    }
+
+    @Test
+    void refundAlreadyBeingProcessedByVnPayCountsAsDone() throws Exception {
+        String customer = login("0911000001");
+        JsonNode order = paidVnPayOrder(customer);
+        long orderId = order.get("id").asLong();
+        cancelByCustomer(customer, orderId, "Đổi ý").andExpect(status().isOk());
+
+        // 94 = da gui yeu cau hoan truoc do, VNPay dang xu ly (vd lan truoc gui duoc nhung chua kip ghi ket qua)
+        when(vnPayClient.refund(any())).thenReturn(new VnPayClient.RefundResult("94", null, Map.of()));
+        refundService.sendPendingRefunds();
+
+        assertEquals("COMPLETED", refundOf(orderId).get("status"));
+        assertEquals("REFUNDED", paymentOf(orderId).get("status"));
+    }
+
+    @Test
+    void moneyArrivingAfterOrderWasCancelledIsRefunded() throws Exception {
+        JsonNode order = placeOrder(login("0911000001"), "VNPAY");
+        long orderId = order.get("id").asLong();
+        // Don da bi huy trong luc khach van o trang VNPay (gia lap thang trong database)
+        jdbc.update("UPDATE orders SET status = 'CANCELLED', cancel_reason = 'Huy thu' WHERE id = :id",
+                Map.of("id", orderId));
+
+        callIpn(vnpayResult(order.get("code").asText(), vnpAmount(order), "00", "00"))
+                .andExpect(jsonPath("$.RspCode").value("00"));
+
+        // Tien da ve: ghi nhan giao dich nhung KHONG mo lai don, ma tao yeu cau hoan tien
+        assertEquals("CANCELLED", orderStatus(orderId));
+        assertEquals("SUCCESS", paymentOf(orderId).get("status"));
+        assertEquals("PENDING", refundOf(orderId).get("status"));
+        assertEquals("Đơn đã hủy trước khi nhận được tiền VNPay", refundOf(orderId).get("reason"));
+        verify(assignmentService, never()).createOffer(orderId);
+
+        when(vnPayClient.refund(any())).thenReturn(new VnPayClient.RefundResult("00", "05", Map.of()));
+        refundService.sendPendingRefunds();
+        assertEquals("COMPLETED", refundOf(orderId).get("status"));
+    }
+
+    @Test
+    void cancellingCodOrderCreatesNoRefund() throws Exception {
+        String customer = login("0911000001");
+        long orderId = placeOrder(customer, "COD").get("id").asLong();
+
+        cancelByCustomer(customer, orderId, "Đổi ý")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paymentStatus").value(nullValue()));
+        assertEquals(0, jdbc.queryForObject("""
+                SELECT COUNT(*) FROM refunds r JOIN payments p ON p.id = r.payment_id WHERE p.order_id = :id
+                """, Map.of("id", orderId), Integer.class));
+    }
+
+    /** Don VNPay da tra tien (IPN thanh cong), dang "Cho xac nhan". */
+    private JsonNode paidVnPayOrder(String customer) throws Exception {
+        JsonNode order = placeOrder(customer, "VNPAY");
+        callIpn(vnpayResult(order.get("code").asText(), vnpAmount(order), "00", "00"))
+                .andExpect(jsonPath("$.RspCode").value("00"));
+        return order;
+    }
+
+    private ResultActions cancelByCustomer(String token, long orderId, String reason) throws Exception {
+        return mockMvc.perform(post("/api/orders/{id}/cancel", orderId).header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("reason", reason))));
+    }
+
+    /** Yeu cau hoan tien cua don (queryForMap bao loi neu khong co dung 1 dong). */
+    private Map<String, Object> refundOf(long orderId) {
+        return jdbc.queryForMap("""
+                SELECT r.status, r.amount, r.reason, r.processed_at
+                FROM refunds r JOIN payments p ON p.id = r.payment_id
+                WHERE p.order_id = :id
+                """, Map.of("id", orderId));
+    }
+
+    /** Yeu cau hoan tien da gui VNPay cho giao dich txnRef (test khac co the gui them giao dich khac). */
+    private RefundRow sentRefund(String txnRef) {
+        ArgumentCaptor<RefundRow> captor = ArgumentCaptor.forClass(RefundRow.class);
+        verify(vnPayClient, atLeastOnce()).refund(captor.capture());
+        return captor.getAllValues().stream()
+                .filter(r -> txnRef.equals(r.transactionRef()))
+                .findFirst().orElseThrow();
+    }
+
+    private LocalDateTime paymentCreatedAt(long orderId) {
+        return jdbc.queryForObject("SELECT created_at FROM payments WHERE order_id = :id",
+                Map.of("id", orderId), LocalDateTime.class);
+    }
+
+    /** Lui thoi diem tao giao dich 20 phut, nhu the khach da bo trang VNPay qua 15 phut. */
+    private void makeOverdue(long orderId) {
+        jdbc.update("UPDATE payments SET created_at = created_at - INTERVAL 20 MINUTE WHERE order_id = :id",
+                Map.of("id", orderId));
     }
 
     // ----- Ham tien ich -----

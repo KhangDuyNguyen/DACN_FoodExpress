@@ -56,7 +56,7 @@ function CustomerContent() {
               <>
                 {/* Khach bam vao ten de vao so dia chi */}
                 {isCustomer ? (
-                  <Link to="/profile/addresses" className="min-w-0 break-words font-medium text-gray-800 hover:text-orange-600">
+                  <Link to="/profile" className="min-w-0 break-words font-medium text-gray-800 hover:text-orange-600">
                     👤 {user.fullName}
                   </Link>
                 ) : (
