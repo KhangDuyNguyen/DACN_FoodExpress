@@ -304,22 +304,30 @@ class VnPayPaymentIntegrationTest {
     }
 
     @Test
-    void returnPageDoesNotTrustUrlWhenVnPayCannotConfirm() throws Exception {
+    void returnPageHandlesSignedUrlLikeIpnWhenVnPayCannotAnswer() throws Exception {
         JsonNode order = placeOrder(login("0911000001"), "VNPAY");
         long orderId = order.get("id").asLong();
         String code = order.get("code").asText();
         String amount = vnpAmount(order);
-        // VNPay khong tra loi duoc (loi mang, sai chu ky phan hoi...): khong doi gi, cho IPN
+        // VNPay khong tra loi ro (sandbox tra 99 cho moi querydr, loi mang...): xu ly tham so quay ve nhu IPN
         when(vnPayClient.queryTransaction(any(), any())).thenReturn(new VnPayClient.QueryResult(
                 "99", null, null, Map.of()));
 
-        // URL quay ve noi "thanh cong" nhung server KHONG tin, van cho
-        callReturn(vnpayResult(code, amount, "00", "00"))
+        // Chu ky dung nhung so tien khac giao dich: khong xac nhan, van cho (giong IPN tra ma 04)
+        callReturn(vnpayResult(code, "100", "00", "00"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.paymentStatus").value("PENDING"))
                 .andExpect(jsonPath("$.success").value(false));
         assertEquals("PENDING_PAYMENT", orderStatus(orderId));
         verify(assignmentService, never()).createOffer(anyLong());
+
+        // Chu ky dung, dung so tien, ma 00/00: xac nhan y nhu khi nhan IPN
+        callReturn(vnpayResult(code, amount, "00", "00"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paymentStatus").value("SUCCESS"))
+                .andExpect(jsonPath("$.success").value(true));
+        assertEquals("PLACED", orderStatus(orderId));
+        verify(assignmentService).createOffer(orderId);
 
         // URL quay ve bi sua -> 400, khong hoi VNPay
         clearInvocations(vnPayClient);
@@ -332,11 +340,29 @@ class VnPayPaymentIntegrationTest {
     }
 
     @Test
+    void returnPageKeepsWaitingWhenVnPaySaysTransactionNotFinished() throws Exception {
+        JsonNode order = placeOrder(login("0911000001"), "VNPAY");
+        long orderId = order.get("id").asLong();
+        String code = order.get("code").asText();
+        String amount = vnpAmount(order);
+        // VNPay tra loi ro: co giao dich nhung chua xong (01) -> nghe VNPay, khong dung tham so tren URL
+        when(vnPayClient.queryTransaction(any(), any())).thenReturn(new VnPayClient.QueryResult(
+                "00", "01", amount, Map.of("vnp_TransactionStatus", "01")));
+
+        callReturn(vnpayResult(code, amount, "00", "00"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paymentStatus").value("PENDING"))
+                .andExpect(jsonPath("$.success").value(false));
+        assertEquals("PENDING_PAYMENT", orderStatus(orderId));
+        verify(assignmentService, never()).createOffer(anyLong());
+    }
+
+    @Test
     void returnPageCancelsOrderWhenCustomerCancelledAndVnPayHasNoTransaction() throws Exception {
         JsonNode order = placeOrder(login("0911000001"), "VNPAY");
         long orderId = order.get("id").asLong();
         String code = order.get("code").asText();
-        // 91 = VNPay khong co giao dich nao voi ma nay -> chac chan chua ai bi tru tien
+        // 91 = VNPay khong thay giao dich -> dung tham so quay ve (co chu ky) nhu IPN: khach bam huy (24) -> huy don
         when(vnPayClient.queryTransaction(any(), any())).thenReturn(new VnPayClient.QueryResult(
                 "91", null, null, Map.of("vnp_ResponseCode", "91")));
 
