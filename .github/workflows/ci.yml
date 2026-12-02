@@ -36,9 +36,16 @@ jobs:
       - name: Build va chay test
         run: ./mvnw -B -ntp verify
       # TrackingStompFollowUpTest co 2 test chi chay voi profile mang gioi han thoi gian
-      # (-Dfollowup.network=true, tam dung container MySQL), loai tru voi test o profile mac dinh.
+      # (-Dfollowup.network=true): giu het connection hoac tam dung container MySQL, roi doi toi da
+      # 4-5 giay de quyen WebSocket bi thu hoi. Profile nay can gioi han thoi gian ket noi DB
+      # (mac dinh Hikari cho 30 giay), loai tru voi test o profile mac dinh (do dung 30 giay).
       - name: Test STOMP tracking, profile mang gioi han
-        run: ./mvnw -B -ntp surefire:test -Dtest=TrackingStompFollowUpTest -Dfollowup.network=true
+        run: >-
+          ./mvnw -B -ntp surefire:test -Dtest=TrackingStompFollowUpTest -Dfollowup.network=true
+          -Dspring.datasource.hikari.connection-timeout=1000
+          -Dspring.datasource.hikari.validation-timeout=500
+          -Dspring.datasource.hikari.data-source-properties.connectTimeout=1000
+          -Dspring.datasource.hikari.data-source-properties.socketTimeout=2000
       - name: Luu bao cao test khi loi
         if: failure()
         uses: actions/upload-artifact@v4
