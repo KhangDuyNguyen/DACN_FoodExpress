@@ -38,7 +38,7 @@ export const AdminLayout: React.FC = () => {
   const [collapsed, setCollapsed] = useState(false)
   const location = useLocation()
   const navigate = useNavigate()
-  const { logout } = useAuth()
+  const { user, logout } = useAuth()
 
   // Xác định active menu key theo đường dẫn hiện tại
   const getSelectedKey = () => {
@@ -264,7 +264,7 @@ export const AdminLayout: React.FC = () => {
                 />
                 <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.2 }}>
                   <Text strong style={{ fontSize: 14 }}>
-                    Sầm Xuân Điệp
+                    {user?.fullName ?? 'Quản trị viên'}
                   </Text>
                   <Text type="secondary" style={{ fontSize: 11 }}>
                     Quản trị viên
