@@ -1,8 +1,23 @@
 # android - App Android (Kotlin + Jetpack Compose)
 
-Thư mục này **chưa có project**. An tạo bằng Android Studio ở tuần 2 (xem file phân công của An), rồi đẩy lên đây.
+## Trạng thái hiện tại (tuần 8)
 
-## Cách tạo
+Gồm 3 module: `driver-app` (app tài xế), `customer-app` (app khách), `core` (dùng chung: mạng, theme, thông báo).
+
+| App | Đã có | Chưa có |
+|---|---|---|
+| `driver-app` | Đăng ký, đăng nhập, bật/tắt nhận đơn, gửi GPS (foreground service), nhận lời mời có đếm ngược, chi tiết đơn + chỉ đường Google Maps, cập nhật trạng thái giao, lịch sử đơn, thu nhập, hồ sơ, hộp thông báo | |
+| `customer-app` | Danh sách quán, chi tiết quán và menu, theo dõi đơn trên bản đồ VietMap, hộp thông báo | Đăng nhập, giỏ hàng, thanh toán; "Đơn của tôi" đang dùng token rỗng (`MyOrdersViewModel.kt`). Luồng khách demo bằng web |
+
+- Build và chạy unit test: `./gradlew :customer-app:assembleDebug :driver-app:assembleDebug testDebugUnitTest` (cũng chạy trong GitHub Actions).
+- Emulator gọi backend qua `http://10.0.2.2:8080/api/`. Điện thoại thật và kịch bản demo đầy đủ: [docs/demo-tuan8.md](../docs/demo-tuan8.md).
+- Tài khoản tài xế demo `0933000001` / `Demo@12345` đã có hồ sơ duyệt sẵn.
+
+Các mục bên dưới là hướng dẫn khởi tạo ban đầu và ghi nhận tuần 2, giữ lại để lưu lịch sử.
+
+---
+
+## Cách tạo (lịch sử, tuần 1)
 1. Android Studio → New Project → "Empty Activity" (Jetpack Compose), ngôn ngữ Kotlin.
 2. Lưu project vào thư mục `android/` của repo này.
 3. Tách thành 3 module:

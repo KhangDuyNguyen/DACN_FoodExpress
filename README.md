@@ -96,6 +96,7 @@ Deadline mỗi tuần là thứ Bảy.
 
 - [Quy ước làm việc (Git, code, API, database)](docs/CONVENTIONS.md)
 - [Cơ sở dữ liệu và sơ đồ ERD](docs/database/README.md)
+- [Kịch bản demo tuần 8: tài khoản, thứ tự chạy, vì sao tài xế không thấy đơn](docs/demo-tuan8.md)
 
 ## Lưu ý bảo mật
 
