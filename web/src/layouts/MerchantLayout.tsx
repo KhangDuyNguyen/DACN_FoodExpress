@@ -330,7 +330,6 @@ function MerchantContent() {
               <Switch
                 checked={isOpenStore}
                 loading={toggleStore.isPending}
-                disabled={!selectedBranch}
                 onChange={handleToggleStore}
                 checkedChildren="Mở"
                 unCheckedChildren="Tắt"
