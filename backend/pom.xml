@@ -126,6 +126,17 @@
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-maven-plugin</artifactId>
       </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <configuration>
+          <systemPropertyVariables>
+            <!-- application.yml bat bo quet gan tai xe khi chay that. Test tat mac dinh de bo quet khong
+                 sua du lieu fixture giua chung; test nao can thi dat properties rieng (uu tien cao hon). -->
+            <app.assignment.scheduling.enabled>false</app.assignment.scheduling.enabled>
+          </systemPropertyVariables>
+        </configuration>
+      </plugin>
     </plugins>
   </build>
 </project>
