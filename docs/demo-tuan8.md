@@ -81,7 +81,7 @@ Backend chỉ mời một tài xế khi **đủ tất cả** điều kiện sau 
 
 | Phần | Lệnh | Ghi chú |
 |---|---|---|
-| Backend | `cd backend && ./mvnw verify` | Integration test dùng Testcontainers, cần Docker đang chạy. Thêm 2 test mạng của tracking: `./mvnw surefire:test -Dtest=TrackingStompFollowUpTest -Dfollowup.network=true` |
+| Backend | `cd backend && ./mvnw verify` | Integration test dùng Testcontainers, cần Docker đang chạy. 2 test mạng của tracking chạy riêng, xem bước "profile mang gioi han" trong `.github/workflows/ci.yml` |
 | Web | `cd web && npm run lint && npm test && npm run build` | 122 test `node:test` (file `*.spec.ts`) |
 | AI service | `cd ai-service && python -m pytest -q` | |
 | Android | `cd android && ./gradlew :customer-app:assembleDebug :driver-app:assembleDebug testDebugUnitTest` | |
