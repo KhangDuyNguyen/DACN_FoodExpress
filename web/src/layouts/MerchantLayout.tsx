@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import React, { useMemo, useState, Suspense } from 'react'
 import {
   Layout,
   Menu,
@@ -30,6 +30,7 @@ import {
   SettingOutlined,
   StarOutlined,
 } from '@ant-design/icons'
+import PageLoader from '../components/PageLoader'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../auth/useAuth'
@@ -365,7 +366,9 @@ function MerchantContent() {
             minHeight: 'calc(100vh - 64px - 70px - 48px)',
           }}
         >
-          <Outlet />
+          <Suspense fallback={<PageLoader />}>
+            <Outlet />
+          </Suspense>
         </Content>
 
         {/* Footer */}
