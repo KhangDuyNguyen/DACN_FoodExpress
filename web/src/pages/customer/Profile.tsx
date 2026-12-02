@@ -77,11 +77,16 @@ export default function Profile() {
 
   return (
     <div className="mx-auto max-w-xl space-y-4">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-2xl font-bold text-gray-900">Hồ sơ của tôi</h1>
-        <Link to="/profile/addresses" className="text-sm text-orange-600 hover:underline">
-          Sổ địa chỉ giao hàng →
-        </Link>
+        <div className="flex items-center gap-4 text-sm">
+          <Link to="/support" className="text-orange-600 hover:underline">
+            Trung tâm hỗ trợ →
+          </Link>
+          <Link to="/profile/addresses" className="text-orange-600 hover:underline">
+            Sổ địa chỉ giao hàng →
+          </Link>
+        </div>
       </div>
 
       <form
