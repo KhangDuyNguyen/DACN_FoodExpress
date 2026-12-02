@@ -95,6 +95,14 @@ export default function MerchantReviewsPage() {
   const [page, setPage] = useState(0)
   const [replyTarget, setReplyTarget] = useState<Review | null>(null)
 
+  // Hook phai goi truoc lenh return som ben duoi (moi lan render cung thu tu); chua chon chi nhanh thi khong goi API.
+  const branchId = selectedBranch?.id
+  const { data, isLoading, isError } = useQuery({
+    queryKey: ['merchant-reviews', branchId, page],
+    queryFn: () => getMerchantReviews(branchId!, page, 10),
+    enabled: branchId !== undefined,
+  })
+
   if (!selectedBranch) {
     return (
       <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4 text-gray-500">
@@ -107,11 +115,6 @@ export default function MerchantReviewsPage() {
       </div>
     )
   }
-
-  const { data, isLoading, isError } = useQuery({
-    queryKey: ['merchant-reviews', selectedBranch.id, page],
-    queryFn: () => getMerchantReviews(selectedBranch.id, page, 10),
-  })
 
   const reviews = data?.items ?? []
   const totalPages = data?.totalPages ?? 0
