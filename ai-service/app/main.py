@@ -4,10 +4,19 @@ Nguoi phu trach: Diep (goi y mon, chatbot, du bao), Duong (phan tich danh gia).
 Cac module them vao thu muc app/ roi include_router o day.
 """
 import logging
+from pathlib import Path
+
+from dotenv import load_dotenv
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from app.routers import recommend
+from app.routers import chat, forecast, recommend
+
+# Nap bien moi truong tu .env neu co (khong ghi de bien moi truong he thong / Docker)
+_root_env = Path(__file__).resolve().parents[2] / ".env"
+if _root_env.is_file():
+    load_dotenv(_root_env, override=False)
+load_dotenv(override=False)
 
 # Cau hinh log co ban
 logging.basicConfig(
@@ -34,6 +43,8 @@ async def global_exception_handler(request: Request, exc: Exception):
 
 # Dang ky cac router
 app.include_router(recommend.router)
+app.include_router(chat.router)
+app.include_router(forecast.router)
 
 
 @app.get("/health")

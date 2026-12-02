@@ -335,7 +335,7 @@ export const MerchantTopDishesPage: React.FC = () => {
               variant="borderless"
             >
               <Table
-                rowKey="itemId"
+                rowKey={(record) => `${record.itemId ?? 'deleted'}-${record.itemName ?? record.name ?? 'item'}`}
                 columns={columns}
                 dataSource={items}
                 pagination={{ pageSize: 8, showSizeChanger: false }}

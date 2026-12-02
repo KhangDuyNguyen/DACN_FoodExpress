@@ -59,3 +59,53 @@ export async function trackInteraction(body: RecordInteractionBody): Promise<voi
   }
 }
 
+export interface ChatRequest {
+  message: string
+  conversationId?: string
+  restaurantId?: number
+}
+
+export interface SuggestedMenuItemDTO {
+  itemId: number
+  itemName: string
+  price: number
+  description: string | null
+  imageUrl: string | null
+  restaurantId: number
+  restaurantName: string
+  restaurantOpenStatus: 'OPEN' | 'CLOSED' | 'TEMP_CLOSED'
+  available: boolean
+}
+
+export interface ChatResponse {
+  conversationId: string
+  reply: string
+  mode: 'LLM' | 'MOCK' | 'FALLBACK'
+  provider: string
+  suggestedItems: SuggestedMenuItemDTO[]
+}
+
+export interface ChatMessageDTO {
+  id: number
+  role: 'USER' | 'ASSISTANT'
+  content: string
+  createdAt: string
+}
+
+export interface ChatHistoryResponse {
+  conversationId: string
+  messages: ChatMessageDTO[]
+}
+
+export async function sendChatMessage(body: ChatRequest): Promise<ChatResponse> {
+  const res = await api.post<ChatResponse>('/ai/chat', body)
+  return res.data
+}
+
+export async function fetchChatHistory(conversationId: string): Promise<ChatHistoryResponse> {
+  const res = await api.get<ChatHistoryResponse>('/ai/chat/history', {
+    params: { conversationId },
+  })
+  return res.data
+}
+

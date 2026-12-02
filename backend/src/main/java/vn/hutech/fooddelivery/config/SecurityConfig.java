@@ -70,7 +70,8 @@ public class SecurityConfig {
                                 "/api/ai/recommendations",
                                 "/api/ai/health"
                         ).permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/vouchers/validate").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/vouchers/validate", "/api/ai/chat").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/merchant/restaurants/*/forecast").hasAnyRole("MERCHANT", "ADMIN")
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/merchant/**").hasRole("MERCHANT")
                         .requestMatchers("/api/driver/**").hasRole("DRIVER")

@@ -15,6 +15,7 @@ import NotificationsPage from './pages/customer/NotificationsPage'
 import OrderSuccess from './pages/customer/OrderSuccess'
 import OrderTracking from './pages/customer/OrderTracking'
 import Profile from './pages/customer/Profile'
+import CustomerSupport from './pages/customer/CustomerSupport'
 import Register from './pages/customer/Register'
 import RestaurantDetail from './pages/customer/RestaurantDetail'
 import RestaurantList from './pages/customer/RestaurantList'
@@ -68,6 +69,7 @@ export default function App() {
           <Route path="payment/momo-return" element={<PaymentReturn gateway="momo" />} />
           <Route path="profile" element={<Profile />} />
           <Route path="profile/addresses" element={<Addresses />} />
+          <Route path="support" element={<CustomerSupport />} />
         </Route>
       </Route>
 
