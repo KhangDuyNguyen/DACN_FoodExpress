@@ -68,6 +68,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
@@ -989,7 +991,8 @@ class TrackingStompFollowUpTest {
 
     @Test
     void realPoolAcquisitionTimeoutAndRecovery() throws Exception {
-        assertTrue(Boolean.getBoolean("followup.network"));
+        // Chi chay voi -Dfollowup.network=true (profile mang gioi han thoi gian, CI chay buoc rieng)
+        assumeTrue(Boolean.getBoolean("followup.network"), "can -Dfollowup.network=true");
         var observed=observedGps(false);var pool=(com.zaxxer.hikari.HikariDataSource)jdbc.getJdbcTemplate().getDataSource();
         var held=new ArrayList<java.sql.Connection>();
         long start;
@@ -1006,7 +1009,7 @@ class TrackingStompFollowUpTest {
 
     @Test
     void realTestContainerNetworkPauseAndRecovery() throws Exception {
-        assertTrue(Boolean.getBoolean("followup.network"));assertTrue(mysql.getMappedPort(3306)!=3306 && mysql.isRunning());
+        assumeTrue(Boolean.getBoolean("followup.network"), "can -Dfollowup.network=true");assertTrue(mysql.getMappedPort(3306)!=3306 && mysql.isRunning());
         var observed=observedGps(false);var watchdog=Executors.newSingleThreadScheduledExecutor();
         var paused=new java.util.concurrent.atomic.AtomicBoolean();
         Runnable resume=() -> {if(paused.compareAndSet(true,false))mysql.getDockerClient().unpauseContainerCmd(mysql.getContainerId()).exec();};
@@ -1037,7 +1040,8 @@ class TrackingStompFollowUpTest {
 
     @Test
     void defaultAcquisitionTimeoutCharacterization() throws Exception {
-        assertTrue(!Boolean.getBoolean("followup.network"));
+        // Profile mac dinh (khong co -Dfollowup.network): do timeout mac dinh 30 giay cua Hikari
+        assumeFalse(Boolean.getBoolean("followup.network"), "chi chay o profile mac dinh");
         var observed=observedGps(false);var pool=(com.zaxxer.hikari.HikariDataSource)jdbc.getJdbcTemplate().getDataSource();
         assertEquals(30000,pool.getConnectionTimeout());
         var held=new ArrayList<java.sql.Connection>();var released=new java.util.concurrent.atomic.AtomicBoolean();

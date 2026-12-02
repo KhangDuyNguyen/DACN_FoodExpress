@@ -68,3 +68,7 @@ app:
       # khong nhan them don nao; don dat luc chua co tai xe online khong bao gio duoc moi lai.
       # Test tat mac dinh qua maven-surefire-plugin trong pom.xml (test nao can thi tu bat).
       enabled: ${ASSIGNMENT_SCHEDULING_ENABLED:true}
+  demo:
+    # Tao ho so tai xe da duyet cho tai khoan demo 0933000001 khi khoi dong (DemoDriverProfileInitializer).
+    # Dat DEMO_DRIVER_PROFILE=false de tat. Test tat qua maven-surefire-plugin trong pom.xml.
+    driver-profile: ${DEMO_DRIVER_PROFILE:true}

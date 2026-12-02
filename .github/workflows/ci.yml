@@ -35,6 +35,10 @@ jobs:
           cache: maven
       - name: Build va chay test
         run: ./mvnw -B -ntp verify
+      # TrackingStompFollowUpTest co 2 test chi chay voi profile mang gioi han thoi gian
+      # (-Dfollowup.network=true, tam dung container MySQL), loai tru voi test o profile mac dinh.
+      - name: Test STOMP tracking, profile mang gioi han
+        run: ./mvnw -B -ntp surefire:test -Dtest=TrackingStompFollowUpTest -Dfollowup.network=true
       - name: Luu bao cao test khi loi
         if: failure()
         uses: actions/upload-artifact@v4
