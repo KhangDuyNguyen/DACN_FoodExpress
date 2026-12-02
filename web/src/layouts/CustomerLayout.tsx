@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
-import { useMemo } from 'react'
+import { useMemo, Suspense } from 'react'
 import { Link, Outlet, useNavigate } from 'react-router-dom'
+import PageLoader from '../components/PageLoader'
 import { cartQueryKey, fetchCart } from '../api/cart'
 import { useAuth } from '../auth/useAuth'
 import { NotificationBell, NotificationProvider } from '../components/notifications/NotificationCenter'
@@ -79,7 +80,9 @@ function CustomerContent() {
         </div>
       </header>
       <main className="mx-auto max-w-6xl px-4 py-6">
-        <Outlet />
+        <Suspense fallback={<PageLoader />}>
+          <Outlet />
+        </Suspense>
       </main>
       <CustomerChatWidget
         key={user?.id ?? 'guest'}

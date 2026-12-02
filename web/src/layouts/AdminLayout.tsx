@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useState, Suspense } from 'react'
 import {
   Layout,
   Menu,
@@ -28,6 +28,7 @@ import {
   BellOutlined,
   ThunderboltFilled,
 } from '@ant-design/icons'
+import PageLoader from '../components/PageLoader'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/useAuth'
 
@@ -282,7 +283,9 @@ export const AdminLayout: React.FC = () => {
             minHeight: 'calc(100vh - 64px - 70px - 48px)',
           }}
         >
-          <Outlet />
+          <Suspense fallback={<PageLoader />}>
+            <Outlet />
+          </Suspense>
         </Content>
 
         {/* Footer */}
