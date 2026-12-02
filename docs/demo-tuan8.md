@@ -37,7 +37,7 @@ Mật khẩu chung: **`Demo@12345`**. Dữ liệu giả, không phải người 
 |---|---|---|---|
 | Khách | `0911000001` | Web | Có sẵn 3 địa chỉ giao |
 | Chủ quán | `0922000001` | Web `/merchant` | "Cơm Nhà Demo", 2 chi nhánh (Quận 1, Quận 3) |
-| Tài xế | `0933000001` | App `driver-app` | Hồ sơ đã duyệt sẵn (migration `V20261202_02`), xe máy 59X1-999.99 |
+| Tài xế | `0933000001` | App `driver-app` | Hồ sơ đã duyệt, tự tạo khi backend khởi động (`DemoDriverProfileInitializer`, tắt bằng `DEMO_DRIVER_PROFILE=false`), xe máy 59X1-999.99 |
 | Admin | `0900000001` | Web `/admin` | |
 
 > Chủ quán `0922000001` chỉ quản lý được quán **Cơm Nhà Demo**. Khách phải đặt ở quán này thì chủ quán demo mới thấy đơn. 12 quán seed khác (Phở 24, KFC...) thuộc tài khoản `0901234567`.
@@ -81,7 +81,7 @@ Backend chỉ mời một tài xế khi **đủ tất cả** điều kiện sau 
 
 | Phần | Lệnh | Ghi chú |
 |---|---|---|
-| Backend | `cd backend && ./mvnw verify` | Integration test dùng Testcontainers, cần Docker đang chạy |
+| Backend | `cd backend && ./mvnw verify` | Integration test dùng Testcontainers, cần Docker đang chạy. Thêm 2 test mạng của tracking: `./mvnw surefire:test -Dtest=TrackingStompFollowUpTest -Dfollowup.network=true` |
 | Web | `cd web && npm run lint && npm test && npm run build` | 122 test `node:test` (file `*.spec.ts`) |
 | AI service | `cd ai-service && python -m pytest -q` | |
 | Android | `cd android && ./gradlew :customer-app:assembleDebug :driver-app:assembleDebug testDebugUnitTest` | |
