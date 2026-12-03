@@ -10,7 +10,7 @@ from dotenv import load_dotenv
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from app.routers import chat, forecast, recommend
+from app.routers import chat, forecast, recommend, review_analysis
 
 # Nap bien moi truong tu .env neu co (khong ghi de bien moi truong he thong / Docker)
 _root_env = Path(__file__).resolve().parents[2] / ".env"
@@ -45,6 +45,7 @@ async def global_exception_handler(request: Request, exc: Exception):
 app.include_router(recommend.router)
 app.include_router(chat.router)
 app.include_router(forecast.router)
+app.include_router(review_analysis.router)
 
 
 @app.get("/health")
