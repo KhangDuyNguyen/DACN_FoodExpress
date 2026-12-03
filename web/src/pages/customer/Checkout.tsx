@@ -4,13 +4,13 @@ import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { addressesQueryKey, fetchMyAddresses } from '../../api/addresses'
 import { getApiError } from '../../api/apiError'
 import { cartQueryKey, fetchCart } from '../../api/cart'
-import { createOrder, previewOrder } from '../../api/orders'
+import { createOrder, optionText, previewOrder } from '../../api/orders'
 import { fetchAvailableVouchers, type Voucher } from '../../api/voucher'
 
 // Trang so dia chi, luu xong quay lai day
 const ADDRESS_BOOK_LINK = '/profile/addresses?redirect=/checkout'
 
-type PaymentMethod = 'COD' | 'VNPAY'
+type PaymentMethod = 'COD' | 'VNPAY' | 'MOMO'
 
 const PAYMENT_OPTIONS: { value: PaymentMethod; label: string; hint: string }[] = [
   { value: 'COD', label: '💵 Thanh toán khi nhận hàng (COD)', hint: 'Trả tiền mặt khi nhận món' },
@@ -19,7 +19,15 @@ const PAYMENT_OPTIONS: { value: PaymentMethod; label: string; hint: string }[] =
     label: '💳 Thanh toán qua VNPay',
     hint: 'Thẻ ATM, tài khoản ngân hàng hoặc QR. Quán nhận đơn sau khi bạn thanh toán xong',
   },
+  {
+    value: 'MOMO',
+    label: '📱 Thanh toán qua ví MoMo',
+    hint: 'Quét mã QR hoặc mở ứng dụng MoMo. Quán nhận đơn sau khi bạn thanh toán xong',
+  },
 ]
+
+// Ten cong thanh toan online, hien tren nut dat hang
+const GATEWAY_NAME: Record<PaymentMethod, string> = { COD: '', VNPAY: 'VNPay', MOMO: 'MoMo' }
 
 function vnd(amount: number) {
   return `${amount.toLocaleString('vi-VN')}đ`
@@ -52,7 +60,7 @@ export default function Checkout() {
   const [voucherInput, setVoucherInput] = useState('')
   const [appliedCode, setAppliedCode] = useState<string | null>(null)
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('COD')
-  const [redirecting, setRedirecting] = useState(false) // dang chuyen sang trang VNPay
+  const [redirecting, setRedirecting] = useState(false) // dang chuyen sang trang cong thanh toan
 
   // Chua chon thi lay dia chi dau tien (backend tra dia chi mac dinh len dau)
   const selected = addresses.find((a) => a.id === selectedId) ?? addresses[0]
@@ -86,8 +94,8 @@ export default function Checkout() {
   const orderMutation = useMutation({
     mutationFn: createOrder,
     onSuccess: (order) => {
-      // VNPay: chuyen ca trang sang cong thanh toan. Tra xong VNPay dua ve /payment/vnpay-return.
-      // (Khong lam moi gio o day: gio rong se dua trang ve /cart truoc khi kip roi sang VNPay.)
+      // VNPay, MoMo: chuyen ca trang sang cong thanh toan. Tra xong cong dua ve /payment/vnpay-return
+      // hoac /payment/momo-return. (Khong lam moi gio o day: gio rong se dua trang ve /cart truoc khi kip roi trang.)
       if (order.paymentUrl) {
         setRedirecting(true)
         window.location.assign(order.paymentUrl)
@@ -115,9 +123,9 @@ export default function Checkout() {
   }
 
   function buttonText() {
-    if (redirecting) return 'Đang chuyển sang VNPay...'
+    if (redirecting) return `Đang chuyển sang ${GATEWAY_NAME[paymentMethod]}...`
     if (orderMutation.isPending) return 'Đang đặt hàng...'
-    return paymentMethod === 'VNPAY' ? 'Đặt hàng và thanh toán VNPay' : 'Đặt hàng'
+    return paymentMethod === 'COD' ? 'Đặt hàng' : `Đặt hàng và thanh toán ${GATEWAY_NAME[paymentMethod]}`
   }
 
   if (isLoading || loadingAddresses) return <p className="text-gray-500">Đang tải...</p>
@@ -262,6 +270,9 @@ export default function Checkout() {
               <li key={item.id} className="flex justify-between gap-2">
                 <span>
                   {item.quantity} × {item.name}
+                  {item.options.length > 0 && (
+                    <span className="block text-xs text-gray-500">{optionText(item.options)}</span>
+                  )}
                 </span>
                 <span>{vnd(item.lineTotal)}</span>
               </li>

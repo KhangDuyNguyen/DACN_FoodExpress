@@ -27,9 +27,11 @@ import {
   AreaChartOutlined,
   BarChartOutlined,
   CalendarOutlined,
+  LineChartOutlined,
+  ThunderboltOutlined,
 } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import dayjs, { type Dayjs } from 'dayjs'
 import {
   ResponsiveContainer,
@@ -37,6 +39,7 @@ import {
   Area,
   BarChart,
   Bar,
+  ComposedChart,
   XAxis,
   YAxis,
   CartesianGrid,
@@ -48,7 +51,9 @@ import { fetchMyRestaurants, type MerchantRestaurantDTO } from '../../api/mercha
 import {
   fetchRevenueReport,
   fetchTopItemsReport,
+  fetchRevenueForecast,
   type TopSellingItem,
+  type ForecastDayItem,
 } from '../../api/reports'
 import { getApiError } from '../../api/apiError'
 
@@ -118,6 +123,9 @@ export const MerchantRevenuePage: React.FC = () => {
   }, [datePreset, customRange])
 
   const restaurantId = selectedBranch?.id
+  const queryClient = useQueryClient()
+  const [refreshingForecast, setRefreshingForecast] = useState(false)
+  const [forecastRefreshError, setForecastRefreshError] = useState<string | null>(null)
 
   // 1. Query báo cáo doanh thu
   const {
@@ -155,6 +163,31 @@ export const MerchantRevenuePage: React.FC = () => {
       }),
     enabled: !!restaurantId,
   })
+
+  // 3. Query dự báo doanh thu 7 ngày (Holt-Winters)
+  const {
+    data: forecastReport,
+    isLoading: loadingForecast,
+    isError: errorForecast,
+    error: forecastError,
+    refetch: refetchForecast,
+  } = useQuery({
+    queryKey: ['merchant-revenue-forecast', restaurantId],
+    queryFn: () => fetchRevenueForecast(restaurantId!, false),
+    enabled: !!restaurantId,
+  })
+
+  const { forecastTotalRevenue, forecastAvgDaily, forecastTotalOrders } = useMemo(() => {
+    const days = forecastReport?.forecast ?? []
+    const rev = days.reduce((sum, d) => sum + (d.predictedRevenue || 0), 0)
+    const orders = days.reduce((sum, d) => sum + (d.predictedOrders || 0), 0)
+    const avg = days.length > 0 ? Math.round(rev / days.length) : 0
+    return {
+      forecastTotalRevenue: rev,
+      forecastAvgDaily: avg,
+      forecastTotalOrders: orders,
+    }
+  }, [forecastReport])
 
   // Tính các chỉ số KPI
   const { totalRevenue, totalOrders, averageOrderValue } = useMemo(() => {
@@ -232,7 +265,50 @@ export const MerchantRevenuePage: React.FC = () => {
   const handleRefresh = () => {
     refetchRevenue()
     refetchTopItems()
+    refetchForecast()
   }
+
+  // Tính lại dự báo Holt-Winters bỏ qua cache
+  const handleRecalculateForecast = async () => {
+    if (!restaurantId || refreshingForecast) return
+    setRefreshingForecast(true)
+    setForecastRefreshError(null)
+    try {
+      const fresh = await fetchRevenueForecast(restaurantId, true)
+      queryClient.setQueryData(['merchant-revenue-forecast', restaurantId], fresh)
+    } catch (err) {
+      setForecastRefreshError(getApiError(err).message)
+    } finally {
+      setRefreshingForecast(false)
+    }
+  }
+
+  const forecastColumns: ColumnsType<ForecastDayItem> = [
+    {
+      title: 'Ngày dự báo',
+      dataIndex: 'date',
+      key: 'date',
+      render: (val: string) => <Text strong>{dayjs(val).format('DD/MM/YYYY')}</Text>,
+    },
+    {
+      title: 'Doanh thu dự kiến',
+      dataIndex: 'predictedRevenue',
+      key: 'predictedRevenue',
+      align: 'right',
+      render: (val: number) => (
+        <Text strong style={{ color: '#4f46e5' }}>
+          {formatVND(val)}
+        </Text>
+      ),
+    },
+    {
+      title: 'Số đơn ước tính',
+      dataIndex: 'predictedOrders',
+      key: 'predictedOrders',
+      align: 'right',
+      render: (val: number) => <Tag color="purple">~{val} đơn</Tag>,
+    },
+  ]
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
@@ -634,6 +710,218 @@ export const MerchantRevenuePage: React.FC = () => {
                 )}
               </ResponsiveContainer>
             </div>
+          )}
+        </Card>
+      )}
+
+      {/* Dự báo doanh thu 7 ngày tới (Holt-Winters) */}
+      {selectedBranch && (
+        <Card
+          bordered={false}
+          style={{ borderRadius: 12, boxShadow: '0 1px 4px rgba(0,0,0,0.06)' }}
+          title={
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+              <Space wrap>
+                <LineChartOutlined style={{ color: '#4f46e5', fontSize: 18 }} />
+                <Title level={5} style={{ margin: 0 }}>
+                  Dự báo doanh thu 7 ngày tới (Holt-Winters)
+                </Title>
+                {forecastReport?.methodLabel && (
+                  <Tag color="geekblue">{forecastReport.methodLabel}</Tag>
+                )}
+                {forecastReport?.dataSource === 'REAL' && (
+                  <Tag color="green">Dữ liệu thực tế</Tag>
+                )}
+                {forecastReport?.dataSource === 'MOCK' && (
+                  <Tag color="purple">Dữ liệu mô phỏng</Tag>
+                )}
+                {forecastReport?.dataSource === 'MIXED' && (
+                  <Tag color="cyan">Thực tế &amp; mô phỏng</Tag>
+                )}
+              </Space>
+
+              <Button
+                icon={<ThunderboltOutlined />}
+                loading={refreshingForecast}
+                onClick={handleRecalculateForecast}
+              >
+                Tính lại dự báo
+              </Button>
+            </div>
+          }
+        >
+          {forecastRefreshError && (
+            <Alert
+              type="error"
+              showIcon
+              closable
+              onClose={() => setForecastRefreshError(null)}
+              message="Không thể tính lại dự báo"
+              description={forecastRefreshError}
+              style={{ marginBottom: 16 }}
+            />
+          )}
+
+          {loadingForecast ? (
+            <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: 240 }}>
+              <Spin tip="Đang chạy mô hình dự báo Holt-Winters..." size="large" />
+            </div>
+          ) : errorForecast ? (
+            <Alert
+              type="error"
+              showIcon
+              message="Không thể tải dự báo doanh thu 7 ngày"
+              description={(forecastError && getApiError(forecastError).message) || 'AI Service hiện chưa phản hồi.'}
+              action={
+                <Button size="small" danger onClick={() => refetchForecast()}>
+                  Thử lại
+                </Button>
+              }
+            />
+          ) : !forecastReport || forecastReport.status === 'INSUFFICIENT_DATA' ? (
+            <Alert
+              type="warning"
+              showIcon
+              message="Chưa đủ dữ liệu lịch sử để dự báo"
+              description={
+                forecastReport?.reason ||
+                'Nhà hàng cần tối thiểu 7 ngày dữ liệu doanh thu và ít nhất 3 ngày có đơn hợp lệ để chạy Holt-Winters.'
+              }
+            />
+          ) : (
+            <Space direction="vertical" size={16} style={{ width: '100%' }}>
+              {(forecastReport.dataSource === 'MOCK' || forecastReport.dataSource === 'MIXED') && (
+                <Alert
+                  type="info"
+                  showIcon
+                  message={
+                    forecastReport.dataSource === 'MOCK'
+                      ? 'Dự báo hiện sử dụng lịch sử đơn mô phỏng (MOCK) từ dữ liệu tuần 6.'
+                      : 'Dự báo kết hợp cả đơn hàng thực tế và đơn mô phỏng (MOCK) trong cơ sở dữ liệu.'
+                  }
+                />
+              )}
+
+              <Row gutter={[16, 16]}>
+                <Col xs={24} sm={8}>
+                  <Card size="small" style={{ background: '#eef2ff', borderColor: '#c7d2fe' }}>
+                    <Statistic
+                      title="Tổng doanh thu dự kiến 7 ngày"
+                      value={forecastTotalRevenue}
+                      formatter={(val) => (
+                        <span style={{ color: '#4f46e5', fontWeight: 700 }}>
+                          {formatVND(Number(val) || 0)}
+                        </span>
+                      )}
+                    />
+                  </Card>
+                </Col>
+                <Col xs={24} sm={8}>
+                  <Card size="small" style={{ background: '#f8fafc' }}>
+                    <Statistic
+                      title="Trung bình dự kiến / ngày"
+                      value={forecastAvgDaily}
+                      formatter={(val) => (
+                        <span style={{ color: '#0f172a', fontWeight: 700 }}>
+                          {formatVND(Number(val) || 0)}
+                        </span>
+                      )}
+                    />
+                  </Card>
+                </Col>
+                <Col xs={24} sm={8}>
+                  <Card size="small" style={{ background: '#fff7ed', borderColor: '#fed7aa' }}>
+                    <Statistic
+                      title="Tổng đơn ước tính 7 ngày"
+                      value={forecastTotalOrders}
+                      suffix="đơn"
+                      valueStyle={{ color: '#ea580c', fontWeight: 700 }}
+                    />
+                  </Card>
+                </Col>
+              </Row>
+
+              <div style={{ width: '100%', height: 300 }}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <ComposedChart
+                    data={forecastReport.forecast}
+                    margin={{ top: 10, right: 30, left: 15, bottom: 20 }}
+                  >
+                    <defs>
+                      <linearGradient id="forecastRevenueColor" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#4f46e5" stopOpacity={0.35} />
+                        <stop offset="95%" stopColor="#4f46e5" stopOpacity={0.03} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f0f0f0" />
+                    <XAxis
+                      dataKey="date"
+                      tickFormatter={(val: string) => dayjs(val).format('DD/MM')}
+                      dy={8}
+                      tick={{ fill: '#64748b', fontSize: 12 }}
+                    />
+                    <YAxis
+                      yAxisId="left"
+                      tickFormatter={formatYAxisVND}
+                      tick={{ fill: '#4f46e5', fontSize: 12 }}
+                    />
+                    <YAxis
+                      yAxisId="right"
+                      orientation="right"
+                      allowDecimals={false}
+                      tick={{ fill: '#f59e0b', fontSize: 12 }}
+                    />
+                    <RechartsTooltip
+                      formatter={(value, name) => {
+                        if (name === 'Doanh thu dự báo (₫)') return [formatVND(Number(value) || 0), name]
+                        return [`~${Number(value) || 0} đơn`, name]
+                      }}
+                      labelFormatter={(label) => `Ngày dự báo: ${dayjs(String(label)).format('DD/MM/YYYY')}`}
+                    />
+                    <Legend verticalAlign="top" height={32} />
+                    <Bar
+                      yAxisId="right"
+                      dataKey="predictedOrders"
+                      name="Số đơn ước tính"
+                      fill="#fbbf24"
+                      opacity={0.45}
+                      radius={[4, 4, 0, 0]}
+                    />
+                    <Area
+                      yAxisId="left"
+                      type="monotone"
+                      dataKey="predictedRevenue"
+                      name="Doanh thu dự báo (₫)"
+                      stroke="#4f46e5"
+                      strokeWidth={2.5}
+                      strokeDasharray="6 4"
+                      fill="url(#forecastRevenueColor)"
+                      dot={{ r: 4, fill: '#4f46e5' }}
+                    />
+                  </ComposedChart>
+                </ResponsiveContainer>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                <Text type="secondary" style={{ fontSize: 12 }}>
+                  Kỳ dự báo: {dayjs(forecastReport.forecastStartDate).format('DD/MM/YYYY')} –{' '}
+                  {dayjs(forecastReport.forecastEndDate).format('DD/MM/YYYY')} · Dựa trên{' '}
+                  {forecastReport.historyDays} ngày lịch sử
+                  {forecastReport.cached ? ' · (Đang hiển thị kết quả đã lưu trong ngày)' : ''}
+                </Text>
+                <Text type="secondary" style={{ fontSize: 12 }}>
+                  Cập nhật lúc: {dayjs(forecastReport.generatedAt).format('DD/MM/YYYY HH:mm')}
+                </Text>
+              </div>
+
+              <Table
+                rowKey="date"
+                columns={forecastColumns}
+                dataSource={forecastReport.forecast}
+                pagination={false}
+                size="small"
+              />
+            </Space>
           )}
         </Card>
       )}

@@ -1,12 +1,20 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, useLocation } from 'react-router-dom'
 import { getApiError } from '../../api/apiError'
-import { confirmVnPayReturn, type VnPayReturnResult } from '../../api/payments'
+import { confirmMomoReturn, confirmVnPayReturn, type PaymentReturnResult } from '../../api/payments'
 
-// VNPay chuyen trinh duyet ve day, ket qua nam tren URL (?vnp_...).
-// Trang KHONG tu tin tham so tren URL: gui len server kiem tra chu ky (va hoi lai VNPay neu don con cho).
+// Cong thanh toan (VNPay, MoMo) chuyen trinh duyet ve day, ket qua nam tren URL.
+// Trang KHONG tu tin tham so tren URL: gui len server kiem tra chu ky (va hoi lai cong thanh toan neu don con cho).
 
-function resultView(result: VnPayReturnResult) {
+type Gateway = 'vnpay' | 'momo'
+
+const GATEWAYS = {
+  // VNPay gui cac tham so vnp_...; MoMo gui partnerCode, orderId, resultCode, signature...
+  vnpay: { name: 'VNPay', confirm: confirmVnPayReturn, hasResult: (search: string) => search.includes('vnp_') },
+  momo: { name: 'MoMo', confirm: confirmMomoReturn, hasResult: (search: string) => search.includes('signature=') },
+}
+
+function resultView(result: PaymentReturnResult, gatewayName: string) {
   if (result.success) {
     return { icon: '✅', title: 'Thanh toán thành công', note: 'Đơn đã được gửi cho quán, đang chờ quán xác nhận.' }
   }
@@ -16,22 +24,22 @@ function resultView(result: VnPayReturnResult) {
   return {
     icon: '⏳',
     title: 'Chưa xác nhận được thanh toán',
-    note: 'Hệ thống chưa nhận được xác nhận từ VNPay. Trang đơn hàng sẽ tự cập nhật khi có kết quả.',
+    note: `Hệ thống chưa nhận được xác nhận từ ${gatewayName}. Trang đơn hàng sẽ tự cập nhật khi có kết quả.`,
   }
 }
 
-export default function VnPayReturn() {
+export default function PaymentReturn({ gateway }: { gateway: Gateway }) {
   const { search } = useLocation()
-  const hasResult = search.includes('vnp_')
+  const { name, confirm, hasResult } = GATEWAYS[gateway]
   const result = useQuery({
-    queryKey: ['vnpay-return', search],
-    queryFn: () => confirmVnPayReturn(search),
-    enabled: hasResult,
+    queryKey: ['payment-return', gateway, search],
+    queryFn: () => confirm(search),
+    enabled: hasResult(search),
     retry: false,
     staleTime: Infinity, // xac nhan 1 lan la du, khong tu goi lai khi doi tab
   })
 
-  if (!hasResult) {
+  if (!hasResult(search)) {
     return (
       <div className="py-16 text-center text-gray-500">
         <p>Không có kết quả thanh toán.</p>
@@ -56,7 +64,7 @@ export default function VnPayReturn() {
   }
 
   const data = result.data
-  const view = resultView(data)
+  const view = resultView(data, name)
   return (
     <div className="mx-auto mt-6 max-w-md rounded-xl border border-gray-200 bg-white p-6 text-center">
       <p className="text-5xl">{view.icon}</p>

@@ -1,9 +1,24 @@
 import { useQuery } from '@tanstack/react-query'
+import { useMemo } from 'react'
 import { Link, Outlet, useNavigate } from 'react-router-dom'
 import { cartQueryKey, fetchCart } from '../api/cart'
 import { useAuth } from '../auth/useAuth'
+import { NotificationBell, NotificationProvider } from '../components/notifications/NotificationCenter'
+import CustomerChatWidget from '../components/chat/CustomerChatWidget'
 
 export default function CustomerLayout() {
+  const { user, token } = useAuth()
+  const customerId = user?.role === 'CUSTOMER' ? user.id : null
+  const session = useMemo(() => customerId !== null && token ? {
+    userId: customerId, token, sessionId: crypto.getRandomValues(new Uint32Array(4)).join('-'),
+  } : null, [customerId, token])
+  if (session) {
+    return <NotificationProvider key={session.sessionId} {...session}><CustomerContent /></NotificationProvider>
+  }
+  return <CustomerContent />
+}
+
+function CustomerContent() {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
   // Chi khach hang moi co gio (backend chan vai tro khac o /api/cart)
@@ -22,7 +37,9 @@ export default function CustomerLayout() {
           <Link to="/" className="text-lg font-bold text-orange-600">
             Food Delivery
           </Link>
-          <nav className="flex items-center gap-4 text-sm text-gray-600">
+          <nav className={`flex items-center text-sm text-gray-600 ${isCustomer
+            ? 'min-w-0 flex-wrap justify-end gap-x-2 gap-y-1 pl-2 sm:gap-4'
+            : 'gap-4'}`}>
             <Link to="/merchant">Cửa hàng</Link>
             <Link to="/admin">Admin</Link>
             {isCustomer && (
@@ -30,16 +47,20 @@ export default function CustomerLayout() {
                 <Link to="/orders" className="font-medium text-gray-800 hover:text-orange-600">
                   🧾 Đơn hàng
                 </Link>
+                <Link to="/support" className="font-medium text-gray-800 hover:text-orange-600">
+                  🛟 Hỗ trợ
+                </Link>
                 <Link to="/cart" className="font-medium text-gray-800 hover:text-orange-600">
                   🛒 Giỏ hàng{cart && cart.itemCount > 0 ? ` (${cart.itemCount})` : ''}
                 </Link>
+                <NotificationBell />
               </>
             )}
             {user ? (
               <>
                 {/* Khach bam vao ten de vao so dia chi */}
                 {isCustomer ? (
-                  <Link to="/profile/addresses" className="font-medium text-gray-800 hover:text-orange-600">
+                  <Link to="/profile" className="min-w-0 break-words font-medium text-gray-800 hover:text-orange-600">
                     👤 {user.fullName}
                   </Link>
                 ) : (
@@ -60,6 +81,11 @@ export default function CustomerLayout() {
       <main className="mx-auto max-w-6xl px-4 py-6">
         <Outlet />
       </main>
+      <CustomerChatWidget
+        key={user?.id ?? 'guest'}
+        customerName={user?.fullName}
+        isCustomer={isCustomer}
+      />
     </div>
   )
 }

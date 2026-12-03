@@ -11,12 +11,15 @@ import Checkout from './pages/customer/Checkout'
 import CustomerHome from './pages/customer/CustomerHome'
 import Login from './pages/customer/Login'
 import MyOrders from './pages/customer/MyOrders'
+import NotificationsPage from './pages/customer/NotificationsPage'
 import OrderSuccess from './pages/customer/OrderSuccess'
 import OrderTracking from './pages/customer/OrderTracking'
+import Profile from './pages/customer/Profile'
+import CustomerSupport from './pages/customer/CustomerSupport'
 import Register from './pages/customer/Register'
 import RestaurantDetail from './pages/customer/RestaurantDetail'
 import RestaurantList from './pages/customer/RestaurantList'
-import VnPayReturn from './pages/customer/VnPayReturn'
+import PaymentReturn from './pages/customer/PaymentReturn'
 
 // Quản trị viên (Admin - Sầm Xuân Điệp)
 import AdminDriverApprovalPage from './pages/admin/AdminDriverApprovalPage'
@@ -24,10 +27,15 @@ import AdminMerchantApprovalPage from './pages/admin/AdminMerchantApprovalPage'
 import AdminOverviewPage from './pages/admin/AdminOverviewPage'
 import AdminSupportPage from './pages/admin/AdminSupportPage'
 import AdminVoucherPage from './pages/admin/AdminVoucherPage'
+// Quản trị viên (phần của Khang: người dùng, đơn toàn sàn, phí ship)
+import AdminDeliveryFeesPage from './pages/admin/AdminDeliveryFeesPage'
+import AdminOrdersPage from './pages/admin/AdminOrdersPage'
+import AdminUsersPage from './pages/admin/AdminUsersPage'
 
 // Cửa hàng (Merchant)
 import MenuManagement from './pages/merchant/MenuManagement'
 import MerchantOrdersPage from './pages/merchant/MerchantOrdersPage'
+import MerchantNotificationsPage from './pages/merchant/MerchantNotificationsPage'
 import MerchantOverviewPage from './pages/merchant/MerchantOverviewPage'
 import MerchantRevenuePage from './pages/merchant/MerchantRevenuePage'
 import MerchantSupportPage from './pages/merchant/MerchantSupportPage'
@@ -54,10 +62,14 @@ export default function App() {
           <Route path="cart" element={<Cart />} />
           <Route path="checkout" element={<Checkout />} />
           <Route path="orders" element={<MyOrders />} />
+          <Route path="notifications" element={<NotificationsPage />} />
           <Route path="orders/:id" element={<OrderTracking />} />
           <Route path="orders/:id/success" element={<OrderSuccess />} />
-          <Route path="payment/vnpay-return" element={<VnPayReturn />} />
+          <Route path="payment/vnpay-return" element={<PaymentReturn gateway="vnpay" />} />
+          <Route path="payment/momo-return" element={<PaymentReturn gateway="momo" />} />
+          <Route path="profile" element={<Profile />} />
           <Route path="profile/addresses" element={<Addresses />} />
+          <Route path="support" element={<CustomerSupport />} />
         </Route>
       </Route>
 
@@ -71,6 +83,7 @@ export default function App() {
           <Route path="merchant" element={<MerchantOverviewPage />} />
           <Route path="merchant/branch" element={<BranchSelector />} />
           <Route path="merchant/orders" element={<MerchantOrdersPage />} />
+          <Route path="merchant/notifications" element={<MerchantNotificationsPage />} />
           <Route path="merchant/menu" element={<MenuManagement />} />
           <Route path="merchant/settings" element={<RestaurantSettings />} />
           <Route path="merchant/vouchers" element={<MerchantVouchersPage />} />
@@ -89,6 +102,9 @@ export default function App() {
           <Route path="merchants-approval" element={<AdminMerchantApprovalPage />} />
           <Route path="drivers-approval" element={<AdminDriverApprovalPage />} />
           <Route path="support" element={<AdminSupportPage />} />
+          <Route path="users" element={<AdminUsersPage />} />
+          <Route path="orders" element={<AdminOrdersPage />} />
+          <Route path="delivery-fees" element={<AdminDeliveryFeesPage />} />
         </Route>
       </Route>
     </Routes>

@@ -49,6 +49,18 @@ export interface MerchantOrderSummary extends OrderSummary {
   items: OrderItem[]
 }
 
+// Tinh trang thanh toan online, server tinh tu giao dich + yeu cau hoan tien (tuan 7). Don COD = null.
+export type PaymentStatus = 'PENDING' | 'SUCCESS' | 'FAILED' | 'REFUNDING' | 'REFUNDED' | 'REFUND_FAILED'
+
+export const PAYMENT_STATUS_LABEL: Record<PaymentStatus, string> = {
+  PENDING: 'chưa thanh toán',
+  SUCCESS: 'đã thanh toán',
+  FAILED: 'thanh toán không thành công',
+  REFUNDING: 'đang hoàn tiền',
+  REFUNDED: 'đã hoàn tiền',
+  REFUND_FAILED: 'hoàn tiền không thành công, vui lòng liên hệ hỗ trợ',
+}
+
 // Tai xe da nhan don (null khi chua co)
 export interface OrderDriver {
   name: string
@@ -70,13 +82,27 @@ export interface PriceBreakdown {
   voucherMessage: string | null
 }
 
+// 1 tuy chon cua mon trong don (ten, gia LUC DAT)
+export interface OrderItemOption {
+  name: string
+  extraPrice: number
+}
+
 export interface OrderItem {
   menuItemId: number | null
   name: string // ten mon luc dat
-  unitPrice: number // gia luc dat
+  unitPrice: number // gia luc dat, da gom gia cac tuy chon
   quantity: number
   note: string | null
   lineTotal: number
+  options?: OrderItemOption[] // tuan 7: size, topping... (du lieu cu co the khong co)
+}
+
+// "Lớn (+10.000đ), Trân châu (+5.000đ)": hien tuy chon da chon duoi ten mon. Tuy chon mien phi thi khong ghi gia.
+export function optionText(options: { name: string; extraPrice: number }[] | undefined): string {
+  return (options ?? [])
+    .map((o) => (o.extraPrice > 0 ? `${o.name} (+${o.extraPrice.toLocaleString('vi-VN')}đ)` : o.name))
+    .join(', ')
 }
 
 export interface OrderHistory {
@@ -97,6 +123,7 @@ export interface OrderDetail {
   deliveryAddress: string
   note: string | null
   paymentMethod: 'COD' | 'VNPAY' | 'MOMO'
+  paymentStatus: PaymentStatus | null
   items: OrderItem[]
   subtotal: number
   deliveryFee: number
@@ -120,7 +147,7 @@ export interface CreateOrderBody {
   deliveryLng: number
   note?: string
   voucherCode?: string // server tu kiem tra lai va tu tinh so tien giam
-  paymentMethod: 'COD' | 'VNPAY'
+  paymentMethod: 'COD' | 'VNPAY' | 'MOMO'
 }
 
 // Ket qua dat hang: chi tiet don + link sang trang thanh toan VNPay (COD thi null)

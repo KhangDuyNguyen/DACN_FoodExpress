@@ -35,7 +35,29 @@ app:
     # Chua dien thi app van chay, chi rieng dat don VNPay bao loi. Dang ky: https://pay.vnpaytest.vn/dev-registration
     tmn-code: ${VNPAY_TMN_CODE:}
     hash-secret: ${VNPAY_HASH_SECRET:}
-    pay-url: ${VNPAY_PAY_URL:https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}
+    # URL thanh toan lay theo email VNPay gui khi dang ky (tuan 7: tai khoan moi nam o sandbox.vnpaytest.vn).
+    # URL truy van/hoan tien lay theo tai lieu querydr&refund.
+    pay-url: ${VNPAY_PAY_URL:https://sandbox.vnpaytest.vn/paymentv2/vpcpay.html}
     api-url: ${VNPAY_API_URL:https://sandbox.vnpayment.vn/merchant_webapi/api/transaction}
     # Trang cua web nhan ket qua khi khach thanh toan xong
     return-url: ${VNPAY_RETURN_URL:http://localhost:5173/payment/vnpay-return}
+    cleanup:
+      # Moi phut xu ly don VNPay qua han thanh toan (hoi VNPay truoc khi huy) va gui yeu cau hoan tien.
+      # Dat false de tat.
+      enabled: ${VNPAY_CLEANUP_ENABLED:true}
+  momo:
+    # Thanh toan MoMo sandbox (Khang, tuan 7). Dien MOMO_PARTNER_CODE, MOMO_ACCESS_KEY, MOMO_SECRET_KEY trong .env,
+    # KHONG commit gia tri that. Chua dien thi app van chay, chi rieng dat don MoMo bao loi.
+    partner-code: ${MOMO_PARTNER_CODE:}
+    access-key: ${MOMO_ACCESS_KEY:}
+    secret-key: ${MOMO_SECRET_KEY:}
+    # API v2 moi truong test cua MoMo: {api-url}/create, /query, /refund
+    api-url: ${MOMO_API_URL:https://test-payment.momo.vn/v2/gateway/api}
+    # Trang cua web nhan ket qua khi khach thanh toan xong
+    redirect-url: ${MOMO_REDIRECT_URL:http://localhost:5173/payment/momo-return}
+    # MoMo goi may chu minh bao ket qua (IPN). Chay localhost thi MoMo khong goi toi duoc:
+    # trang quay ve se tu hoi lai MoMo (query). Muon nhan IPN that thi dat URL cong khai (vd qua ngrok).
+    ipn-url: ${MOMO_IPN_URL:http://localhost:8080/api/payments/momo/ipn}
+    cleanup:
+      # Moi phut hoi MoMo cac don MoMo qua han thanh toan. Dat false de tat.
+      enabled: ${MOMO_CLEANUP_ENABLED:true}
