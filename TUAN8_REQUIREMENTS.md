@@ -1,1 +1,1 @@
-.kiro/specs/tuan8-ai-review-analysis/requirements.md
+project-specs/specs/tuan8-ai-review-analysis/requirements.md
