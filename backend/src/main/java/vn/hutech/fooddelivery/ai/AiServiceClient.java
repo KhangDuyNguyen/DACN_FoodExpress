@@ -177,7 +177,38 @@ public class AiServiceClient {
         }
     }
 
-    private static String extractSafeErrorDetail(String body) {
+    /**
+     * Gọi POST /ai/analyze-review của AI Service để phân tích sentiment review.
+     * Trả về null nếu AI service không khả dụng (không block review creation).
+     *
+     * @author Trần Xuân Dưỡng (Tuần 8)
+     */
+    public AiReviewAnalysisResponse analyzeReview(String text) {
+        try {
+            @SuppressWarnings("unchecked")
+            java.util.Map<String, Object> requestBody = java.util.Map.of("text", text);
+            AiReviewAnalysisResponse response = restClient.post()
+                    .uri("/ai/analyze-review")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(requestBody)
+                    .retrieve()
+                    .body(AiReviewAnalysisResponse.class);
+            return response;
+        } catch (Exception e) {
+            log.warn("AI review analysis service không phản hồi ({}): {}", aiServiceUrl, e.getMessage());
+            return null;
+        }
+    }
+
+    /** DTO cho AI review analysis response */
+    public record AiReviewAnalysisResponse(
+            String status,
+            String requestId,
+            java.util.Map<String, Object> data,
+            int latencyMs
+    ) {}
+
+        private static String extractSafeErrorDetail(String body) {
         if (body == null || body.isBlank()) {
             return null;
         }

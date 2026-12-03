@@ -63,11 +63,13 @@ public class ReviewAnalysisService {
             var aiResponse = aiClient.analyzeReview(comment);
 
             // 3. Parse và lưu kết quả
-            if (aiResponse != null && "success".equals(aiResponse.status())) {
+            if (aiResponse != null && "success".equals(aiResponse.status()) && aiResponse.data() != null) {
                 var data = aiResponse.data();
-                String sentiment = (String) data.get("sentiment");
+                String sentiment = data.get("sentiment") != null
+                        ? String.valueOf(data.get("sentiment")) : "NEUTRAL";
                 @SuppressWarnings("unchecked")
-                List<String> keywords = (List<String>) data.get("keywords");
+                List<String> keywords = data.get("keywords") instanceof List
+                        ? (List<String>) data.get("keywords") : List.of();
 
                 // Convert keywords to JSON string
                 String keywordsJson = keywords.isEmpty() ? "[]" : 

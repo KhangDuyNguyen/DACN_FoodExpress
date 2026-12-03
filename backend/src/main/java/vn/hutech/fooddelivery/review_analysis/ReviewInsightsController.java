@@ -8,7 +8,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import vn.hutech.fooddelivery.common.ForbiddenException;
-import vn.hutech.fooddelivery.security.UserPrincipal;
+import vn.hutech.fooddelivery.security.AuthUser;
 
 import java.time.LocalDate;
 
@@ -31,15 +31,17 @@ public class ReviewInsightsController {
     }
 
     @GetMapping("/{restaurantId}/review-insights")
-    @Operation(summary = "Lấy insights về sentiment của reviews",
-            description = "Trả về thống kê phân bố sentiment (positive/neutral/negative) và top keywords. Chỉ owner mới xem được.")
+    @Operation(
+        summary = "Lấy insights về sentiment của reviews",
+        description = "Trả về thống kê phân bố sentiment (positive/neutral/negative) và top keywords. Chỉ owner mới xem được."
+    )
     public ResponseEntity<ReviewInsightsDTO> getInsights(
             @PathVariable Long restaurantId,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
-            @AuthenticationPrincipal UserPrincipal user
+            @AuthenticationPrincipal AuthUser user
     ) {
-        // Check authorization
+        // Check authorization - only owner can view insights
         if (!insightsService.isRestaurantOwner(user.id(), restaurantId)) {
             throw new ForbiddenException("Bạn không có quyền xem insights của quán này");
         }

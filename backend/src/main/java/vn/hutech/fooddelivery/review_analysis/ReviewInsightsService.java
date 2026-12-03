@@ -7,7 +7,7 @@ import org.springframework.stereotype.Service;
 import java.time.LocalDate;
 
 /**
- * Service kiểm tra authorization cho insights.
+ * Service kiểm tra authorization và lấy insights cho merchant.
  *
  * @author Trần Xuân Dưỡng
  * @week Tuần 8
@@ -25,9 +25,15 @@ public class ReviewInsightsService {
 
     /**
      * Kiểm tra user có phải owner của restaurant không.
+     * JOIN merchants table vì restaurants.merchant_id → merchants.id → merchants.owner_user_id
      */
-    public boolean isRestaurantOwner(Long userId, Long restaurantId) {
-        String sql = "SELECT COUNT(*) FROM restaurants WHERE id = :restaurantId AND merchant_id = :userId";
+    public boolean isRestaurantOwner(long userId, Long restaurantId) {
+        String sql = """
+                SELECT COUNT(*)
+                FROM restaurants r
+                JOIN merchants m ON m.id = r.merchant_id
+                WHERE r.id = :restaurantId AND m.owner_user_id = :userId
+                """;
         MapSqlParameterSource params = new MapSqlParameterSource()
                 .addValue("restaurantId", restaurantId)
                 .addValue("userId", userId);

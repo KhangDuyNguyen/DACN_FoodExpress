@@ -198,17 +198,15 @@ public class ReviewRepository {
         if (val instanceof java.sql.Timestamp ts) return ts.toLocalDateTime();
         return null;
     }
-}
 
     /**
      * Lấy comment của review (cho AI analysis).
-     * 
+     *
      * @author Trần Xuân Dưỡng (Tuần 8)
      */
     public Optional<String> findCommentById(Long reviewId) {
         String sql = "SELECT comment FROM reviews WHERE id = :id";
         MapSqlParameterSource params = new MapSqlParameterSource("id", reviewId);
-        
         List<String> results = jdbc.query(sql, params, (rs, rowNum) -> rs.getString("comment"));
         return results.isEmpty() ? Optional.empty() : Optional.of(results.get(0));
     }
