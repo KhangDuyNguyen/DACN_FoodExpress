@@ -8,14 +8,17 @@ import vn.hutech.fooddelivery.common.NotFoundException;
 import vn.hutech.fooddelivery.common.PageResponse;
 
 import java.util.List;
+import vn.hutech.fooddelivery.review_analysis.ReviewAnalysisService;
 
 @Service
 public class ReviewService {
 
     private final ReviewRepository repo;
+    private final ReviewAnalysisService analysisService;
 
-    public ReviewService(ReviewRepository repo) {
+    public ReviewService(ReviewRepository repo, ReviewAnalysisService analysisService) {
         this.repo = repo;
+        this.analysisService = analysisService;
     }
 
     // ── Khách tạo review ─────────────────────────────────────────────────
@@ -34,8 +37,15 @@ public class ReviewService {
         repo.createReview(orderId, customerId, restaurantId,
                 req.restaurantRating(), req.driverRating(), req.comment());
 
-        return repo.findByOrderId(orderId, customerId)
+
+
+        // Trigger AI analysis async (Tuần 8)
+        var review = repo.findByOrderId(orderId, customerId)
                 .orElseThrow(() -> new RuntimeException("Lỗi lưu đánh giá"));
+        analysisService.analyzeReviewAsync(review.id());
+
+        return review;
+
     }
 
     // ── Lấy review của đơn (khách xem lại) ──────────────────────────────
