@@ -1,5 +1,6 @@
 package vn.hutech.fooddelivery.assignment;
 
+import vn.hutech.fooddelivery.driver.performance.DriverPerformanceRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -85,8 +86,8 @@ class AssignmentRecoveryIntegrationTest {
             return new OfferCreationService(parents, clock, events);
         }
         @Bean AssignmentService assignmentService(AssignmentRepository candidates, AssignmentOfferRepository parents,
-                                                   OfferCreationService creation, TestClock clock) {
-            return new AssignmentService(candidates, parents, creation, clock);
+                                                   OfferCreationService creation, TestClock clock, org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate scoringJdbc) {
+            return new AssignmentService(candidates, parents, creation, clock, new DriverPerformanceRepository(scoringJdbc));
         }
         @Bean DriverOfferDecisionService driverOfferDecisionService(DriverOfferRepository offers,
                                                                      AssignmentOfferRepository parents, TestClock clock, ApplicationEventPublisher events) {

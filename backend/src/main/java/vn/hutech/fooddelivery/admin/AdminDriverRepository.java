@@ -141,5 +141,12 @@ public class AdminDriverRepository {
                 """;
         return jdbc.update(sql, Map.of("id", id, "status", status));
     }
+    public int updateStatusIfUnchanged(long id, String status, AdminDriverResponse expected) {
+        String sql = "UPDATE drivers SET status=:status, is_online=CASE WHEN :status='APPROVED' THEN is_online ELSE 0 END WHERE id=:id AND status=:expectedStatus AND vehicle_type=:vehicle AND license_plate <=> :plate";
+        var args = new MapSqlParameterSource().addValue("id",id).addValue("status",status)
+            .addValue("expectedStatus",expected.status()).addValue("vehicle",expected.vehicleType()).addValue("plate",expected.licensePlate());
+        return jdbc.update(sql,args);
+    }
+
 }
 

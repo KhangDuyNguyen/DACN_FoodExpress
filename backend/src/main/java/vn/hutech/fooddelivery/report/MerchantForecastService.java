@@ -1,5 +1,6 @@
 package vn.hutech.fooddelivery.report;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.hutech.fooddelivery.ai.AiServiceClient;
@@ -54,6 +55,7 @@ public class MerchantForecastService {
     private final AiServiceClient aiServiceClient;
     private final Clock clock;
 
+    @Autowired
     public MerchantForecastService(
             MerchantForecastRepository forecastRepository,
             AiServiceClient aiServiceClient

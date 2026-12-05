@@ -3,6 +3,8 @@ package vn.hutech.fooddelivery.user;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import vn.hutech.fooddelivery.driver.DriverProfileEditGuard;
 import org.springframework.transaction.annotation.Transactional;
 import vn.hutech.fooddelivery.common.BadRequestException;
 import vn.hutech.fooddelivery.common.ConflictException;
@@ -19,10 +21,12 @@ public class UserService {
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
+    private final DriverProfileEditGuard editGuard;
 
-    public UserService(UserRepository userRepository, PasswordEncoder passwordEncoder) {
+    public UserService(UserRepository userRepository, PasswordEncoder passwordEncoder, DriverProfileEditGuard editGuard) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
+        this.editGuard = editGuard;
     }
 
     @Transactional(readOnly = true)
@@ -36,8 +40,9 @@ public class UserService {
      * Sua ho ten, email. userId lay tu JWT (khong nhan id tu client) nen chi sua duoc chinh minh.
      * Email chuan hoa giong luc dang ky (cat khoang trang, chu thuong) de so trung khong phan biet hoa thuong.
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public UserResponse updateProfile(long userId, UpdateProfileRequest req) {
+        editGuard.lockIfDriver(userId);
         String email = normalizeEmail(req.email());
         // Email dang thuoc tai khoan KHAC -> 409. Giu nguyen email cua chinh minh thi van luu duoc.
         if (email != null) {
@@ -57,8 +62,9 @@ public class UserService {
     }
 
     /** Doi mat khau: so mat khau hien tai voi ban bam BCrypt trong DB, dung moi luu ban bam cua mat khau moi. */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void changePassword(long userId, ChangePasswordRequest req) {
+        editGuard.lockIfDriver(userId);
         UserRow user = userRepository.findById(userId)
                 .orElseThrow(() -> new NotFoundException("Không tìm thấy người dùng"));
         if (!passwordEncoder.matches(req.currentPassword(), user.passwordHash())) {

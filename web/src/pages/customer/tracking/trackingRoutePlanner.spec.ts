@@ -213,10 +213,10 @@ test('honors the exact 15 second cooldown and admits one request per ticket', ()
   assert.deepEqual(h.planner.getState(), { status: 'updating', ticket: null })
 })
 
-test('holds the demo budget through reconnect, route failure and re-entry to the same order', () => {
+test('allows ten requests and blocks the eleventh across reconnect, failure and order re-entry', () => {
   const h = setup()
   h.fix(point(0))
-  for (let n = 0; n < 5; n += 1) {
+  for (let n = 0; n < 10; n += 1) {
     const request = h.begin()
     if (n === 3) h.planner.fail(request, { status: 504 })
     else h.planner.complete(request, response())

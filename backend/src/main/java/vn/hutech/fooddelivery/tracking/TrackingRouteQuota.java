@@ -21,7 +21,7 @@ final class TrackingRouteQuota {
     private static final int MAX_WAITERS_PER_ORDER = 4;
     private static final int MAX_PER_DAY = 50;
     private static final int MAX_PER_ACCOUNT_DAY = 15;
-    private static final int MAX_PER_ORDER = 5;
+    private static final int MAX_PER_ORDER = 10;
     private static final int MAX_TRACKED_ORDERS = 4096;
     private static final Duration COOLDOWN = Duration.ofSeconds(15);
     private static final ZoneId QUOTA_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
