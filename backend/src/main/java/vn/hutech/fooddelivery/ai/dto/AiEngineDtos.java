@@ -1,5 +1,6 @@
 package vn.hutech.fooddelivery.ai.dto;
 
+import java.time.LocalDate;
 import java.util.List;
 
 /**
@@ -86,6 +87,84 @@ public final class AiEngineDtos {
             boolean needsSnapshot,
             String snapshotVersion,
             String message
+    ) {
+    }
+
+    public record AiChatMenuCandidate(
+            long itemId,
+            String itemName,
+            String description,
+            long price,
+            String categoryName,
+            long restaurantId,
+            String restaurantName,
+            String restaurantOpenStatus,
+            List<String> cuisines,
+            boolean isAvailable
+    ) {
+    }
+
+    public record AiChatTurnPayload(
+            String role,
+            String content
+    ) {
+    }
+
+    public record AiChatEngineRequest(
+            String message,
+            String conversationId,
+            List<AiChatTurnPayload> history,
+            List<AiChatMenuCandidate> menuItems,
+            List<AiChatMenuCandidate> unavailableMatches
+    ) {
+    }
+
+    public record AiChatEngineResponse(
+            String reply,
+            List<Long> suggestedItemIds,
+            String mode,
+            String provider
+    ) {
+    }
+
+    public record AiForecastHistoryPoint(
+            LocalDate date,
+            double revenue,
+            long orders
+    ) {
+    }
+
+    public record AiForecastEngineRequest(
+            long restaurantId,
+            List<AiForecastHistoryPoint> history,
+            LocalDate forecastStartDate,
+            int horizon,
+            int gapDaysAfterHistory
+    ) {
+    }
+
+    public record AiForecastDayOut(
+            LocalDate date,
+            long predictedRevenue,
+            long predictedOrders
+    ) {
+    }
+
+    public record AiForecastEngineResponse(
+            long restaurantId,
+            String status,
+            String method,
+            String methodLabel,
+            String modelVersion,
+            LocalDate forecastStartDate,
+            LocalDate forecastEndDate,
+            int historyDays,
+            int nonZeroDays,
+            int missingDaysFilled,
+            int anomaliesDetected,
+            Integer seasonalPeriod,
+            String reason,
+            List<AiForecastDayOut> forecast
     ) {
     }
 }

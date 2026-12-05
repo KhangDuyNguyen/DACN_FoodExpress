@@ -41,10 +41,9 @@ public record CreateOrderRequest(
         @Size(max = 30, message = "Mã voucher tối đa 30 ký tự")
         String voucherCode,
 
-        // COD: tra khi nhan hang. VNPAY: tra truoc qua VNPay (tuan 5).
-        // TODO(khang): MOMO lam sau VNPay (tuan 6), dung chung bang payments
+        // COD: tra khi nhan hang. VNPAY: tra truoc qua VNPay (tuan 5). MOMO: tra truoc bang vi MoMo (tuan 7).
         @NotBlank(message = "Vui lòng chọn cách thanh toán")
-        @Pattern(regexp = "COD|VNPAY", message = "Chỉ hỗ trợ thanh toán khi nhận hàng (COD) hoặc VNPay")
+        @Pattern(regexp = "COD|VNPAY|MOMO", message = "Chỉ hỗ trợ thanh toán khi nhận hàng (COD), VNPay hoặc MoMo")
         String paymentMethod
 ) {
 }

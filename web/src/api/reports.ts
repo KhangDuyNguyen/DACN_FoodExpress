@@ -60,3 +60,35 @@ export async function fetchTopItemsReport(params: TopItemsReportParams): Promise
   const res = await api.get<TopItemsReportResponse>('/merchant/reports/top-items', { params })
   return res.data
 }
+
+export interface ForecastDayItem {
+  date: string
+  predictedRevenue: number
+  predictedOrders: number
+}
+
+export interface RevenueForecastResponse {
+  restaurantId: number
+  restaurantName: string
+  forecastStartDate: string
+  forecastEndDate: string
+  method: string
+  methodLabel: string
+  status: 'SUCCESS' | 'INSUFFICIENT_DATA'
+  dataSource: 'REAL' | 'MOCK' | 'MIXED' | 'NONE'
+  historyDays: number
+  cached: boolean
+  generatedAt: string
+  reason: string | null
+  forecast: ForecastDayItem[]
+}
+
+export async function fetchRevenueForecast(
+  restaurantId: number,
+  refresh = false,
+): Promise<RevenueForecastResponse> {
+  const res = await api.get<RevenueForecastResponse>(`/merchant/restaurants/${restaurantId}/forecast`, {
+    params: refresh ? { refresh: true } : undefined,
+  })
+  return res.data
+}

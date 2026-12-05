@@ -23,7 +23,11 @@ services:
     container_name: fooddelivery-ai
     restart: unless-stopped
     environment:
+      LLM_PROVIDER: ${LLM_PROVIDER:-auto}
       LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-12}
     ports:
       - "8000:8000"
     healthcheck:

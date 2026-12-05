@@ -43,7 +43,8 @@ public class PaymentController {
     }
 
     @GetMapping("/return")
-    @Operation(summary = "Trang web gọi khi khách quay về từ VNPay: kiểm tra chữ ký, hỏi lại VNPay nếu đơn còn chờ")
+    @Operation(summary = "Trang web gọi khi khách quay về từ VNPay: kiểm tra chữ ký, hỏi lại VNPay nếu đơn còn chờ; "
+            + "VNPay không trả lời được thì xử lý như IPN")
     public VnPayReturnResponse vnpayReturn(@RequestParam Map<String, String> params) {
         return vnPayService.handleReturn(params);
     }

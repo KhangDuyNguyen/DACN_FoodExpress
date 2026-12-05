@@ -4,6 +4,7 @@ import { Link, Outlet, useNavigate } from 'react-router-dom'
 import { cartQueryKey, fetchCart } from '../api/cart'
 import { useAuth } from '../auth/useAuth'
 import { NotificationBell, NotificationProvider } from '../components/notifications/NotificationCenter'
+import CustomerChatWidget from '../components/chat/CustomerChatWidget'
 
 export default function CustomerLayout() {
   const { user, token } = useAuth()
@@ -46,6 +47,9 @@ function CustomerContent() {
                 <Link to="/orders" className="font-medium text-gray-800 hover:text-orange-600">
                   🧾 Đơn hàng
                 </Link>
+                <Link to="/support" className="font-medium text-gray-800 hover:text-orange-600">
+                  🛟 Hỗ trợ
+                </Link>
                 <Link to="/cart" className="font-medium text-gray-800 hover:text-orange-600">
                   🛒 Giỏ hàng{cart && cart.itemCount > 0 ? ` (${cart.itemCount})` : ''}
                 </Link>
@@ -56,7 +60,7 @@ function CustomerContent() {
               <>
                 {/* Khach bam vao ten de vao so dia chi */}
                 {isCustomer ? (
-                  <Link to="/profile/addresses" className="min-w-0 break-words font-medium text-gray-800 hover:text-orange-600">
+                  <Link to="/profile" className="min-w-0 break-words font-medium text-gray-800 hover:text-orange-600">
                     👤 {user.fullName}
                   </Link>
                 ) : (
@@ -77,6 +81,11 @@ function CustomerContent() {
       <main className="mx-auto max-w-6xl px-4 py-6">
         <Outlet />
       </main>
+      <CustomerChatWidget
+        key={user?.id ?? 'guest'}
+        customerName={user?.fullName}
+        isCustomer={isCustomer}
+      />
     </div>
   )
 }

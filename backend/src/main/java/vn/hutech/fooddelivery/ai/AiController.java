@@ -2,15 +2,23 @@ package vn.hutech.fooddelivery.ai;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import vn.hutech.fooddelivery.ai.dto.ChatHistoryResponse;
+import vn.hutech.fooddelivery.ai.dto.ChatRequest;
+import vn.hutech.fooddelivery.ai.dto.ChatResponse;
 import vn.hutech.fooddelivery.ai.dto.RecommendationResponse;
 import vn.hutech.fooddelivery.security.AuthUser;
 
@@ -27,10 +35,16 @@ public class AiController {
 
     private final AiServiceClient aiServiceClient;
     private final RecommendationService recommendationService;
+    private final ChatService chatService;
 
-    public AiController(AiServiceClient aiServiceClient, RecommendationService recommendationService) {
+    public AiController(
+            AiServiceClient aiServiceClient,
+            RecommendationService recommendationService,
+            ChatService chatService
+    ) {
         this.aiServiceClient = aiServiceClient;
         this.recommendationService = recommendationService;
+        this.chatService = chatService;
     }
 
     @GetMapping("/health")
@@ -54,5 +68,45 @@ public class AiController {
     ) {
         Long userId = user != null ? user.id() : null;
         return ResponseEntity.ok(recommendationService.getRecommendations(userId, limit, restaurantId));
+    }
+
+    @PostMapping("/chat")
+    @Operation(
+            summary = "Chatbot tư vấn món ăn bằng tiếng Việt",
+            description = "Tiếp nhận câu hỏi tiếng Việt, đối chiếu thực đơn thật trong database và gọi AI Service (LLM API / Mock)."
+    )
+    public ResponseEntity<ChatResponse> chat(
+            @AuthenticationPrincipal AuthUser user,
+            @Valid @RequestBody ChatRequest req,
+            HttpServletRequest httpRequest
+    ) {
+        Long userId = user != null ? user.id() : null;
+        String clientIp = extractClientIp(httpRequest);
+        return ResponseEntity.ok(chatService.chat(userId, clientIp, req));
+    }
+
+    @GetMapping("/chat/history")
+    @SecurityRequirement(name = "bearerAuth")
+    @Operation(
+            summary = "Xem lịch sử hội thoại của người dùng đang đăng nhập",
+            description = "Chỉ cho phép người dùng xem lịch sử cuộc hội thoại thuộc về chính mình."
+    )
+    public ResponseEntity<ChatHistoryResponse> getChatHistory(
+            @AuthenticationPrincipal AuthUser user,
+            @RequestParam String conversationId
+    ) {
+        Long userId = user != null ? user.id() : null;
+        return ResponseEntity.ok(chatService.getConversationHistory(userId, conversationId));
+    }
+
+    private static String extractClientIp(HttpServletRequest req) {
+        if (req == null) {
+            return "unknown";
+        }
+        String forwarded = req.getHeader("X-Forwarded-For");
+        if (forwarded != null && !forwarded.isBlank()) {
+            return forwarded.split(",")[0].trim();
+        }
+        return req.getRemoteAddr();
     }
 }

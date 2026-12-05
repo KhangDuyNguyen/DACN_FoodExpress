@@ -7,6 +7,7 @@ import org.springframework.transaction.annotation.Transactional;
 import vn.hutech.fooddelivery.cart.CartLine;
 import vn.hutech.fooddelivery.cart.CartRepository;
 import vn.hutech.fooddelivery.cart.CartRow;
+import vn.hutech.fooddelivery.cart.OptionRules;
 import vn.hutech.fooddelivery.common.ConflictException;
 import vn.hutech.fooddelivery.common.NotFoundException;
 import vn.hutech.fooddelivery.order.dto.CreateOrderRequest;
@@ -15,6 +16,7 @@ import vn.hutech.fooddelivery.order.dto.OrderDetailResponse;
 import vn.hutech.fooddelivery.order.dto.OrderPreviewRequest;
 import vn.hutech.fooddelivery.order.dto.PriceBreakdown;
 import vn.hutech.fooddelivery.order.event.OrderPlacedEvent;
+import vn.hutech.fooddelivery.payment.MomoService;
 import vn.hutech.fooddelivery.payment.VnPayService;
 import vn.hutech.fooddelivery.promotion.VoucherService;
 import vn.hutech.fooddelivery.promotion.dto.VoucherValidateRequest;
@@ -27,6 +29,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.concurrent.ThreadLocalRandom;
 
 /** Nghiep vu dat hang: xem truoc tien va tao don tu gio hang. */
@@ -47,6 +50,8 @@ public class OrderService {
     private final VoucherService voucherService;
     /** Tao giao dich va URL thanh toan VNPay (package payment). */
     private final VnPayService vnPayService;
+    /** Tao giao dich va link thanh toan MoMo (package payment, tuan 7). */
+    private final MomoService momoService;
 
     // Chi 1 constructor: Spring tu dung no de tiem phu thuoc.
     // (Co them constructor thu 2 thi Spring khong biet chon cai nao, app bao "No default constructor found".)
@@ -54,12 +59,14 @@ public class OrderService {
                         OrderRepository orderRepository,
                         ApplicationEventPublisher eventPublisher,
                         VoucherService voucherService,
-                        VnPayService vnPayService) {
+                        VnPayService vnPayService,
+                        MomoService momoService) {
         this.cartRepository = cartRepository;
         this.orderRepository = orderRepository;
         this.eventPublisher = eventPublisher;
         this.voucherService = voucherService;
         this.vnPayService = vnPayService;
+        this.momoService = momoService;
     }
 
     /**
@@ -112,8 +119,16 @@ public class OrderService {
             throw new ConflictException("Quán đang đóng cửa, chưa đặt được");
         }
         for (CartLine line : lines) {
-            if (!line.available()) {
+            if (!line.itemAvailable()) {
                 throw new ConflictException("Món \"" + line.name() + "\" đã hết, vui lòng xóa khỏi giỏ hàng");
+            }
+            // Quan co the doi tuy chon sau khi khach them vao gio (het, xoa han, doi nhom bat buoc):
+            // kiem tra lai bang dung luat luc them vao gio
+            Optional<String> optionProblem = OptionRules.findProblem(
+                    cartRepository.findItemOptions(line.menuItemId()), line.optionIds());
+            if (optionProblem.isPresent()) {
+                throw new ConflictException("Món \"" + line.name() + "\": " + optionProblem.get()
+                        + ". Hãy xóa món khỏi giỏ hàng và thêm lại");
             }
         }
 
@@ -138,9 +153,10 @@ public class OrderService {
         }
 
         // 5. Ghi don, tung mon, lich su trang thai.
-        //    COD: quan xac nhan duoc ngay (PLACED). VNPay: cho khach tra tien (PENDING_PAYMENT), quan chua thay don.
+        //    COD: quan xac nhan duoc ngay (PLACED). VNPay, MoMo: cho khach tra tien (PENDING_PAYMENT), quan chua thay don.
         boolean payByVnPay = "VNPAY".equals(req.paymentMethod());
-        String status = payByVnPay ? "PENDING_PAYMENT" : "PLACED";
+        boolean payByMomo = "MOMO".equals(req.paymentMethod());
+        String status = (payByVnPay || payByMomo) ? "PENDING_PAYMENT" : "PLACED";
         long orderId = insertOrderWithNewCode(userId, restaurant.id(), req, price, status);
         for (CartLine line : lines) {
             orderRepository.insertOrderItem(orderId, line);
@@ -153,17 +169,20 @@ public class OrderService {
             voucherService.recordVoucherUsage(voucher.voucherId(), userId, orderId);
         }
 
-        // 7. Dat xong thi xoa gio (cart_items tu xoa theo nho ON DELETE CASCADE). Don VNPay cung xoa:
+        // 7. Dat xong thi xoa gio (cart_items tu xoa theo nho ON DELETE CASCADE). Don VNPay, MoMo cung xoa:
         //    mon da nam trong don; thanh toan that bai thi don bi huy, khach dat lai.
         cartRepository.deleteCart(cart.id());
         OrderDetailResponse order = getDetail(orderId);
 
-        // 8. VNPay: ghi giao dich PENDING va tao URL thanh toan (cung transaction nay).
-        //    Khi VNPay bao da tra tien (IPN hoac truy van luc khach quay ve), PaymentResultService
-        //    moi chuyen don sang PLACED va bao quan, moi tai xe.
-        if (payByVnPay) {
-            String paymentUrl = vnPayService.createPayment(orderId, order.code(), order.totalAmount(), clientIp);
-            return new CreateOrderResponse(order, paymentUrl);
+        // 8. VNPay, MoMo: ghi giao dich PENDING va lay link thanh toan (cung transaction nay; MoMo tu choi
+        //    tao giao dich thi ca don rollback). Khi cong bao da tra tien (IPN hoac hoi lai luc khach quay ve),
+        //    PaymentResultService moi chuyen don sang PLACED va bao quan, moi tai xe.
+        if (payByVnPay || payByMomo) {
+            String paymentUrl = payByVnPay
+                    ? vnPayService.createPayment(orderId, order.code(), order.totalAmount(), clientIp)
+                    : momoService.createPayment(orderId, order.code(), order.totalAmount());
+            // Doc lai de chi tiet don co trang thai thanh toan (PENDING) vua ghi
+            return new CreateOrderResponse(getDetail(orderId), paymentUrl);
         }
 
         // 9. COD: bao cho module khac co don moi ngay: moi tai xe (OrderAssignmentListener),
@@ -177,7 +196,8 @@ public class OrderService {
     public OrderDetailResponse getDetail(long orderId) {
         OrderRow row = orderRepository.findById(orderId)
                 .orElseThrow(() -> new NotFoundException("Không tìm thấy đơn hàng"));
-        return OrderDetailResponse.from(row, orderRepository.findItems(orderId), orderRepository.findHistory(orderId));
+        return OrderDetailResponse.from(row, orderRepository.findItems(orderId), orderRepository.findHistory(orderId),
+                orderRepository.findPaymentStatus(orderId).orElse(null));
     }
 
     /**

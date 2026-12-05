@@ -5,6 +5,8 @@ import { Link, useParams } from 'react-router-dom'
 import { getApiError } from '../../api/apiError'
 import {
   isFinished,
+  optionText,
+  PAYMENT_STATUS_LABEL,
   statusLabel,
   type OrderDetail,
   type OrderStatus,
@@ -30,12 +32,13 @@ function vnd(amount: number) {
   return `${amount.toLocaleString('vi-VN')}đ`
 }
 
-// Cach thanh toan kem tinh trang tra tien. Don VNPay chi co buoc "Cho xac nhan" (PLACED) khi da tra tien.
+const METHOD_LABEL = { COD: 'COD', VNPAY: 'VNPay', MOMO: 'MoMo' }
+
+// Cach thanh toan kem tinh trang tra tien / hoan tien (server tinh paymentStatus, tuan 7)
 function paymentText(order: OrderDetail): string {
   if (order.paymentMethod === 'COD') return 'Thanh toán khi nhận hàng (COD)'
-  const paid = order.history.some((h) => h.status === 'PLACED')
-  const provider = order.paymentMethod === 'MOMO' ? 'MoMo' : 'VNPay'
-  return paid ? `${provider} · đã thanh toán` : `${provider} · chưa thanh toán`
+  if (!order.paymentStatus) return METHOD_LABEL[order.paymentMethod]
+  return `${METHOD_LABEL[order.paymentMethod]} · ${PAYMENT_STATUS_LABEL[order.paymentStatus]}`
 }
 
 function subscribeToSessionChange(notify: () => void) {
@@ -102,10 +105,13 @@ function OrderTrackingDetails({ orderId, token }: { orderId: number; token: stri
     gcTime: 0,
     retry: (count, failure) => !trackingAccessError(failure) && count < 3,
     refetchIntervalInBackground: true,
-    // Don chua xong thi 10 giay tai lai 1 lan de thay quan doi trang thai; xong roi thi thoi
-    refetchInterval: (query) => (
-      isFinished(query.state.data?.status) || trackingAccessError(query.state.error) ? false : 10_000
-    ),
+    // Don chua xong thi 10 giay tai lai 1 lan de thay quan doi trang thai; xong roi thi thoi.
+    // Rieng don da huy dang cho hoan tien: 30 giay tai lai 1 lan de thay "da hoan tien" (tac vu gui moi phut)
+    refetchInterval: (query) => {
+      if (trackingAccessError(query.state.error)) return false
+      if (query.state.data?.paymentStatus === 'REFUNDING') return 30_000
+      return isFinished(query.state.data?.status) ? false : 10_000
+    },
   })
 
   const cancelMutation = useMutation({
@@ -227,10 +233,23 @@ function OrderTrackingDetails({ orderId, token }: { orderId: number; token: stri
                 })}
               </ol>
             ) : (
-              <p className="mt-2 text-sm text-slate-700">
-                {order.status === 'PENDING_PAYMENT' ? 'Đơn đang chờ thanh toán. Quán chỉ nhận đơn sau khi thanh toán xong.'
-                  : order.status === 'CANCELLED' && order.cancelReason ? `Đơn đã hủy · ${order.cancelReason}` : statusLabel(order.status)}
-              </p>
+              <div className="mt-2 text-sm text-slate-700">
+                <p>
+                  {order.status === 'PENDING_PAYMENT'
+                    ? `Đơn đang chờ thanh toán qua ${METHOD_LABEL[order.paymentMethod]}. Quán chỉ nhận đơn sau khi thanh toán xong; hết hạn thanh toán mà chưa trả thì đơn tự hủy.`
+                    : order.status === 'CANCELLED' && order.cancelReason ? `Đơn đã hủy · ${order.cancelReason}` : statusLabel(order.status)}
+                </p>
+                {/* Don da tra tien ma bi huy: bao tinh trang hoan tien (tuan 7) */}
+                {order.status === 'CANCELLED' && (order.paymentStatus === 'REFUNDING' || order.paymentStatus === 'REFUNDED') && (
+                  <p className="mt-1 font-medium text-green-800">
+                    Tiền đã thanh toán qua {METHOD_LABEL[order.paymentMethod]}{' '}
+                    {order.paymentStatus === 'REFUNDED' ? 'đã được hoàn lại.' : 'đang được hoàn lại.'}
+                  </p>
+                )}
+                {order.status === 'CANCELLED' && order.paymentStatus === 'REFUND_FAILED' && (
+                  <p className="mt-1 font-medium text-red-700">Hoàn tiền chưa thành công, vui lòng liên hệ hỗ trợ.</p>
+                )}
+              </div>
             )}
             <p className="mt-3 text-xs text-slate-600">Đặt lúc {new Date(order.createdAt).toLocaleString('vi-VN')}</p>
             {!isFinished(order.status) && <p className="mt-1 text-xs text-slate-500">Trang tự cập nhật mỗi 10 giây.</p>}
@@ -253,6 +272,9 @@ function OrderTrackingDetails({ orderId, token }: { orderId: number; token: stri
                 <li key={index} className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
                   <span className="wrap-anywhere">{item.quantity} × {item.name}
                     {item.note && <span className="text-slate-600"> ({item.note})</span>}
+                    {optionText(item.options) && (
+                      <span className="block text-xs text-slate-600">{optionText(item.options)}</span>
+                    )}
                   </span>
                   <span>{vnd(item.lineTotal)}</span>
                 </li>
