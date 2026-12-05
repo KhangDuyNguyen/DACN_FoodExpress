@@ -141,10 +141,9 @@ export async function fetchAdminDriverById(id: number): Promise<AdminDriver> {
 
 export async function updateAdminDriverStatus(
   id: number,
-  status: ApprovalStatus,
-  reason?: string
+  status: ApprovalStatus
 ): Promise<AdminDriver> {
-  const res = await api.patch<AdminDriver>(`/admin/drivers/${id}/status`, { status, reason })
+  const res = await api.patch<AdminDriver>(`/admin/drivers/${id}/status`, { status })
   return res.data
 }
 

@@ -101,6 +101,7 @@ public class GlobalExceptionHandler {
 
     private static String messageFor(int status) {
         return switch (status) {
+            case 413 -> "Ảnh vượt giới hạn 5 MB";
             case 400 -> "Yêu cầu không hợp lệ";
             case 404 -> "Không tìm thấy đường dẫn";
             case 405 -> "Phương thức không được hỗ trợ";

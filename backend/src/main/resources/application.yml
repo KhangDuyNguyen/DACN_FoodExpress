@@ -1,7 +1,13 @@
 server:
+  tomcat:
+    max-swallow-size: 6MB
   port: 8080
 
 spring:
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
   application:
     name: food-delivery-backend
   config:
@@ -19,6 +25,8 @@ spring:
     out-of-order: true
 
 app:
+  avatar:
+    storage-root: ${AVATAR_STORAGE_ROOT:}
   cors:
     allowed-origins: http://localhost:5173
   jwt:

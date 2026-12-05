@@ -86,6 +86,19 @@ public class UserRepository {
         return keyHolder.getKey().longValue();
     }
 
+    public void updateProfile(long id, String fullName, String email) {
+        jdbc.update("UPDATE users SET full_name=:fullName, email=:email WHERE id=:id",
+                new MapSqlParameterSource().addValue("id",id).addValue("fullName",fullName).addValue("email",email));
+    }
+    public void updatePasswordHash(long id, String hash) {
+        jdbc.update("UPDATE users SET password_hash=:hash WHERE id=:id", Map.of("id",id,"hash",hash));
+    }
+
+    public void updateAvatarUrl(long id, String url) {
+        jdbc.update("UPDATE users SET avatar_url=:url WHERE id=:id",
+                new MapSqlParameterSource().addValue("id", id).addValue("url", url));
+    }
+
     public void updateLastLogin(long id) {
         String sql = "UPDATE users SET last_login_at = NOW() WHERE id = :id";
         jdbc.update(sql, Map.of("id", id));
