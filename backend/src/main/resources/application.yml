@@ -25,6 +25,9 @@ spring:
     out-of-order: true
 
 app:
+  tracking:
+    route:
+      enabled: ${TRACKING_ROUTE_ENABLED:true}
   avatar:
     storage-root: ${AVATAR_STORAGE_ROOT:}
   cors:
