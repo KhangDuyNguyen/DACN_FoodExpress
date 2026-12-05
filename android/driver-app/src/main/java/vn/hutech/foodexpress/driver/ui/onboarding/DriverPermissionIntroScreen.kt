@@ -48,6 +48,7 @@ fun DriverPermissionIntroScreen(
     onAgree: () -> Unit,
     onLater: () -> Unit,
 ) {
+    val (requestPermissions, canLeave) = rememberOnboardingPermissionClick(onAgree)
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
@@ -101,7 +102,7 @@ fun DriverPermissionIntroScreen(
                 Spacer(modifier = Modifier.weight(1f))
             }
             Button(
-                onClick = onAgree,
+                onClick = requestPermissions,
                 modifier = Modifier
                     .widthIn(max = 342.dp)
                     .fillMaxWidth()
@@ -115,7 +116,7 @@ fun DriverPermissionIntroScreen(
                 )
             }
             TextButton(
-                onClick = onLater,
+                onClick = { if (canLeave()) onLater() },
                 modifier = Modifier.padding(bottom = 2.dp),
             ) {
                 Text(

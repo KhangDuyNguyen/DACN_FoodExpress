@@ -10,6 +10,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.saveable.rememberSaveable
 import vn.hutech.foodexpress.driver.data.location.DriverGpsStatus
+import vn.hutech.foodexpress.driver.data.location.DriverGpsMode
+import vn.hutech.foodexpress.driver.data.location.DriverLocationPolicy
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -305,7 +307,9 @@ private fun ReceivingOrdersCard(state: DriverDashboardUiState, onChange: (Boolea
 
 @Composable
 private fun PositionCard(state: DriverDashboardUiState, onGpsAction: () -> Unit, modifier: Modifier) {
-    val ready = state.gps.status == DriverGpsStatus.READY
+    val measured = state.gps.status == DriverGpsStatus.READY
+    val acknowledged = state.locationConfirmedNanos > 0 && android.os.SystemClock.elapsedRealtimeNanos() - state.locationConfirmedNanos <= DriverLocationPolicy.BACKEND_ELIGIBILITY_MS * 1_000_000
+    val ready = measured && state.profile?.isOnline == true && acknowledged && !state.statusUnknown && !state.networkReconnecting
     val accent = if (ready) DashboardGreen else DashboardRed
     Surface(modifier.fillMaxHeight(), color = Color.White, shape = RoundedCornerShape(16.dp), shadowElevation = 2.dp,
         border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFF0E8EB))) {
@@ -314,20 +318,28 @@ private fun PositionCard(state: DriverDashboardUiState, onGpsAction: () -> Unit,
                 StatusIcon(DashboardIconType.Pin, accent, if (ready) Color(0xFFE5F8E9) else DashboardPink)
                 Text("Vị trí", color = DashboardInk, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold)
             }
-            Text(when (state.gps.status) {
-                DriverGpsStatus.READY -> "Đã xác định"
-                DriverGpsStatus.WAITING -> "Đang lấy vị trí"
-                DriverGpsStatus.STALE -> "Vị trí đã cũ"
-                DriverGpsStatus.INACCURATE -> "Chưa đủ chính xác"
-                else -> "Chưa sẵn sàng"
+            Text(when {
+                state.gps.status == DriverGpsStatus.SERVICES_OFF -> "Dịch vụ vị trí đang tắt"
+                state.gps.status in setOf(DriverGpsStatus.NO_PERMISSION, DriverGpsStatus.APPROXIMATE) -> "Chưa cấp quyền vị trí chính xác"
+                state.gpsMode == DriverGpsMode.DELIVERING && !measured -> "Đang xác minh vị trí giao hàng"
+                measured -> "Vị trí đã xác định"
+                else -> "Đang cập nhật vị trí"
             }, color = accent, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold)
-            Text(when (state.gps.status) {
-                DriverGpsStatus.READY -> "Vị trí mới, đủ chính xác."
-                DriverGpsStatus.NO_PERMISSION, DriverGpsStatus.APPROXIMATE -> "Cho phép sử dụng vị trí chính xác."
-                DriverGpsStatus.SERVICES_OFF -> "Bật vị trí trên thiết bị."
-                DriverGpsStatus.STALE, DriverGpsStatus.INACCURATE, DriverGpsStatus.WAITING -> "Vui lòng chờ vị trí phù hợp."
-                else -> "Vị trí chỉ cập nhật khi mở ứng dụng."
+            Text(when {
+                state.gps.status == DriverGpsStatus.SERVICES_OFF -> "Vui lòng bật lại vị trí để tiếp tục hoạt động."
+                state.gps.status in setOf(DriverGpsStatus.NO_PERMISSION, DriverGpsStatus.APPROXIMATE) -> "Vui lòng cho phép sử dụng vị trí chính xác."
+                state.networkReconnecting -> "Mất kết nối Internet. Ứng dụng đang thử kết nối lại."
+                state.deliveryGraceExceeded -> "Chưa cập nhật được vị trí trong hơn 2 phút. Vui lòng kiểm tra định vị. Đơn hàng vẫn được giữ nguyên."
+                state.gpsMode == DriverGpsMode.DELIVERING && !measured -> "Chưa cập nhật được vị trí hiện tại. Ứng dụng đang tự động xác minh lại."
+                ready && state.backgroundServiceRunning && state.orderKnowledge == DriverOrderKnowledge.IDLE && !state.acceptPending -> "Bạn đang sẵn sàng nhận đơn."
+                state.profile?.isOnline == true && !state.backgroundServiceRunning -> "Bạn đang Online. Vui lòng giữ ứng dụng mở trong khi khởi động hoạt động nền."
+                state.profile?.isOnline == true && !measured -> "Bạn vẫn đang Online. Ứng dụng đang cập nhật vị trí để tiếp tục nhận đơn."
+                measured -> "Vị trí đã được xác định. Bạn có thể bật nhận đơn khi sẵn sàng."
+                else -> "Tín hiệu định vị hơi yếu. Ứng dụng đang tự động xác minh lại."
             }, color = DashboardMuted, fontSize = 13.sp, lineHeight = 18.sp)
+            if (state.profile?.isOnline == true && !vn.hutech.foodexpress.core.notification.InboxSystemNotifications.canPost(LocalContext.current)) Text(
+                "Chưa bật thông báo. Bạn có thể bỏ lỡ lời mời khi dùng ứng dụng khác hoặc khóa màn hình.",
+                color = DashboardRed, fontSize = 13.sp, lineHeight = 18.sp)
             if (state.profile?.status == "APPROVED" && !state.saving && !ready) TextButton(onClick = onGpsAction,
                 contentPadding = PaddingValues(horizontal = 0.dp)) {
                 Text(when (state.gps.status) {
@@ -343,7 +355,7 @@ private fun PositionCard(state: DriverDashboardUiState, onGpsAction: () -> Unit,
 @Composable
 private fun ConnectionCard(state: DriverDashboardUiState, updating: Boolean, onRetry: () -> Unit, modifier: Modifier) {
     // These are request results, not an Internet/presence detector.
-    val failed = state.statusUnknown || (state.messageIsError && !state.messageFromDeliveryPolicy)
+    val failed = state.networkReconnecting || state.statusUnknown || (state.messageIsError && !state.messageFromDeliveryPolicy)
     val title = when {
         updating -> "Đang cập nhật"
         failed -> "Không thể cập nhật"
