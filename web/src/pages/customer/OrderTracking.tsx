@@ -101,6 +101,7 @@ function OrderTrackingDetails({ orderId, token }: { orderId: number; token: stri
     queryFn: ({ signal }) => requests.order(orderId, signal),
     gcTime: 0,
     retry: (count, failure) => !trackingAccessError(failure) && count < 3,
+    refetchIntervalInBackground: true,
     // Don chua xong thi 10 giay tai lai 1 lan de thay quan doi trang thai; xong roi thi thoi
     refetchInterval: (query) => (
       isFinished(query.state.data?.status) || trackingAccessError(query.state.error) ? false : 10_000
