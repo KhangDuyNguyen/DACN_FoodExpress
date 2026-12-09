@@ -11,6 +11,7 @@ import org.springframework.web.socket.handler.WebSocketHandlerDecorator;
 import java.io.IOException;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -22,6 +23,13 @@ public class StompAuthorizationLifecycle {
     private final java.util.Set<String> pendingCloses = ConcurrentHashMap.newKeySet();
     private final ScheduledExecutorService worker = Executors.newSingleThreadScheduledExecutor(task -> {
         Thread thread = new Thread(task, "stomp-authorization-reaper");
+        thread.setDaemon(true);
+        return thread;
+    });
+    // Closes get their own thread: the reaper can wait seconds on an unreachable database, and a session
+    // that has already lost its permission must not stay open behind that wait.
+    private final ExecutorService closer = Executors.newSingleThreadExecutor(task -> {
+        Thread thread = new Thread(task, "stomp-authorization-closer");
         thread.setDaemon(true);
         return thread;
     });
@@ -59,7 +67,7 @@ public class StompAuthorizationLifecycle {
     private void requestClose(String id, StompAuthorizationSessions.Session state) {
         WebSocketSession transport = transports.get(id);
         if (transport == null || !pendingCloses.add(id)) return;
-        worker.execute(() -> close(id, transport, state));
+        closer.execute(() -> close(id, transport, state));
     }
 
     private void close(String id, WebSocketSession transport, StompAuthorizationSessions.Session state) {
@@ -106,5 +114,8 @@ public class StompAuthorizationLifecycle {
     public int transportCount() { return transports.size(); }
 
     @PreDestroy
-    void stop() { worker.shutdownNow(); }
+    void stop() {
+        worker.shutdownNow();
+        closer.shutdownNow();
+    }
 }

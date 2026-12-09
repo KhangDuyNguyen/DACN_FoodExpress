@@ -1,5 +1,8 @@
 package vn.hutech.fooddelivery.tracking;
 
+import org.springframework.core.InfrastructureProxy;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.jdbc.datasource.DelegatingDataSource;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -10,6 +13,9 @@ import vn.hutech.fooddelivery.security.AuthUser;
 import vn.hutech.fooddelivery.security.JwtService;
 import vn.hutech.fooddelivery.user.UserRepository;
 
+import javax.sql.DataSource;
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -19,6 +25,13 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class StompAuthorizationSessions {
     static final int MAX_SESSIONS = 2048;
     static final int MAX_SUBSCRIPTIONS = 64;
+    // Budget for one permission read, also when the database stops answering.
+    static final int PERMISSION_TIMEOUT_SECONDS = 2;
+    // A silent database is only noticed by the socket read timeout: the transaction timeout limits statements,
+    // not the read-only and isolation round trips made while the transaction begins. On TLS a timed-out read
+    // costs that timeout twice (the driver closes the socket, and the TLS close waits as long again for the
+    // peer), so half the budget keeps a stalled check within it.
+    static final int PERMISSION_NETWORK_TIMEOUT_MS = PERMISSION_TIMEOUT_SECONDS * 1000 / 2;
     private final Map<String, Session> sessions = new ConcurrentHashMap<>();
     private final ConcurrentLinkedQueue<Session> rotation = new ConcurrentLinkedQueue<>();
     private final JwtService jwt;
@@ -34,11 +47,45 @@ public class StompAuthorizationSessions {
         this.users = users;
         this.tracking = tracking;
         this.merchant = merchant;
-        permissionRead = new TransactionTemplate(transactions);
+        permissionRead = new TransactionTemplate(boundNetworkWait(transactions));
         permissionRead.setReadOnly(true);
         permissionRead.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         permissionRead.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
-        permissionRead.setTimeout(2);
+        permissionRead.setTimeout(PERMISSION_TIMEOUT_SECONDS);
+    }
+
+    // The bound must be on the connection before the transaction begins, so permission reads get their own
+    // transaction manager over the same pool, through a DataSource that sets it on every borrowed connection.
+    private static PlatformTransactionManager boundNetworkWait(PlatformTransactionManager transactions) {
+        if (transactions instanceof DataSourceTransactionManager jdbc && jdbc.getDataSource() != null) {
+            return new DataSourceTransactionManager(new PermissionDataSource(jdbc.getDataSource()));
+        }
+        return transactions;
+    }
+
+    // Hikari restores the pool's own network timeout when the connection is returned. As an InfrastructureProxy
+    // this DataSource shares the target's transaction key, so the repositories called during a check (which use
+    // the target directly) keep joining the check's transaction.
+    static final class PermissionDataSource extends DelegatingDataSource implements InfrastructureProxy {
+        PermissionDataSource(DataSource target) { super(target); }
+
+        @Override
+        public Connection getConnection() throws SQLException {
+            Connection connection = obtainTargetDataSource().getConnection();
+            try {
+                int current = connection.getNetworkTimeout();
+                if (current == 0 || current > PERMISSION_NETWORK_TIMEOUT_MS) {
+                    connection.setNetworkTimeout(Runnable::run, PERMISSION_NETWORK_TIMEOUT_MS);
+                }
+                return connection;
+            } catch (SQLException | RuntimeException exception) {
+                try { connection.close(); } catch (SQLException suppressed) { exception.addSuppressed(suppressed); }
+                throw exception;
+            }
+        }
+
+        @Override
+        public Object getWrappedObject() { return obtainTargetDataSource(); }
     }
 
     synchronized void connected(String id, String bearer, Authentication authentication) {
