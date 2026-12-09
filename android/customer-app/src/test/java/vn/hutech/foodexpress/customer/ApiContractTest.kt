@@ -3,6 +3,7 @@ package vn.hutech.foodexpress.customer
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -14,7 +15,10 @@ import vn.hutech.foodexpress.customer.auth.decideLogin
 import vn.hutech.foodexpress.customer.auth.isActiveCustomer
 import vn.hutech.foodexpress.customer.cart.Cart
 import vn.hutech.foodexpress.customer.cart.checkoutBlocker
+import vn.hutech.foodexpress.customer.cart.comboItemsText
+import vn.hutech.foodexpress.customer.cart.comboSaving
 import vn.hutech.foodexpress.customer.cart.defaultSelection
+import vn.hutech.foodexpress.customer.cart.lineSummary
 import vn.hutech.foodexpress.customer.cart.optionSummary
 import vn.hutech.foodexpress.customer.cart.unitPrice
 import vn.hutech.foodexpress.customer.checkout.Address
@@ -73,6 +77,40 @@ class ApiContractTest {
         assertTrue(line.isAvailable)
         assertEquals("Lớn (+10.000đ), Trứng ốp la (+8.000đ)", optionSummary(line.options))
         assertEquals(2, cart.itemCount)
+        assertNull(checkoutBlocker(cart))
+    }
+
+    @Test
+    fun menuCombosParseWithItemsAndSaving() {
+        val menu = gson.fromJson(fixture("menu-13"), MenuDto::class.java)
+        val combo = menu.comboList.single()
+        assertEquals("Combo Trưa No", combo.name)
+        assertEquals(79_000L, combo.price)
+        assertTrue(combo.isAvailable)
+        assertEquals(listOf(105L, 111L, 113L), combo.items.map { it.menuItemId })
+        assertEquals("1x Cơm sườn nướng, 2x Canh chua cá lóc, 1x Trà đá", comboItemsText(combo))
+        assertEquals(11_000L, comboSaving(combo, menu))
+    }
+
+    @Test
+    fun menuFromOlderBackendWithoutCombosStillParses() {
+        val menu = gson.fromJson("""{"restaurantId":13,"categories":[]}""", MenuDto::class.java)
+        assertTrue(menu.comboList.isEmpty())
+    }
+
+    @Test
+    fun cartWithComboLineParses() {
+        val cart = gson.fromJson(fixture("cart-combo"), Cart::class.java)
+        val (combo, item) = cart.lines
+        assertTrue(combo.isCombo)
+        assertNull(combo.menuItemId)
+        assertEquals("Gồm: 1x Cơm sườn nướng, 2x Canh chua cá lóc, 1x Trà đá", lineSummary(combo))
+        assertEquals(79_000.0, combo.lineTotal, 0.0)
+        assertFalse(item.isCombo)
+        assertEquals(105L, item.menuItemId)
+        assertEquals("Lớn (+10.000đ), Trứng ốp la (+8.000đ)", lineSummary(item))
+        assertEquals(3, cart.itemCount)
+        assertEquals(205_000.0, cart.subtotal, 0.0)
         assertNull(checkoutBlocker(cart))
     }
 

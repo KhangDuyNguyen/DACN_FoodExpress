@@ -2,10 +2,16 @@ package vn.hutech.foodexpress.customer.screenshot
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import org.junit.Test
@@ -14,6 +20,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import vn.hutech.foodexpress.customer.cart.Cart
+import vn.hutech.foodexpress.customer.cart.comboSaving
 import vn.hutech.foodexpress.customer.cart.ui.CartContent
 import vn.hutech.foodexpress.customer.cart.ui.CartUiState
 import vn.hutech.foodexpress.customer.cart.ui.OptionPickerContent
@@ -26,6 +33,7 @@ import vn.hutech.foodexpress.customer.checkout.ui.CheckoutActions
 import vn.hutech.foodexpress.customer.checkout.ui.CheckoutContent
 import vn.hutech.foodexpress.customer.checkout.ui.CheckoutUiState
 import vn.hutech.foodexpress.customer.restaurants.data.model.MenuDto
+import vn.hutech.foodexpress.customer.restaurants.ui.detail.ComboCard
 
 /** Anh cac man dat mon, du lieu lay tu fixture (phan hoi that cua backend). */
 @RunWith(RobolectricTestRunner::class)
@@ -37,6 +45,7 @@ class OrderFlowScreenshotTest {
     private val cart: Cart get() = gson.fromJson(fixture("cart"), Cart::class.java)
     private val addresses: List<Address> get() = gson.fromJson(fixture("addresses"), object : TypeToken<List<Address>>() {}.type)
     private val price: PriceBreakdown get() = gson.fromJson(fixture("preview"), PriceBreakdown::class.java)
+    private val comboCart: Cart get() = gson.fromJson(fixture("cart-combo"), Cart::class.java)
 
     @Test
     fun optionPicker() = captureScreen("order-01-chon-tuy-chon") {
@@ -94,6 +103,40 @@ class OrderFlowScreenshotTest {
             CheckoutUiState(
                 loading = false, cart = cart, addresses = list, selectedAddressId = list.first().id, price = price,
                 paymentMethod = PaymentMethod.VNPAY, voucherInput = "KHONGCO", voucherError = "Mã voucher không tồn tại",
+            ),
+            CheckoutActions(),
+        )
+    }
+
+    @Test
+    fun combosOnRestaurantPage() = captureScreen("order-07-combo-tren-trang-quan") {
+        val menu = gson.fromJson(fixture("menu-13"), MenuDto::class.java)
+        val combo = menu.comboList.single()
+        Column(Modifier.fillMaxSize().background(Color(0xFFF8F9FA)).padding(top = 12.dp)) {
+            Text("🎁 Combo tiết kiệm", fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.padding(horizontal = 16.dp))
+            ComboCard(combo, comboSaving(combo, menu), onAdd = {}, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+            // Combo co mon het hang: khach thay "Tam het" va khong bam them duoc
+            val soldOut = combo.copy(id = 4, name = "Combo Gia Đình", price = 150_000, isAvailable = false)
+            ComboCard(soldOut, comboSaving(soldOut, menu), onAdd = {}, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+        }
+    }
+
+    @Test
+    fun cartWithCombo() = captureScreen("order-08-gio-hang-co-combo") {
+        CartContent(
+            CartUiState(loading = false, cart = comboCart),
+            onBack = {}, onRetry = {}, onQuantity = { _, _ -> }, onRemove = {}, onCheckout = {}, onBrowse = {},
+        )
+    }
+
+    @Test
+    fun checkoutWithCombo() = captureScreen("order-09-thanh-toan-co-combo") {
+        val list = addresses
+        CheckoutContent(
+            CheckoutUiState(
+                loading = false, cart = comboCart, addresses = list,
+                selectedAddressId = list.first { it.isDefault }.id, price = gson.fromJson(fixture("preview-combo"), PriceBreakdown::class.java),
+                paymentMethod = PaymentMethod.COD,
             ),
             CheckoutActions(),
         )

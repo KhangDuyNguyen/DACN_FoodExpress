@@ -19,6 +19,7 @@ import vn.hutech.foodexpress.customer.auth.CustomerLoginRequest
 import vn.hutech.foodexpress.customer.auth.decideLogin
 import vn.hutech.foodexpress.customer.auth.isActiveCustomer
 import vn.hutech.foodexpress.customer.cart.AddCartItemRequest
+import vn.hutech.foodexpress.customer.cart.AddComboRequest
 import vn.hutech.foodexpress.customer.cart.CartApi
 import vn.hutech.foodexpress.customer.cart.UpdateCartItemRequest
 import vn.hutech.foodexpress.customer.checkout.CheckoutApi
@@ -69,6 +70,30 @@ class LiveApiFlowTest {
 
         val orders = retrofit.create(OrderApiService::class.java).getMyOrders(bearer, 0, 10, null)
         assertTrue(orders.items.any { it.id == order.id })
+        assertTrue(cartApi.getCart(bearer).isEmpty)
+    }
+
+    @Test
+    fun customerCanOrderACombo() = runBlocking {
+        val auth = retrofit.create(CustomerAuthApi::class.java)
+        val login = auth.login(CustomerLoginRequest("0911000001", "Demo@12345"))
+        val bearer = "Bearer ${decideLogin(login.code(), login.body(), login.errorBody()?.string()).token}"
+
+        val menu = retrofit.create(RestaurantApiService::class.java).getRestaurantMenu(13)
+        val combo = menu.comboList.first { it.isAvailable }
+        val cartApi = retrofit.create(CartApi::class.java)
+        val cart = cartApi.addCombo(bearer, AddComboRequest(combo.id, 1, null, true))
+        val line = cart.lines.single()
+        assertTrue(line.isCombo)
+        assertEquals(combo.id, line.comboId)
+        assertEquals(combo.items.map { "${it.quantity}x ${it.name}" }, line.comboItems)
+        assertEquals(combo.price.toDouble(), line.lineTotal, 0.5)
+
+        val checkout = retrofit.create(CheckoutApi::class.java)
+        val address = defaultAddress(checkout.addresses(bearer))!!
+        assertEquals(combo.price.toDouble(), checkout.preview(bearer, PreviewRequest(address.lat, address.lng, null)).subtotal, 0.5)
+        val order = checkout.createOrder(bearer, buildOrderRequest(address, "Combo từ LiveApiFlowTest", null, PaymentMethod.COD))
+        assertEquals("PLACED", order.status)
         assertTrue(cartApi.getCart(bearer).isEmpty)
     }
 

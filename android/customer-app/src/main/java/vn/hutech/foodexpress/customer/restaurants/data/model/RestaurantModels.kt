@@ -73,6 +73,27 @@ data class RestaurantHoursDto(
 data class MenuDto(
     @field:SerializedName("restaurantId") val restaurantId: Long = 0,
     val categories: List<MenuCategoryDto> = emptyList(),
+    // Combo quan dang ban. Backend cu khong co truong nay thi Gson de null.
+    val combos: List<ComboDto>? = null,
+) {
+    val comboList: List<ComboDto> get() = combos.orEmpty()
+}
+
+/** 1 combo: gia ban chung cho ca bo mon. isAvailable = false khi co mon trong combo da het. */
+data class ComboDto(
+    val id: Long = 0,
+    val name: String = "",
+    val description: String? = null,
+    val price: Long = 0,
+    @field:SerializedName("imageUrl")    val imageUrl: String? = null,
+    @field:SerializedName("isAvailable") val isAvailable: Boolean = true,
+    val items: List<ComboItemDto> = emptyList(),
+)
+
+data class ComboItemDto(
+    @field:SerializedName("menuItemId") val menuItemId: Long = 0,
+    val name: String = "",
+    val quantity: Int = 1,
 )
 
 data class MenuCategoryDto(
