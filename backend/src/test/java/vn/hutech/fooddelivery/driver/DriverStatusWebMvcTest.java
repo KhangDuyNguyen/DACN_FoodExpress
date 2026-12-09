@@ -49,6 +49,9 @@ class DriverStatusWebMvcTest {
     DriverRepository drivers;
     @MockitoBean
     DriverLocationRepository locations;
+    // DriverService can bean nay (khoa ho so khi tai xe sua thong tin); API trang thai khong dung den
+    @MockitoBean
+    DriverProfileEditGuard profileEditGuard;
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
