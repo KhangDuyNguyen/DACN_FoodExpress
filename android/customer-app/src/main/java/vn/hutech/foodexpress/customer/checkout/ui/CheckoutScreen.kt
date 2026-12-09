@@ -50,6 +50,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import vn.hutech.foodexpress.customer.cart.lineSummary
 import vn.hutech.foodexpress.customer.checkout.Address
 import vn.hutech.foodexpress.customer.checkout.PaymentMethod
+import vn.hutech.foodexpress.customer.checkout.etaRangeText
 import vn.hutech.foodexpress.customer.common.BrandOrange
 import vn.hutech.foodexpress.customer.common.ErrorRed
 import vn.hutech.foodexpress.customer.common.LoadingBox
@@ -270,6 +271,17 @@ private fun PriceTable(state: CheckoutUiState) {
     if (price.discountAmount > 0) PriceRow("Giảm giá", "-" + formatVnd(price.discountAmount), SuccessGreen)
     HorizontalDivider(Modifier.padding(vertical = 6.dp), color = Color(0xFFEEEEEE))
     PriceRow("Tổng cộng", formatVnd(price.totalAmount), BrandOrange, bold = true)
+    val eta = etaRangeText(price) ?: return
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp)
+            .background(BrandOrange.copy(alpha = 0.08f), RoundedCornerShape(8.dp))
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+    ) {
+        PriceRow("🕒 Dự kiến giao", eta, BrandOrange, bold = true)
+        price.etaMethodLabel?.let { Text(it, color = Color.Gray, fontSize = 12.sp) }
+    }
 }
 
 @Composable

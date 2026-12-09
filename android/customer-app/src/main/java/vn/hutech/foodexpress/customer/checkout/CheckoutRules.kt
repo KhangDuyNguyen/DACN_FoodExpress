@@ -43,3 +43,10 @@ fun validateAddress(receiverName: String, receiverPhone: String, addressLine: St
         if (addressLine.isBlank()) put("addressLine", "Vui lòng nhập địa chỉ")
         if (!hasLocation) put("location", "Cần lấy vị trí hiện tại để tính phí giao hàng")
     }
+
+/** "26–38 phút" (thoi gian giao du kien); null khi server khong gui. */
+fun etaRangeText(price: PriceBreakdown): String? {
+    val low = price.estimatedMinutesLow ?: return null
+    val high = price.estimatedMinutesHigh ?: return null
+    return "$low–$high phút"
+}
