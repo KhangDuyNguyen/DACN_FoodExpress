@@ -116,4 +116,9 @@ public class DriverRepository {
     record DriverStatusRow(long id, String approvalStatus, boolean isOnline,
                            BigDecimal lat, BigDecimal lng, LocalDateTime lastLocationAt) {
     }
+    public int updateVehicleForReview(long userId,String vehicle,String plate,String expectedStatus) {
+        return jdbc.update("UPDATE drivers SET vehicle_type=:vehicle,license_plate=:plate,status='PENDING',is_online=0 WHERE user_id=:id AND status=:expected AND is_online=0",
+            new MapSqlParameterSource().addValue("id",userId).addValue("vehicle",vehicle).addValue("plate",plate).addValue("expected",expectedStatus));
+    }
+
 }

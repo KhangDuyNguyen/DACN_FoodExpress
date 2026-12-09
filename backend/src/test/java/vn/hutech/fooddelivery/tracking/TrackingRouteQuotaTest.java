@@ -22,6 +22,20 @@ class TrackingRouteQuotaTest {
     private final TrackingRouteQuota quota = new TrackingRouteQuota();
 
     @Test
+    void tenSuccessfulCallsAreAllowedAndEleventhNeverInvokesProvider() {
+        var calls = new AtomicInteger();
+        for (int i = 0; i < 10; i++) {
+            quota.execute(scope(90, 90), NOW.plusSeconds(15L * i), () -> {
+                calls.incrementAndGet();
+                return ROUTE;
+            });
+        }
+        assertThat(calls.get()).isEqualTo(10);
+        limited(scope(90, 90), NOW.plusSeconds(150));
+        assertThat(calls.get()).isEqualTo(10);
+    }
+
+    @Test
     void sameOrderAndScopeCoalescesWhileDifferentScopesAndAccountsAreIsolated() throws Exception {
         var started = new CountDownLatch(1);
         var release = new CountDownLatch(1);
@@ -65,10 +79,10 @@ class TrackingRouteQuotaTest {
         })).isInstanceOfSatisfying(TrackingRouteException.class,
                 error -> assertThat(error.reason).isEqualTo(ROUTE_UPSTREAM_ERROR));
         limited(scope, NOW.plusSeconds(14));
-        for (int i = 1; i <= 4; i++) {
+        for (int i = 1; i <= 9; i++) {
             run(scope, NOW.plusSeconds(15L * i));
         }
-        limited(scope, NOW.plusSeconds(80));
+        limited(scope, NOW.plusSeconds(150));
         limited(scope, NOW.plusSeconds(86_400));
     }
 

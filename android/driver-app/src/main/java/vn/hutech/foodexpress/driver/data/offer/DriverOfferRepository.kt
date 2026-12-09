@@ -2,6 +2,9 @@ package vn.hutech.foodexpress.driver.data.offer
 
 import java.time.LocalDateTime
 import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withTimeoutOrNull
 import vn.hutech.foodexpress.driver.data.auth.DriverAuthRepository
@@ -34,12 +37,16 @@ interface DriverOffersSource {
     suspend fun decide(action: OfferAction, offerId: Long, orderId: Long): OfferActionResult
 }
 
+@Singleton
 class DriverOfferRepository @Inject constructor(
     private val api: DriverOfferApi,
     private val auth: DriverAuthRepository,
     private val clock: OfferMonotonicClock,
 ) : DriverOffersSource {
-    override suspend fun load(): OffersResult {
+    private val reads = Mutex()
+    override suspend fun load(): OffersResult = reads.withLock { loadVerified() }
+
+    private suspend fun loadVerified(): OffersResult {
         val token = auth.currentAccessToken() ?: return OffersResult.SessionExpired
         val started = clock.nowMillis()
         return withTimeoutOrNull(HTTP_TIMEOUT_MS) {

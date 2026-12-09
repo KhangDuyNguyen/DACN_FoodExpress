@@ -17,6 +17,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import vn.hutech.foodexpress.driver.data.offer.*
+import vn.hutech.foodexpress.driver.data.location.DriverLocationRuntime
 
 enum class DriverOfferPhase {
     IDLE, OFFER, SENDING_ACCEPT, SENDING_REJECT, ACCEPTED, REJECTED,
@@ -87,6 +88,7 @@ class DriverOffersViewModel @Inject constructor(
                     else -> DriverOfferPhase.IDLE
                 }, message = if (pending != null) UNKNOWN_MESSAGE else if (accepted != null) acceptedMessage(accepted) else null)
         }
+        DriverLocationRuntime.decisionPending(userId, state.value.pending != null || state.value.acceptedOrderId != null)
         verified = true
         mutableState.value = state.value.copy(sessionExpired = false)
         reconcilePolling()
@@ -122,6 +124,7 @@ class DriverOffersViewModel @Inject constructor(
                 phase = if (wasAccepted) DriverOfferPhase.IDLE else state.value.phase,
                 message = if (wasAccepted) null else state.value.message)
         }
+        if (state.value.pending == null) DriverLocationRuntime.decisionPending(userId, false)
         if (orderId != null && state.value.pending == null) {
             deadline = null
             mutableState.value = state.value.copy(offer = null, remainingSeconds = 0,
@@ -146,6 +149,7 @@ class DriverOffersViewModel @Inject constructor(
     }
 
     fun clear() {
+        DriverLocationRuntime.decisionPending(userId, false)
         generation++
         currentOrderRevision++
         currentOrderVerified = false; currentOrderId = null
@@ -185,6 +189,7 @@ class DriverOffersViewModel @Inject constructor(
     }
 
     private fun perform(pending: PendingOfferAction, verifying: Boolean) {
+        DriverLocationRuntime.decisionPending(userId, true)
         stopPolling()
         currentOrderRevision++
         val session = generation
@@ -247,6 +252,7 @@ class DriverOffersViewModel @Inject constructor(
     }
 
     private fun clearPending() {
+        DriverLocationRuntime.decisionPending(userId, false)
         listOf(PENDING_ID, PENDING_ORDER, PENDING_ACTION).forEach { saved.remove<Any>(it) }
     }
 

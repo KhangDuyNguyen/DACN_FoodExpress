@@ -1,5 +1,6 @@
 package vn.hutech.fooddelivery.assignment;
 
+import vn.hutech.fooddelivery.driver.performance.DriverPerformanceRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
@@ -94,8 +95,8 @@ class AssignmentOfferIntegrationTest {
 
         @Bean
         AssignmentService assignmentService(AssignmentRepository candidates, AssignmentOfferRepository offers,
-                                             OfferCreationService creation, TestClock clock) {
-            return new AssignmentService(candidates, offers, creation, clock);
+                                             OfferCreationService creation, TestClock clock, org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate scoringJdbc) {
+            return new AssignmentService(candidates, offers, creation, clock, new DriverPerformanceRepository(scoringJdbc));
         }
     }
 
@@ -113,6 +114,7 @@ class AssignmentOfferIntegrationTest {
     void resetOnlyDisposableContainerFixtures() {
         clock.set(NOW);
         jdbc.update("DELETE FROM order_assignments", Map.of());
+        jdbc.update("DELETE FROM reviews", Map.of());
         jdbc.update("DELETE FROM orders", Map.of());
         jdbc.update("DELETE FROM drivers", Map.of());
         jdbc.update("DELETE FROM restaurants WHERE id = 900001", Map.of());
@@ -129,6 +131,27 @@ class AssignmentOfferIntegrationTest {
                 VALUES (900001, 900001, 'Offer Test Restaurant', 'Test address', 10, 106)
                 """, Map.of());
         order(301, null, "PLACED");
+    }
+
+    @Test void batchPerformanceIgnoresExpiredCancelledUnansweredAndUnrelatedRatings() {
+        driver(7,10,NOW);driver(8,10,NOW);
+        for(int n=0;n<10;n++)order(500+n,7L,"DELIVERED");
+        order(600,8L,"DELIVERED");order(700,7L,"CANCELLED");
+        jdbc.update("UPDATE drivers SET avg_rating=1 WHERE id=7",Map.of());
+        jdbc.update("INSERT INTO reviews(order_id,customer_id,restaurant_id,restaurant_rating,driver_rating) VALUES(500,900001,900001,5,5),(600,900001,900001,5,1),(700,900001,900001,5,1)",Map.of());
+        jdbc.update("INSERT INTO order_assignments(order_id,driver_id,status,responded_at) VALUES(500,7,'ACCEPTED',NOW()),(501,7,'REJECTED',NULL),(502,7,'EXPIRED',NOW()),(503,7,'CANCELLED',NOW())",Map.of());
+        var metrics=new DriverPerformanceRepository(jdbc).load(List.of(7L,8L));
+        assertEquals(2,metrics.size());assertEquals(10,metrics.get(7L).deliveredCount());
+        assertEquals(1.0,metrics.get(7L).acceptanceRate());assertEquals(5.0,metrics.get(7L).averageRating());assertEquals(1,metrics.get(7L).ratingCount());
+    }
+
+    @Test
+    void scoringChoosesFartherExperiencedDriverFromRealBatchHistory() {
+        driver(7,10.009,NOW); driver(8,10.045,NOW);
+        for(int n=0;n<10;n++){order(500+n,7L,"DELIVERED");order(600+n,8L,"DELIVERED");}
+        jdbc.update("INSERT INTO reviews(order_id,customer_id,restaurant_id,restaurant_rating,driver_rating) VALUES(500,900001,900001,5,1),(600,900001,900001,5,5)",Map.of());
+        jdbc.update("INSERT INTO order_assignments(order_id,driver_id,status,responded_at) VALUES(500,7,'REJECTED',NOW()),(600,8,'ACCEPTED',NOW())",Map.of());
+        assertEquals(8L,service.createOffer(301).orElseThrow().driverId());
     }
 
     @Test

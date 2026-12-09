@@ -26,6 +26,8 @@ val ViewModel.viewModelScope: CoroutineScope get() = scopes.getOrPut(this) {
 }
 fun finishTestScopes() { scopes.values.forEach { it.cancel() }; scopes.clear() }
 """,
+    "SystemClock.kt": "package android.os\nobject SystemClock { var nanos: () -> Long = { System.nanoTime() }; fun elapsedRealtimeNanos() = nanos() }\n",
+    "LocationRuntime.kt": "package vn.hutech.foodexpress.driver.data.location\nobject DriverLocationRuntime { fun decisionPending(owner: Long?, pending: Boolean) {} }\n",
     "Auth.kt": """
 package vn.hutech.foodexpress.driver.data.auth
 class DriverAuthRepository(var token: String? = "fixture-token") {
@@ -70,14 +72,15 @@ class DriverForegroundLocationSource(val clock: () -> Long) {
     var status = DriverGpsStatus.READY
     var started = false
     var fixed: DriverLocationFix? = null
+    private var mode = DriverGpsMode.BEFORE_DELIVERY
     fun nowNanos() = clock()
-    fun start(): DriverGpsSnapshot { started = true; return refresh() }
+    fun start(mode: DriverGpsMode = DriverGpsMode.BEFORE_DELIVERY): DriverGpsSnapshot { this.mode = mode; started = true; return refresh() }
     fun stop() { started = false }
     fun refresh(): DriverGpsSnapshot {
         if (!started) return DriverGpsSnapshot()
         if (status != DriverGpsStatus.READY) return DriverGpsSnapshot(status)
         val fix = fixed ?: DriverLocationFix(10.0, 106.0, nowNanos(), 1_700_000_000_000L, 5f)
-        return DriverGpsSnapshot(DriverLocationPolicy.problem(fix, nowNanos()) ?: DriverGpsStatus.READY, fix)
+        return DriverGpsSnapshot(DriverLocationPolicy.problem(fix, nowNanos(), mode) ?: DriverGpsStatus.READY, fix)
     }
 }
 """
@@ -108,8 +111,8 @@ def main():
     def kotlin(name):
         return jar("org.jetbrains.kotlin", name, "2.2.21")
     runtime = [kotlin("kotlin-stdlib"), jar("org.jetbrains.kotlinx", "kotlinx-coroutines-core-jvm", "1.10.2"),
-               jar("com.squareup.retrofit2", "retrofit", "3.0.0"), jar("com.squareup.okhttp3", "okhttp", "4.12.0"),
-               jar("com.squareup.okio", "okio-jvm", "3.15.0")]
+               jar("com.squareup.retrofit2", "retrofit", "2.11.0"), jar("com.squareup.okhttp3", "okhttp", "3.14.9"),
+               jar("com.squareup.okio", "okio", "1.17.2")]
     compiler = [kotlin(n) for n in ("kotlin-compiler-embeddable", "kotlin-stdlib", "kotlin-script-runtime", "kotlin-daemon-embeddable")]
     compiler += [jar("org.jetbrains.kotlin", "kotlin-reflect", "1.6.10"), runtime[1], jar("org.jetbrains", "annotations", "23.0.0")]
     inputs = [base / p for p in (
@@ -122,9 +125,10 @@ def main():
     vm_copy = out / vm.name
     vm_copy.write_text(vm_text, encoding="utf-8")
     inputs.append(vm_copy)
-    source = (base / "data/location/DriverForegroundLocationSource.kt").read_text(encoding="utf-8")
-    policy = source[source.index("object DriverLocationPolicy"):source.index("// Owned by the Activity ViewModel")]
-    fixtures = dict(FIXTURES, Source="package vn.hutech.foodexpress.driver.data.location\n" + policy + SENSOR)
+    policy = (base / "data/location/DriverLocationPolicy.kt").read_text(encoding="utf-8")
+    fixtures = dict(FIXTURES, Source=policy + SENSOR)
+    fixtures.pop("LocationRuntime.kt", None)
+    inputs.append(base / "data/location/DriverLocationRuntime.kt")
     for name, content in fixtures.items():
         path = out / (name if name.endswith(".kt") else name + ".kt")
         path.write_text(content, encoding="utf-8")
