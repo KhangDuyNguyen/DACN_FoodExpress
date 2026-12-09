@@ -1,6 +1,7 @@
 package vn.hutech.foodexpress.customer.orders.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -55,6 +56,7 @@ private val Orange = Color(0xFFFF6B35)
 // ── Status label ─────────────────────────────────────────────────────────
 
 private fun statusLabel(status: String) = when (status) {
+    "PENDING_PAYMENT" -> "Chờ thanh toán"
     "PLACED" -> "Chờ xác nhận"
     "PREPARING" -> "Đang chuẩn bị"
     "READY_FOR_PICKUP" -> "Chờ lấy món"
@@ -254,6 +256,7 @@ private fun ReviewFormContent(
 @Composable
 fun MyOrdersScreen(
     onBack: () -> Unit,
+    onOpenOrder: (Long) -> Unit = {},
     viewModel: MyOrdersViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -312,6 +315,7 @@ fun MyOrdersScreen(
                 items(state.orders, key = { it.id }) { order ->
                     OrderCard(
                         order = order,
+                        onClick = { onOpenOrder(order.id) },
                         onReviewClick = { reviewingOrder = order },
                     )
                 }
@@ -357,12 +361,13 @@ fun MyOrdersScreen(
 }
 
 @Composable
-private fun OrderCard(order: OrderSummary, onReviewClick: () -> Unit) {
+private fun OrderCard(order: OrderSummary, onClick: () -> Unit, onReviewClick: () -> Unit) {
     val (textColor, bgColor) = statusColor(order.status)
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Color.White, RoundedCornerShape(12.dp)),
+            .background(Color.White, RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick),
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(
