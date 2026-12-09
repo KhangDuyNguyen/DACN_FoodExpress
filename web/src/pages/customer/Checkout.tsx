@@ -273,6 +273,9 @@ export default function Checkout() {
                   {item.options.length > 0 && (
                     <span className="block text-xs text-gray-500">{optionText(item.options)}</span>
                   )}
+                  {item.comboItems && item.comboItems.length > 0 && (
+                    <span className="block text-xs text-gray-500">{item.comboItems.join(', ')}</span>
+                  )}
                 </span>
                 <span>{vnd(item.lineTotal)}</span>
               </li>

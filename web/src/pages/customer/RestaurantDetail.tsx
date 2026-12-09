@@ -3,11 +3,12 @@ import { useParams, Link, useLocation, useNavigate, useSearchParams } from 'reac
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { trackInteraction } from '../../api/ai'
 import { fetchRestaurantById, fetchRestaurantMenu } from '../../api/restaurants'
-import type { MenuItemDTO, OptionGroupDTO } from '../../api/restaurants'
-import { addCartItem, cartQueryKey, fetchCart } from '../../api/cart'
+import type { ComboDTO, MenuItemDTO, OptionGroupDTO } from '../../api/restaurants'
+import { addCartItem, addComboToCart, cartQueryKey, fetchCart } from '../../api/cart'
 import { getApiError } from '../../api/apiError'
 import { useAuth } from '../../auth/useAuth'
 import OptionPicker from '../../components/cart/OptionPicker'
+import ComboSection from '../../components/restaurant/ComboSection'
 
 // Tên ngày trong tuần (1=Thứ 2 ... 7=Chủ nhật)
 const DAY_NAMES: Record<number, string> = {
@@ -91,18 +92,46 @@ export default function RestaurantDetail() {
     onError: (error) => setCartError(getApiError(error).message),
   })
 
+  // Combo (tuần 8): thêm thẳng vào giỏ, combo không có tùy chọn
+  const comboMutation = useMutation({
+    mutationFn: addComboToCart,
+    onSuccess: (newCart) => {
+      queryClient.setQueryData(cartQueryKey, newCart)
+      setCartError(null)
+    },
+    onError: (error) => setCartError(getApiError(error).message),
+  })
+
   // Món có tùy chọn (size, topping...) thì mở hộp chọn trước khi thêm (Khang, tuần 7)
   const [pickingItem, setPickingItem] = useState<MenuItemDTO | null>(null)
 
-  function handleAdd(item: MenuItemDTO) {
+  // Chưa đăng nhập thì sang trang đăng nhập rồi quay lại; chỉ khách hàng mới đặt món được
+  function ensureCustomer(): boolean {
     if (!user) {
       navigate(`/login?redirect=${encodeURIComponent(location.pathname)}`)
-      return
+      return false
     }
     if (!isCustomer) {
       setCartError('Chỉ tài khoản khách hàng mới đặt món được')
-      return
+      return false
     }
+    return true
+  }
+
+  // Giỏ chỉ chứa món của 1 quán: đang có món quán khác thì hỏi trước khi thay giỏ.
+  // Trả về giá trị replaceCart, hoặc null khi khách không đồng ý thay giỏ.
+  function askReplaceCart(): boolean | null {
+    if (cart?.restaurantId && cart.restaurantId !== restaurantId && cart.itemCount > 0) {
+      if (!window.confirm(`Giỏ hàng đang có món của "${cart.restaurantName}". Xóa giỏ cũ để thêm món của quán này?`)) {
+        return null
+      }
+      return true
+    }
+    return false
+  }
+
+  function handleAdd(item: MenuItemDTO) {
+    if (!ensureCustomer()) return
     if (item.optionGroups.length > 0) {
       setCartError(null)
       setPickingItem(item)
@@ -112,18 +141,19 @@ export default function RestaurantDetail() {
   }
 
   function addToCart(item: MenuItemDTO, optionIds: number[]) {
-    // Giỏ chỉ chứa món của 1 quán: đang có món quán khác thì hỏi trước khi thay giỏ
-    let replaceCart = false
-    if (cart?.restaurantId && cart.restaurantId !== restaurantId) {
-      if (!window.confirm(`Giỏ hàng đang có món của "${cart.restaurantName}". Xóa giỏ cũ để thêm món của quán này?`)) {
-        return
-      }
-      replaceCart = true
-    }
+    const replaceCart = askReplaceCart()
+    if (replaceCart === null) return
     addMutation.mutate(
       { menuItemId: item.id, quantity: 1, replaceCart, optionIds },
       { onSuccess: () => setPickingItem(null) },
     )
+  }
+
+  function handleAddCombo(combo: ComboDTO) {
+    if (!ensureCustomer()) return
+    const replaceCart = askReplaceCart()
+    if (replaceCart === null) return
+    comboMutation.mutate({ comboId: combo.id, quantity: 1, replaceCart })
   }
 
   if (loadingInfo) return <LoadingSkeleton />
@@ -250,6 +280,15 @@ export default function RestaurantDetail() {
           </div>
         )}
 
+        {!loadingMenu && menu && (
+          <ComboSection
+            combos={menu.combos ?? []}
+            menu={menu}
+            adding={comboMutation.isPending || addMutation.isPending}
+            onAdd={handleAddCombo}
+          />
+        )}
+
         {!loadingMenu && menu && menu.categories.length === 0 && (
           <p className="mt-4 text-gray-500">Quán chưa có thực đơn.</p>
         )}
@@ -282,7 +321,7 @@ export default function RestaurantDetail() {
                     <MenuItemCard
                       key={item.id}
                       item={item}
-                      adding={addMutation.isPending}
+                      adding={addMutation.isPending || comboMutation.isPending}
                       highlighted={item.id === highlightItemId}
                       onView={() => recordItemView(item.id)}
                       onAdd={() => handleAdd(item)}
