@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import React, { useMemo, useState, Suspense } from 'react'
 import {
   Layout,
   Menu,
@@ -30,8 +30,12 @@ import {
   SettingOutlined,
   StarOutlined,
 } from '@ant-design/icons'
+import PageLoader from '../components/PageLoader'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../auth/useAuth'
+import { updateOpenStatus } from '../api/merchant'
+import { useBranch } from '../pages/merchant/MerchantBranchContext'
 import { NotificationBell, NotificationProvider } from '../components/notifications/NotificationCenter'
 
 const { Header, Sider, Content, Footer } = Layout
@@ -50,10 +54,14 @@ export const MerchantLayout: React.FC = () => {
 
 function MerchantContent() {
   const [collapsed, setCollapsed] = useState(false)
-  const [isOpenStore, setIsOpenStore] = useState(true)
   const location = useLocation()
   const navigate = useNavigate()
-  const { logout } = useAuth()
+  const { user, logout } = useAuth()
+  const qc = useQueryClient()
+  // Ten quan va trang thai nhan don lay tu chi nhanh dang chon (MerchantBranchContext), khong viet cung
+  const { selectedBranch, setSelectedBranch } = useBranch()
+  const isOpenStore = selectedBranch?.openStatus === 'OPEN'
+  const storeName = selectedBranch?.name ?? 'Chưa chọn chi nhánh'
 
   // Xác định active menu key
   const getSelectedKey = () => {
@@ -140,13 +148,28 @@ function MerchantContent() {
   ]
 
   // Xử lý chuyển trạng thái mở cửa của quán
+  // Cong tac "Nhan don" goi API that (PATCH /merchant/restaurants/{id}/open-status): tat thi khach khong dat duoc
+  const toggleStore = useMutation({
+    mutationFn: ({ id, open }: { id: number; open: boolean }) => updateOpenStatus(id, open ? 'OPEN' : 'CLOSED'),
+    onSuccess: (_, { id, open }) => {
+      if (selectedBranch?.id === id) setSelectedBranch({ ...selectedBranch, openStatus: open ? 'OPEN' : 'CLOSED' })
+      qc.invalidateQueries({ queryKey: ['restaurantDetail', id] })
+      if (open) {
+        message.success('Quán đã bật trạng thái NHẬN ĐƠN HÀNG')
+      } else {
+        message.warning('Quán đã tạm ngưng nhận đơn mới')
+      }
+    },
+    onError: () => message.error('Không đổi được trạng thái quán, vui lòng thử lại'),
+  })
+
   const handleToggleStore = (checked: boolean) => {
-    setIsOpenStore(checked)
-    if (checked) {
-      message.success('Quán đã bật trạng thái NHẬN ĐƠN HÀNG')
-    } else {
-      message.warning('Quán đã tạm ngưng nhận đơn mới')
+    if (!selectedBranch) {
+      message.info('Chọn chi nhánh trước khi bật/tắt nhận đơn')
+      navigate('/merchant/branch')
+      return
     }
+    toggleStore.mutate({ id: selectedBranch.id, open: checked })
   }
 
   // Xử lý đăng xuất
@@ -237,8 +260,8 @@ function MerchantContent() {
           </div>
           {!collapsed && (
             <div style={{ display: 'flex', flexDirection: 'column' }}>
-              <Text strong style={{ color: '#fff', fontSize: 15, lineHeight: 1.2 }}>
-                Cơm Tấm Sài Gòn
+              <Text strong ellipsis style={{ color: '#fff', fontSize: 15, lineHeight: 1.2, maxWidth: 160 }}>
+                {storeName}
               </Text>
               <Text style={{ color: '#52c41a', fontSize: 11, fontWeight: 600 }}>
                 MERCHANT DASHBOARD
@@ -284,7 +307,7 @@ function MerchantContent() {
             />
             <div className="flex min-w-0 items-center gap-2">
               <Text strong className="truncate" style={{ fontSize: 15, color: '#1e293b' }}>
-                Quán: Cơm Tấm Sài Gòn (CN 1)
+                Quán: {storeName}
               </Text>
               <Badge
                 status={isOpenStore ? 'success' : 'default'}
@@ -306,6 +329,7 @@ function MerchantContent() {
               </Text>
               <Switch
                 checked={isOpenStore}
+                loading={toggleStore.isPending}
                 onChange={handleToggleStore}
                 checkedChildren="Mở"
                 unCheckedChildren="Tắt"
@@ -323,7 +347,7 @@ function MerchantContent() {
                 />
                 <div className="hidden flex-col md:flex" style={{ lineHeight: 1.2 }}>
                   <Text strong style={{ fontSize: 14 }}>
-                    Chủ quán Điệp
+                    {user?.fullName ?? 'Chủ quán'}
                   </Text>
                   <Text type="secondary" style={{ fontSize: 11 }}>
                     Đối tác Cửa hàng
@@ -341,7 +365,9 @@ function MerchantContent() {
             minHeight: 'calc(100vh - 64px - 70px - 48px)',
           }}
         >
-          <Outlet />
+          <Suspense fallback={<PageLoader />}>
+            <Outlet />
+          </Suspense>
         </Content>
 
         {/* Footer */}

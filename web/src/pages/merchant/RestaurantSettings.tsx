@@ -3,7 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { fetchMyRestaurantDetail } from '../../api/merchant'
 import { updateRestaurant, updateHours, updateOpenStatus } from '../../api/merchant'
-import type { HourEntry } from '../../api/merchant'
+import type { HourEntry, MerchantRestaurantDTO } from '../../api/merchant'
 import { useBranch } from './MerchantBranchContext'
 
 const DAY_NAMES = ['', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'Chủ nhật']
@@ -13,9 +13,8 @@ const DEFAULT_HOURS: HourEntry[] = [1,2,3,4,5,6,7].map(d => ({
 }))
 
 export default function RestaurantSettings() {
-  const { selectedBranch, setSelectedBranch } = useBranch()
+  const { selectedBranch } = useBranch()
   const navigate = useNavigate()
-  const qc = useQueryClient()
 
   if (!selectedBranch) {
     return (
@@ -30,7 +29,16 @@ export default function RestaurantSettings() {
     )
   }
 
-  const rid = selectedBranch.id
+  // Hook phai goi theo cung thu tu o moi lan render, nen phan dung hook tach sang component con.
+  // key: doi chi nhanh thi form khoi tao lai tu dau, khong giu du lieu cua quan cu.
+  return <RestaurantSettingsForm key={selectedBranch.id} branch={selectedBranch} />
+}
+
+function RestaurantSettingsForm({ branch }: { branch: MerchantRestaurantDTO }) {
+  const { setSelectedBranch } = useBranch()
+  const navigate = useNavigate()
+  const qc = useQueryClient()
+  const rid = branch.id
 
   const { data: restaurant, isLoading } = useQuery({
     queryKey: ['restaurantDetail', rid],
@@ -83,7 +91,7 @@ export default function RestaurantSettings() {
     onSuccess: (_, status) => {
       qc.invalidateQueries({ queryKey: ['restaurantDetail', rid] })
       // Cập nhật branch context
-      setSelectedBranch({ ...selectedBranch, openStatus: status as 'OPEN' | 'CLOSED' | 'TEMP_CLOSED' })
+      setSelectedBranch({ ...branch, openStatus: status as 'OPEN' | 'CLOSED' | 'TEMP_CLOSED' })
     },
   })
 
@@ -105,7 +113,7 @@ export default function RestaurantSettings() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-semibold text-gray-900">Thông tin quán</h1>
-          <p className="mt-0.5 text-sm text-gray-500">🏪 {selectedBranch.name}</p>
+          <p className="mt-0.5 text-sm text-gray-500">🏪 {branch.name}</p>
         </div>
         <button onClick={() => navigate('/merchant/branch')}
           className="rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-600 hover:bg-gray-50">

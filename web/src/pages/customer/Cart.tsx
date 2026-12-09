@@ -65,10 +65,15 @@ export default function Cart() {
                 <p className="font-semibold text-gray-900">{vnd(item.lineTotal)}</p>
               </div>
               {item.options.length > 0 && <p className="text-xs text-gray-600">{optionText(item.options)}</p>}
+              {item.comboItems && item.comboItems.length > 0 && (
+                <p className="text-xs text-gray-600">Combo gồm: {item.comboItems.join(', ')}</p>
+              )}
               {item.note && <p className="text-xs text-gray-500">Ghi chú: {item.note}</p>}
               {!item.isAvailable && (
                 <p className="text-xs font-medium text-red-600">
-                  Món này (hoặc tùy chọn đã chọn) đã hết, vui lòng xóa khỏi giỏ để đặt hàng
+                  {item.comboId
+                    ? 'Combo này (hoặc 1 món trong combo) đã hết, vui lòng xóa khỏi giỏ để đặt hàng'
+                    : 'Món này (hoặc tùy chọn đã chọn) đã hết, vui lòng xóa khỏi giỏ để đặt hàng'}
                 </p>
               )}
               <div className="flex items-center gap-2 text-sm">

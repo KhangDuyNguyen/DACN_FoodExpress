@@ -112,12 +112,13 @@ public class OrderRepository {
      */
     public void insertOrderItem(long orderId, CartLine line) {
         String sql = """
-                INSERT INTO order_items (order_id, menu_item_id, item_name, unit_price, quantity, note)
-                VALUES (:orderId, :menuItemId, :itemName, :unitPrice, :quantity, :note)
+                INSERT INTO order_items (order_id, menu_item_id, combo_id, item_name, unit_price, quantity, note)
+                VALUES (:orderId, :menuItemId, :comboId, :itemName, :unitPrice, :quantity, :note)
                 """;
         MapSqlParameterSource params = new MapSqlParameterSource()
                 .addValue("orderId", orderId)
-                .addValue("menuItemId", line.menuItemId())
+                .addValue("menuItemId", line.isCombo() ? null : line.menuItemId())
+                .addValue("comboId", line.comboId())
                 .addValue("itemName", line.name())
                 .addValue("unitPrice", line.unitPrice())
                 .addValue("quantity", line.quantity())
@@ -137,6 +138,22 @@ public class OrderRepository {
                     .addValue("optionName", option.name())
                     .addValue("extraPrice", option.extraPrice()));
         }
+        // Combo: luu lai cac mon ben trong LUC DAT vao cung bang (option_id NULL, gia 0), de quan, tai xe,
+        // khach deu thay combo gom nhung mon gi ngay ca khi quan sua combo sau nay
+        for (String comboItem : line.comboItems()) {
+            jdbc.update(optionSql, new MapSqlParameterSource()
+                    .addValue("orderItemId", orderItemId)
+                    .addValue("optionId", null)
+                    .addValue("optionName", truncate(comboItem, OPTION_NAME_MAX))
+                    .addValue("extraPrice", BigDecimal.ZERO));
+        }
+    }
+
+    /** order_item_options.option_name la VARCHAR(100). */
+    private static final int OPTION_NAME_MAX = 100;
+
+    private static String truncate(String text, int max) {
+        return text.length() <= max ? text : text.substring(0, max - 1) + "…";
     }
 
     public void insertStatusHistory(long orderId, String status, long changedBy, String note) {
@@ -502,7 +519,7 @@ public class OrderRepository {
         }
         Map<Long, List<OrderItemOptionResponse>> optionsByItemId = findOptionsByOrderIds(orderIds);
         String sql = """
-                SELECT id, order_id, menu_item_id, item_name, unit_price, quantity, note
+                SELECT id, order_id, menu_item_id, combo_id, item_name, unit_price, quantity, note
                 FROM order_items
                 WHERE order_id IN (:orderIds)
                 ORDER BY id
@@ -519,7 +536,8 @@ public class OrderRepository {
                     quantity,
                     rs.getString("note"),
                     unitPrice.multiply(BigDecimal.valueOf(quantity)),
-                    optionsByItemId.getOrDefault(rs.getLong("id"), List.of())
+                    optionsByItemId.getOrDefault(rs.getLong("id"), List.of()),
+                    rs.getObject("combo_id", Long.class)
             );
             result.computeIfAbsent(orderId, k -> new ArrayList<>()).add(item);
         });

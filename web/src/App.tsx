@@ -1,54 +1,60 @@
+import { lazy, Suspense } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import ProtectedRoute from './auth/ProtectedRoute'
-import AdminLayout from './layouts/AdminLayout'
+import PageLoader from './components/PageLoader'
 import CustomerLayout from './layouts/CustomerLayout'
-import MerchantLayout from './layouts/MerchantLayout'
+import { BranchProvider } from './pages/merchant/MerchantBranchContext'
+
+// Moi trang tai code rieng khi mo toi (React.lazy): khach khong phai tai code admin/cua hang va
+// Ant Design. Layout boc <Outlet /> trong <Suspense> nen doi trang khong lam mat layout/WebSocket.
+const AdminLayout = lazy(() => import('./layouts/AdminLayout'))
+const MerchantLayout = lazy(() => import('./layouts/MerchantLayout'))
 
 // Khách hàng
-import Addresses from './pages/customer/Addresses'
-import Cart from './pages/customer/Cart'
-import Checkout from './pages/customer/Checkout'
-import CustomerHome from './pages/customer/CustomerHome'
-import Login from './pages/customer/Login'
-import MyOrders from './pages/customer/MyOrders'
-import NotificationsPage from './pages/customer/NotificationsPage'
-import OrderSuccess from './pages/customer/OrderSuccess'
-import OrderTracking from './pages/customer/OrderTracking'
-import Profile from './pages/customer/Profile'
-import CustomerSupport from './pages/customer/CustomerSupport'
-import Register from './pages/customer/Register'
-import RestaurantDetail from './pages/customer/RestaurantDetail'
-import RestaurantList from './pages/customer/RestaurantList'
-import PaymentReturn from './pages/customer/PaymentReturn'
+const Addresses = lazy(() => import('./pages/customer/Addresses'))
+const Cart = lazy(() => import('./pages/customer/Cart'))
+const Checkout = lazy(() => import('./pages/customer/Checkout'))
+const CustomerHome = lazy(() => import('./pages/customer/CustomerHome'))
+const Login = lazy(() => import('./pages/customer/Login'))
+const MyOrders = lazy(() => import('./pages/customer/MyOrders'))
+const NotificationsPage = lazy(() => import('./pages/customer/NotificationsPage'))
+const OrderSuccess = lazy(() => import('./pages/customer/OrderSuccess'))
+const OrderTracking = lazy(() => import('./pages/customer/OrderTracking'))
+const Profile = lazy(() => import('./pages/customer/Profile'))
+const CustomerSupport = lazy(() => import('./pages/customer/CustomerSupport'))
+const Register = lazy(() => import('./pages/customer/Register'))
+const RestaurantDetail = lazy(() => import('./pages/customer/RestaurantDetail'))
+const RestaurantList = lazy(() => import('./pages/customer/RestaurantList'))
+const PaymentReturn = lazy(() => import('./pages/customer/PaymentReturn'))
 
 // Quản trị viên (Admin - Sầm Xuân Điệp)
-import AdminDriverApprovalPage from './pages/admin/AdminDriverApprovalPage'
-import AdminMerchantApprovalPage from './pages/admin/AdminMerchantApprovalPage'
-import AdminOverviewPage from './pages/admin/AdminOverviewPage'
-import AdminSupportPage from './pages/admin/AdminSupportPage'
-import AdminVoucherPage from './pages/admin/AdminVoucherPage'
+const AdminDriverApprovalPage = lazy(() => import('./pages/admin/AdminDriverApprovalPage'))
+const AdminMerchantApprovalPage = lazy(() => import('./pages/admin/AdminMerchantApprovalPage'))
+const AdminOverviewPage = lazy(() => import('./pages/admin/AdminOverviewPage'))
+const AdminSupportPage = lazy(() => import('./pages/admin/AdminSupportPage'))
+const AdminVoucherPage = lazy(() => import('./pages/admin/AdminVoucherPage'))
 // Quản trị viên (phần của Khang: người dùng, đơn toàn sàn, phí ship)
-import AdminDeliveryFeesPage from './pages/admin/AdminDeliveryFeesPage'
-import AdminOrdersPage from './pages/admin/AdminOrdersPage'
-import AdminUsersPage from './pages/admin/AdminUsersPage'
+const AdminDeliveryFeesPage = lazy(() => import('./pages/admin/AdminDeliveryFeesPage'))
+const AdminOrdersPage = lazy(() => import('./pages/admin/AdminOrdersPage'))
+const AdminUsersPage = lazy(() => import('./pages/admin/AdminUsersPage'))
 
 // Cửa hàng (Merchant)
-import MenuManagement from './pages/merchant/MenuManagement'
-import MerchantOrdersPage from './pages/merchant/MerchantOrdersPage'
-import MerchantNotificationsPage from './pages/merchant/MerchantNotificationsPage'
-import MerchantOverviewPage from './pages/merchant/MerchantOverviewPage'
-import MerchantRevenuePage from './pages/merchant/MerchantRevenuePage'
-import MerchantSupportPage from './pages/merchant/MerchantSupportPage'
-import MerchantTopDishesPage from './pages/merchant/MerchantTopDishesPage'
-import MerchantVouchersPage from './pages/merchant/MerchantVouchersPage'
-import MerchantReviewsPage from './pages/merchant/MerchantReviewsPage'
+const MenuManagement = lazy(() => import('./pages/merchant/MenuManagement'))
+const MerchantOrdersPage = lazy(() => import('./pages/merchant/MerchantOrdersPage'))
+const MerchantNotificationsPage = lazy(() => import('./pages/merchant/MerchantNotificationsPage'))
+const MerchantOverviewPage = lazy(() => import('./pages/merchant/MerchantOverviewPage'))
+const MerchantRevenuePage = lazy(() => import('./pages/merchant/MerchantRevenuePage'))
+const MerchantSupportPage = lazy(() => import('./pages/merchant/MerchantSupportPage'))
+const MerchantTopDishesPage = lazy(() => import('./pages/merchant/MerchantTopDishesPage'))
+const MerchantVouchersPage = lazy(() => import('./pages/merchant/MerchantVouchersPage'))
+const MerchantReviewsPage = lazy(() => import('./pages/merchant/MerchantReviewsPage'))
 // Tuần 4 - Dưỡng
-import BranchSelector from './pages/merchant/BranchSelector'
-import RestaurantSettings from './pages/merchant/RestaurantSettings'
-import { BranchProvider } from './pages/merchant/MerchantBranchContext'
+const BranchSelector = lazy(() => import('./pages/merchant/BranchSelector'))
+const RestaurantSettings = lazy(() => import('./pages/merchant/RestaurantSettings'))
 
 export default function App() {
   return (
+    <Suspense fallback={<PageLoader />}>
     <Routes>
       {/* Khu vực Khách hàng */}
       <Route element={<CustomerLayout />}>
@@ -108,5 +114,6 @@ export default function App() {
         </Route>
       </Route>
     </Routes>
+    </Suspense>
   )
 }

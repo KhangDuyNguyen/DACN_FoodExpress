@@ -101,9 +101,29 @@ export interface MenuCategoryDTO {
   items: MenuItemDTO[]
 }
 
+// 1 mon trong combo (tuan 8)
+export interface ComboItemDTO {
+  menuItemId: number
+  name: string
+  quantity: number
+}
+
+// Combo cua quan: nhieu mon, gia rieng. Khop ComboDTO o backend (package restaurant)
+export interface ComboDTO {
+  id: number
+  name: string
+  description: string | null
+  price: number
+  imageUrl: string | null
+  enabled: boolean // chu quan dang bat ban combo
+  isAvailable: boolean // dat duoc: dang bat VA moi mon ben trong con ban
+  items: ComboItemDTO[]
+}
+
 export interface MenuDTO {
   restaurantId: number
   categories: MenuCategoryDTO[]
+  combos?: ComboDTO[] // tuan 8: combo dang ban (backend cu khong co truong nay)
 }
 
 // ── API calls ──────────────────────────────────────────────────────────────

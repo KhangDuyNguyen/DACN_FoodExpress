@@ -70,6 +70,11 @@ fun RestaurantListScreen(
     viewModel: RestaurantListViewModel = hiltViewModel(),
     unreadNotifications: Int? = null,
     onNotificationsClick: (() -> Unit)? = null,
+    cartCount: Int = 0,
+    onCartClick: (() -> Unit)? = null,
+    onProfileClick: (() -> Unit)? = null,
+    onAssistantClick: (() -> Unit)? = null,
+    header: (@Composable () -> Unit)? = null,
 ) {
     val state by viewModel.uiState.collectAsState()
     val focusManager = LocalFocusManager.current
@@ -96,9 +101,28 @@ fun RestaurantListScreen(
                     androidx.compose.material3.IconButton(onClick = onOrdersClick) {
                         Text("🧾", fontSize = 20.sp)
                     }
+                    if (onCartClick != null) {
+                        androidx.compose.material3.IconButton(onClick = onCartClick) {
+                            androidx.compose.material3.BadgedBox(badge = {
+                                if (cartCount > 0) androidx.compose.material3.Badge(containerColor = Orange) { Text(cartCount.toString()) }
+                            }) { Text("🛒", fontSize = 20.sp) }
+                        }
+                    }
+                    if (onProfileClick != null) {
+                        androidx.compose.material3.IconButton(onClick = onProfileClick) { Text("👤", fontSize = 20.sp) }
+                    }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.White),
             )
+        },
+        floatingActionButton = {
+            if (onAssistantClick != null) {
+                androidx.compose.material3.ExtendedFloatingActionButton(
+                    onClick = onAssistantClick,
+                    containerColor = Orange,
+                    contentColor = Color.White,
+                ) { Text("🤖 Trợ lý chọn món", fontWeight = FontWeight.SemiBold) }
+            }
         },
         containerColor = Color(0xFFF8F9FA),
     ) { padding ->
@@ -172,6 +196,11 @@ fun RestaurantListScreen(
                         Button(onClick = viewModel::retry) { Text("Thử lại") }
                     }
                 }
+            }
+
+            // Khu "Goi y cho ban" (AI) do man cha truyen vao
+            if (header != null) {
+                item { header() }
             }
 
             // Restaurant cards

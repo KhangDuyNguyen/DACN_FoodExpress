@@ -20,8 +20,26 @@ public record CartLine(
         int quantity,
         String note,
         boolean itemAvailable,
-        List<CartLineOption> options
+        List<CartLineOption> options,
+        // Dong combo (tuan 8): menuItemId = 0, basePrice la gia combo, khong co tuy chon
+        Long comboId,
+        // Cac mon trong combo dang "2x Com suon"; mon le thi rong
+        List<String> comboItems
 ) {
+
+    public CartLine {
+        comboItems = comboItems == null ? List.of() : List.copyOf(comboItems);
+    }
+
+    /** Dong mon le (khong phai combo). */
+    public CartLine(long cartItemId, long menuItemId, String name, String imageUrl, BigDecimal basePrice, int quantity,
+                    String note, boolean itemAvailable, List<CartLineOption> options) {
+        this(cartItemId, menuItemId, name, imageUrl, basePrice, quantity, note, itemAvailable, options, null, List.of());
+    }
+
+    public boolean isCombo() {
+        return comboId != null;
+    }
 
     /** Don gia = gia mon + gia cac tuy chon da chon. */
     public BigDecimal unitPrice() {

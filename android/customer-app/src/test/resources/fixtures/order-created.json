@@ -1,0 +1,57 @@
+{
+  "id": 2,
+  "code": "FD261209956689",
+  "status": "PLACED",
+  "customerName": "Khách Demo Một",
+  "restaurant": {
+    "id": 13,
+    "name": "Cơm Nhà Demo - Chi nhánh Quận 1",
+    "phone": "028 3000 0001",
+    "address": "12 Nguyễn Thị Minh Khai, Phường Bến Nghé, Quận 1, TP.HCM"
+  },
+  "driver": null,
+  "receiverName": "Khách Demo Một",
+  "receiverPhone": "0911000001",
+  "deliveryAddress": "10 Lê Lợi, Q1",
+  "note": "Ít cay",
+  "paymentMethod": "COD",
+  "paymentStatus": null,
+  "items": [
+    {
+      "menuItemId": 105,
+      "name": "Cơm sườn nướng",
+      "unitPrice": 63000,
+      "quantity": 2,
+      "note": null,
+      "lineTotal": 126000,
+      "options": [
+        {
+          "name": "Lớn",
+          "extraPrice": 10000
+        },
+        {
+          "name": "Trứng ốp la",
+          "extraPrice": 8000
+        }
+      ]
+    }
+  ],
+  "subtotal": 126000,
+  "deliveryFee": 15000,
+  "discountAmount": 0,
+  "totalAmount": 141000,
+  "distanceKm": 0.62,
+  "cancelReason": null,
+  "createdAt": "2026-12-09T08:26:40",
+  "acceptedAt": null,
+  "deliveredAt": null,
+  "cancelledAt": null,
+  "history": [
+    {
+      "status": "PLACED",
+      "changedAt": "2026-12-09T08:26:40",
+      "note": null
+    }
+  ],
+  "paymentUrl": null
+}

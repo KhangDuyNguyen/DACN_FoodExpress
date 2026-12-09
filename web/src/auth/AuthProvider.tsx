@@ -27,6 +27,9 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
 
   function logout() {
     localStorage.removeItem(TOKEN_KEY)
+    // Chi nhanh dang chon cua chu quan (MerchantBranchContext): khong xoa thi chu quan khac dang nhap
+    // tren cung trinh duyet se thay quan cua nguoi truoc, goi API bi 403.
+    localStorage.removeItem('selectedBranch')
     // Xoa het du lieu da tai (thong tin user, gio hang...), de nguoi dang nhap sau khong thay du lieu cua nguoi truoc
     queryClient.clear()
     setToken(null)

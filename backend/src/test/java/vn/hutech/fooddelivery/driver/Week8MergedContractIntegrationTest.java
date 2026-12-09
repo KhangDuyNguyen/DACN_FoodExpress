@@ -31,7 +31,8 @@ class Week8MergedContractIntegrationTest {
     @Test void freshQaSchemaValidatesBothHistoriesAndForecastMetadata() {
         flyway.validate();
         assertThat(flyway.info().pending()).isEmpty();
-        assertThat(flyway.info().applied()).hasSize(12);
+        // Moi migration trong db/migration deu da chay. Khong dem cung "12": nhanh nao them migration moi se lam test sai.
+        assertThat(flyway.info().applied()).hasSameSizeAs(flyway.info().all());
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM flyway_schema_history WHERE version = '20261202.01' AND success = 1", Integer.class)).isEqualTo(1);
         var columns = jdbc.queryForList("SELECT column_name FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'demand_forecasts'", String.class);
         assertThat(columns).containsAll(List.of("forecast_method", "data_source", "history_days", "reason", "updated_at"));

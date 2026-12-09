@@ -35,7 +35,5 @@
     <string name="permission_camera_body">Hỗ trợ chụp hình xác nhận\ngiao hàng và giấy tờ.</string>
     <string name="permission_agree">Đồng ý</string>
     <string name="permission_later">Để sau</string>
-    <string name="login_placeholder_title">Màn hình đăng nhập</string>
-    <string name="login_placeholder_body">Đây là màn hình tạm. Chức năng đăng nhập sẽ được triển khai ở bước sau.</string>
 
 </resources>

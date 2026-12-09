@@ -1,0 +1,14 @@
+{
+  "orderId": 4111,
+  "status": "DELIVERED",
+  "active": false,
+  "estimatedDeliveryAt": "2026-12-09T16:55:21",
+  "estimatedMinutes": 33,
+  "lowMinutes": 27,
+  "highMinutes": 39,
+  "remainingMinutes": null,
+  "late": false,
+  "actualMinutes": 30,
+  "method": "RIDGE",
+  "methodLabel": "Mô hình hồi quy Ridge học từ 1998 đơn đã giao, sai số trung bình khoảng 6 phút"
+}

@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.StateFlow
+import vn.hutech.foodexpress.customer.orders.eta.EtaView
 
 /** Destination for the selected order. The app's customer session owns [accessTokens]. */
 @Composable
@@ -20,6 +21,7 @@ internal fun CustomerOrderTracking(
     details: TrackingOrderDetails? = null,
     route: TrackingRouteUpdate? = null,
     onDriverMarkerPosition: ((TrackingMapPoint, Rect) -> Unit)? = null,
+    eta: EtaView? = null,
     viewModel: OrderTrackingViewModel = hiltViewModel(),
 ) {
     val token by accessTokens.collectAsStateWithLifecycle()
@@ -39,6 +41,7 @@ internal fun CustomerOrderTracking(
         mapContent = if (configured) ({ layers ->
             VietmapTrackingMap(layers, { mapStatus = it }, onDriverMarkerPosition)
         }) else null,
+        eta = eta,
         viewModel = viewModel,
     )
 }

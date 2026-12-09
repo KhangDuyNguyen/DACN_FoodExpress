@@ -22,7 +22,9 @@ class NotificationInboxMigrationTest {
     @Test
     void upgradesExistingSchemaPreservingLegacyRowsAndEnforcingOnlyRecipientEventUniqueness() {
         var dataSource = new DriverManagerDataSource(mysql.getJdbcUrl(), mysql.getUsername(), mysql.getPassword());
-        Flyway.configure().dataSource(dataSource).target(MigrationVersion.fromVersion("20261108.01"))
+        // Dung ngay truoc migration them event_key (20261126.01). Truoc day dung o 20261108.01 roi dem
+        // "chi con 1 migration", test vo khi nhom them migration khac (20261125.01, 20261202.01...).
+        Flyway.configure().dataSource(dataSource).target(MigrationVersion.fromVersion("20261125.01"))
                 .load().migrate();
         var jdbc = new JdbcTemplate(dataSource);
         assertEquals(0, jdbc.queryForObject("""
@@ -42,7 +44,8 @@ class NotificationInboxMigrationTest {
                 """);
         var before = legacyRows(jdbc);
 
-        Flyway current = Flyway.configure().dataSource(dataSource).load();
+        Flyway current = Flyway.configure().dataSource(dataSource)
+                .target(MigrationVersion.fromVersion("20261126.01")).load();
         assertEquals(1, current.migrate().migrationsExecuted);
         current.validate();
         assertEquals(0, current.migrate().migrationsExecuted);

@@ -59,6 +59,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.StateFlow
+import vn.hutech.foodexpress.customer.orders.eta.EtaView
+import vn.hutech.foodexpress.customer.orders.eta.OrderEtaCard
 import java.math.BigDecimal
 import java.text.NumberFormat
 import java.util.Locale
@@ -91,6 +93,7 @@ internal fun OrderTrackingRoute(
     mapStatus: TrackingMapStatus = TrackingMapStatus.Unavailable,
     onRetryMap: (() -> Unit)? = null,
     mapContent: (@Composable (TrackingMapLayers) -> Unit)? = null,
+    eta: EtaView? = null,
     viewModel: OrderTrackingViewModel = hiltViewModel(),
 ) {
     val update by viewModel.state.collectAsStateWithLifecycle()
@@ -117,6 +120,7 @@ internal fun OrderTrackingRoute(
         onRetryMap = onRetryMap,
         onRetryOrder = { retry++ },
         mapContent = mapContent,
+        eta = eta,
     )
 }
 
@@ -132,6 +136,7 @@ internal fun OrderTrackingScreen(
     onRetryMap: (() -> Unit)? = null,
     onRetryOrder: (() -> Unit)? = null,
     mapContent: (@Composable (TrackingMapLayers) -> Unit)? = null,
+    eta: EtaView? = null,
 ) {
     Scaffold(
         containerColor = TrackingColors.Background,
@@ -199,6 +204,7 @@ internal fun OrderTrackingScreen(
                     )
                     is OrderTrackingContent.Order -> {
                         OrderHeader(content)
+                        if (eta != null) OrderEtaCard(eta)
                         OrderTrackingMap(content, mapHeight, mapStatus, onRetryMap, mapContent)
                         OrderDetailsCard(content.details)
                     }

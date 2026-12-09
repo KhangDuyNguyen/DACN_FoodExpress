@@ -1,0 +1,106 @@
+package vn.hutech.foodexpress.customer.auth
+
+import java.io.IOException
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import vn.hutech.foodexpress.customer.common.NETWORK_ERROR_MESSAGE
+
+/**
+ * Phien dang nhap cua khach cho ca app: giu JWT (accessTokens) va thong tin nguoi dung.
+ * Cac man hinh can dang nhap (gio hang, dat don, don hang, theo doi, thong bao, ho so) doc token tu day.
+ */
+@Singleton
+class CustomerSession @Inject constructor(
+    private val api: CustomerAuthApi,
+    private val store: CustomerSessionStore,
+) {
+    private val token = MutableStateFlow<String?>(null)
+    val accessTokens: StateFlow<String?> = token.asStateFlow()
+
+    private val currentUser = MutableStateFlow<CustomerUser?>(null)
+    val user: StateFlow<CustomerUser?> = currentUser.asStateFlow()
+
+    private val restoreLock = Mutex()
+    private var restored = false
+
+    /** "Bearer <jwt>" cho header Authorization, null khi chua dang nhap. */
+    fun bearer(): String? = token.value?.let { "Bearer $it" }
+
+    /** Mo app: doc token da luu va hoi lai /users/me. Mat mang thi giu token, het han thi dang xuat. */
+    suspend fun restore() = restoreLock.withLock {
+        if (restored) return@withLock
+        restored = true
+        val saved = withContext(Dispatchers.IO) { runCatching { store.readToken() }.getOrNull() } ?: return@withLock
+        token.value = saved
+        try {
+            val response = api.me("Bearer $saved")
+            val me = response.body()
+            when {
+                response.isSuccessful && me != null && me.isActiveCustomer() -> currentUser.value = me
+                response.isSuccessful || response.code() == 401 || response.code() == 403 -> signOut()
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Khong goi duoc may chu: giu token, lan goi API sau se kiem tra lai.
+        }
+    }
+
+    suspend fun login(identifier: String, password: String): AuthOutcome {
+        val response = try {
+            api.login(CustomerLoginRequest(identifier.trim(), password))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: IOException) {
+            return AuthOutcome.Failed(NETWORK_ERROR_MESSAGE)
+        }
+        return apply(decideLogin(response.code(), response.body(), response.errorBody()?.string()))
+    }
+
+    suspend fun register(fullName: String, phone: String, email: String, password: String): AuthOutcome {
+        val request = CustomerRegisterRequest(fullName.trim(), phone.trim(), email.trim().ifBlank { null }, password)
+        val response = try {
+            api.register(request)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: IOException) {
+            return AuthOutcome.Failed(
+                "Chưa nhận được xác nhận đăng ký. Vui lòng kiểm tra mạng; nếu tài khoản đã được tạo, hãy đăng nhập.",
+            )
+        }
+        return apply(decideRegister(response.code(), response.body(), response.errorBody()?.string()))
+    }
+
+    private suspend fun apply(decision: AuthDecision): AuthOutcome {
+        val newToken = decision.token
+        if (decision.outcome is AuthOutcome.Success && newToken != null) {
+            withContext(Dispatchers.IO) { runCatching { store.saveToken(newToken) } }
+            currentUser.value = decision.user
+            token.value = newToken
+        }
+        return decision.outcome
+    }
+
+    fun updateUser(user: CustomerUser) {
+        if (user.isActiveCustomer()) currentUser.value = user
+    }
+
+    fun signOut() {
+        runCatching { store.clear() }
+        token.value = null
+        currentUser.value = null
+    }
+
+    /** API tra 401 voi token [sentBearer]: token het han/bi thu hoi thi dang xuat (bo qua neu da doi phien). */
+    fun onUnauthorized(sentBearer: String?) {
+        if (sentBearer != null && sentBearer == bearer()) signOut()
+    }
+}
