@@ -25,7 +25,8 @@ data class CartLineOption(
 
 data class CartLine(
     val id: Long = 0,
-    val menuItemId: Long = 0,
+    // null voi dong combo
+    val menuItemId: Long? = null,
     val name: String = "",
     val imageUrl: String? = null,
     // Gia mon + gia cac tuy chon da chon
@@ -36,7 +37,12 @@ data class CartLine(
     // false: mon/tuy chon da het, phai xoa khoi gio moi dat duoc
     val isAvailable: Boolean = true,
     val options: List<CartLineOption>? = null,
-)
+    // Dong combo: id combo va cac mon trong combo, vd "2x Canh chua cá lóc"
+    val comboId: Long? = null,
+    val comboItems: List<String>? = null,
+) {
+    val isCombo: Boolean get() = comboId != null
+}
 
 data class Cart(
     // null khi gio trong
@@ -60,6 +66,14 @@ class AddCartItemRequest(
     val optionIds: List<Long>,
 )
 
+// Cung endpoint POST /cart/items, gui comboId thay cho menuItemId (combo khong co tuy chon)
+class AddComboRequest(
+    val comboId: Long,
+    val quantity: Int,
+    val note: String?,
+    val replaceCart: Boolean,
+)
+
 class UpdateCartItemRequest(val quantity: Int, val note: String?)
 
 interface CartApi {
@@ -68,6 +82,9 @@ interface CartApi {
 
     @POST("cart/items")
     suspend fun addItem(@Header("Authorization") authorization: String, @Body body: AddCartItemRequest): Cart
+
+    @POST("cart/items")
+    suspend fun addCombo(@Header("Authorization") authorization: String, @Body body: AddComboRequest): Cart
 
     @PATCH("cart/items/{id}")
     suspend fun updateItem(

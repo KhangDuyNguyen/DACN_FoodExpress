@@ -57,7 +57,8 @@ import vn.hutech.foodexpress.customer.cart.CartLine
 import vn.hutech.foodexpress.customer.cart.CartOutcome
 import vn.hutech.foodexpress.customer.cart.CartRepository
 import vn.hutech.foodexpress.customer.cart.checkoutBlocker
-import vn.hutech.foodexpress.customer.cart.optionSummary
+import vn.hutech.foodexpress.customer.cart.lineSummary
+import vn.hutech.foodexpress.customer.cart.unavailableLineText
 import vn.hutech.foodexpress.customer.common.BrandOrange
 import vn.hutech.foodexpress.customer.common.ErrorRed
 import vn.hutech.foodexpress.customer.common.LoadingBox
@@ -201,16 +202,16 @@ private fun CartLineCard(line: CartLine, busy: Boolean, onQuantity: (Int) -> Uni
             if (line.imageUrl != null) {
                 AsyncImage(line.imageUrl, contentDescription = line.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             } else {
-                Text("🍱", fontSize = 24.sp)
+                Text(if (line.isCombo) "🎁" else "🍱", fontSize = 24.sp)
             }
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(line.name, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            val options = optionSummary(line.options)
-            if (options.isNotBlank()) Text(options, fontSize = 12.sp, color = Color.Gray)
+            val details = lineSummary(line)
+            if (details.isNotBlank()) Text(details, fontSize = 12.sp, color = Color.Gray)
             if (!line.note.isNullOrBlank()) Text("Ghi chú: ${line.note}", fontSize = 12.sp, color = Color.Gray)
-            if (!line.isAvailable) Text("Món đã hết, vui lòng xóa", fontSize = 12.sp, color = ErrorRed)
+            if (!line.isAvailable) Text(unavailableLineText(line), fontSize = 12.sp, color = ErrorRed)
             Spacer(Modifier.height(4.dp))
             Text(formatVnd(line.lineTotal), color = BrandOrange, fontWeight = FontWeight.Bold)
         }

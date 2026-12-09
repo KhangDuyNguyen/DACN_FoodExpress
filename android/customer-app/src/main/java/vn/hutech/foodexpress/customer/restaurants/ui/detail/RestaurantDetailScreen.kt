@@ -61,6 +61,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil3.compose.AsyncImage
+import vn.hutech.foodexpress.customer.cart.comboItemsText
+import vn.hutech.foodexpress.customer.cart.comboSaving
+import vn.hutech.foodexpress.customer.restaurants.data.model.ComboDto
 import vn.hutech.foodexpress.customer.restaurants.data.model.MenuItemDto
 
 private val Orange = Color(0xFFFF6B35)
@@ -94,7 +97,7 @@ fun RestaurantDetailScreen(
             confirmButton = {
                 TextButton(onClick = {
                     viewModel.consumeEvent()
-                    viewModel.addToCart(confirm.pending.item, confirm.pending.optionIds, confirm.pending.quantity, replace = true)
+                    viewModel.add(confirm.pending, replace = true)
                 }) { Text("Xóa giỏ cũ", color = Orange) }
             },
             dismissButton = { TextButton(onClick = viewModel::consumeEvent) { Text("Giữ giỏ cũ") } },
@@ -240,6 +243,27 @@ fun RestaurantDetailScreen(
                                 Spacer(Modifier.height(8.dp))
                                 Text(restaurant.description, fontSize = 13.sp, color = Color(0xFF555555))
                             }
+                        }
+                    }
+
+                    // Combo cua quan (dat truoc thuc don de khach thay ngay)
+                    val combos = menu?.comboList.orEmpty()
+                    if (menu != null && combos.isNotEmpty()) {
+                        item {
+                            Text(
+                                "🎁 Combo tiết kiệm",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 16.sp,
+                                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 2.dp),
+                            )
+                        }
+                        items(combos, key = { "combo-${it.id}" }) { combo ->
+                            ComboCard(
+                                combo = combo,
+                                saving = comboSaving(combo, menu),
+                                onAdd = { viewModel.addCombo(combo) },
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                            )
                         }
                     }
 
@@ -399,6 +423,117 @@ private fun MenuItemCard(
             }
         }
         if (!item.isAvailable) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(Color.White.copy(alpha = 0.6f), RoundedCornerShape(10.dp)),
+            )
+        }
+    }
+}
+
+/** The combo: ten, cac mon trong combo, so tien tiet kiem so voi mua le, gia combo. */
+@Composable
+internal fun ComboCard(
+    combo: ComboDto,
+    saving: Long,
+    onAdd: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(Color(0xFFFFF4EE), RoundedCornerShape(10.dp)),
+    ) {
+        Row(modifier = Modifier.padding(12.dp)) {
+            Box(
+                modifier = Modifier
+                    .size(80.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color.White),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (combo.imageUrl != null) {
+                    AsyncImage(
+                        model = combo.imageUrl,
+                        contentDescription = combo.name,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)),
+                    )
+                } else {
+                    Text("🎁", fontSize = 30.sp)
+                }
+            }
+
+            Spacer(Modifier.width(12.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.Top) {
+                    Text(
+                        text = combo.name,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (!combo.isAvailable) {
+                        Spacer(Modifier.width(6.dp))
+                        Box(
+                            modifier = Modifier
+                                .background(Color(0xFFEEEEEE), RoundedCornerShape(4.dp))
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                        ) {
+                            Text("Tạm hết", fontSize = 11.sp, color = Color.Gray)
+                        }
+                    }
+                }
+                Text(
+                    text = comboItemsText(combo),
+                    fontSize = 12.sp,
+                    color = Color(0xFF555555),
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+                if (saving > 0) {
+                    Box(
+                        modifier = Modifier
+                            .padding(top = 6.dp)
+                            .background(Color(0xFFE8F5E9), RoundedCornerShape(4.dp))
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    ) {
+                        Text("Tiết kiệm ${formatVnd(saving)}", fontSize = 11.sp, color = Color(0xFF2E7D32), fontWeight = FontWeight.SemiBold)
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "${combo.price.toLocaleString()}đ",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp,
+                        color = Orange,
+                    )
+                    if (combo.isAvailable) {
+                        Button(
+                            onClick = onAdd,
+                            colors = ButtonDefaults.buttonColors(containerColor = Orange),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                            modifier = Modifier.height(32.dp),
+                        ) {
+                            Text("+ Thêm", fontSize = 13.sp)
+                        }
+                    }
+                }
+            }
+        }
+        if (!combo.isAvailable) {
             Box(
                 modifier = Modifier
                     .matchParentSize()

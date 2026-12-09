@@ -181,5 +181,33 @@
         }
       ]
     }
+  ],
+  "combos": [
+    {
+      "id": 3,
+      "name": "Combo Trưa No",
+      "description": "Cơm sườn, canh chua và trà đá cho bữa trưa",
+      "price": 79000,
+      "imageUrl": null,
+      "enabled": true,
+      "isAvailable": true,
+      "items": [
+        {
+          "menuItemId": 105,
+          "name": "Cơm sườn nướng",
+          "quantity": 1
+        },
+        {
+          "menuItemId": 111,
+          "name": "Canh chua cá lóc",
+          "quantity": 2
+        },
+        {
+          "menuItemId": 113,
+          "name": "Trà đá",
+          "quantity": 1
+        }
+      ]
+    }
   ]
 }

@@ -35,6 +35,9 @@ class CartRepository @Inject constructor(
     suspend fun add(menuItemId: Long, quantity: Int, optionIds: List<Long>, replaceCart: Boolean): CartOutcome =
         call { api.addItem(it, AddCartItemRequest(menuItemId, quantity, null, replaceCart, optionIds)) }
 
+    suspend fun addCombo(comboId: Long, quantity: Int, replaceCart: Boolean): CartOutcome =
+        call { api.addCombo(it, AddComboRequest(comboId, quantity, null, replaceCart)) }
+
     suspend fun setQuantity(line: CartLine, quantity: Int): CartOutcome =
         if (quantity <= 0) call { api.removeItem(it, line.id) }
         else call { api.updateItem(it, line.id, UpdateCartItemRequest(quantity, line.note)) }

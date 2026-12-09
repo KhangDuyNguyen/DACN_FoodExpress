@@ -47,7 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import vn.hutech.foodexpress.customer.cart.optionSummary
+import vn.hutech.foodexpress.customer.cart.lineSummary
 import vn.hutech.foodexpress.customer.checkout.Address
 import vn.hutech.foodexpress.customer.checkout.PaymentMethod
 import vn.hutech.foodexpress.customer.common.BrandOrange
@@ -148,8 +148,8 @@ fun CheckoutContent(state: CheckoutUiState, actions: CheckoutActions) {
                                 Text("${line.quantity}×", fontWeight = FontWeight.SemiBold, modifier = Modifier.width(32.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text(line.name)
-                                    val options = optionSummary(line.options)
-                                    if (options.isNotBlank()) Text(options, fontSize = 12.sp, color = Color.Gray)
+                                    val details = lineSummary(line)
+                                    if (details.isNotBlank()) Text(details, fontSize = 12.sp, color = Color.Gray)
                                 }
                                 Text(formatVnd(line.lineTotal))
                             }
