@@ -2,6 +2,7 @@ package vn.hutech.fooddelivery.assignment;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import vn.hutech.fooddelivery.driver.performance.DriverPerformanceRepository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,20 +25,23 @@ public class AssignmentService {
     private final AssignmentOfferRepository offers;
     private final OfferCreationService creation;
     private final Clock clock;
+    private final DriverPerformanceRepository performance;
+    private final DriverAssignmentScoring scoring = new DriverAssignmentScoring();
     private final NearestDriverSelector selector = new NearestDriverSelector();
 
     @Autowired
     public AssignmentService(AssignmentRepository candidates, AssignmentOfferRepository offers,
-                             OfferCreationService creation) {
-        this(candidates, offers, creation, Clock.systemDefaultZone());
+                             OfferCreationService creation, DriverPerformanceRepository performance) {
+        this(candidates, offers, creation, Clock.systemDefaultZone(), performance);
     }
 
     AssignmentService(AssignmentRepository candidates, AssignmentOfferRepository offers,
-                      OfferCreationService creation, Clock clock) {
+                      OfferCreationService creation, Clock clock, DriverPerformanceRepository performance) {
         this.candidates = candidates;
         this.offers = offers;
         this.creation = creation;
         this.clock = clock;
+        this.performance = performance;
     }
 
     /**
@@ -61,9 +65,11 @@ public class AssignmentService {
                 .filter(driver -> history.getOrDefault(driver.driverId(), NEVER_INVITED).canInvite(now)).toList();
         Map<Long, DriverCandidate> byId = eligible.stream()
                 .collect(Collectors.toMap(DriverCandidate::driverId, Function.identity()));
-        var ranked = new ArrayList<>(selector.rank(restaurant.lat().doubleValue(), restaurant.lng().doubleValue(),
-                eligible, now));
-        // Sort on dinh: trong moi nhom van giu khoang cach/driverId cua selector NV2.1.
+        var distances = selector.rank(restaurant.lat().doubleValue(), restaurant.lng().doubleValue(), eligible, now);
+        if (distances.isEmpty()) return Optional.empty();
+        var metrics = performance.load(distances.stream().map(RankedDriver::driverId).toList());
+        var ranked = new ArrayList<>(scoring.rank(distances, metrics));
+        // Stable sort: invitation history has priority; scoring/distance/id order survives inside each group.
         ranked.sort(Comparator.comparing(driver -> history
                 .getOrDefault(driver.driverId(), NEVER_INVITED).previouslyInvited()));
         for (RankedDriver driver : ranked) {

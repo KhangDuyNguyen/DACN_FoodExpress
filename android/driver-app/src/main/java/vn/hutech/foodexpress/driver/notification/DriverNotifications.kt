@@ -2,6 +2,7 @@ package vn.hutech.foodexpress.driver.notification
 
 import android.content.Context
 import android.os.SystemClock
+import android.app.NotificationManager
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.android.gms.tasks.Task
@@ -26,6 +27,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.withContext
 import vn.hutech.foodexpress.core.notification.*
 import vn.hutech.foodexpress.driver.MainActivity
 import vn.hutech.foodexpress.driver.data.offer.DriverOfferRepository
@@ -58,14 +60,17 @@ internal class DriverNotificationRuntime @Inject constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val devices = MutableStateFlow<String?>(null)
     val arrivals = MutableSharedFlow<Boolean>(extraBufferCapacity = 1)
-    private val alerted = linkedSetOf<Pair<Boolean, Long>>()
+    private val alerted = DriverAlertLedger()
+    private val postedOffers = mutableMapOf<Long, Int>()
+    private var latestOfferTime: java.time.LocalDateTime? = null
     @Volatile var foreground = false
     val configured get() = FirebaseApp.getApps(context).any { it.name == FirebaseApp.DEFAULT_APP_NAME }
 
     init {
         scope.launch {
             auth.accessTokens.collect {
-                synchronized(alerted) { alerted.clear() }
+                alerted.clear()
+                postedOffers.clear(); latestOfferTime = null
                 InboxSystemNotifications.clear(context)
             }
         }
@@ -81,26 +86,60 @@ internal class DriverNotificationRuntime @Inject constructor(
     suspend fun receive(data: Map<String, String>) {
         val signal = InboxSignal.parse(data) ?: return
         val (token, item) = transport.verifyForCurrentSession(signal, auth::currentAccessToken) ?: return
-        val current = { auth.currentAccessToken() == token }
         val offer = item.eventType == "OFFER_CREATED"
         val deadline = if (offer) {
             offerNotificationDeadline(item, offers.load()) ?: return
         } else null
-        if (deadline != null && deadline.elapsedDeadlineMillis <= SystemClock.elapsedRealtime()) return
+        withContext(Dispatchers.Main.immediate) { present(token, item, deadline) }
+    }
+
+    /** Verified live offers + authenticated inbox rows, shared deduplication with FCM. */
+    suspend fun syncBackgroundOffers(result: OffersResult, token: String) {
+        if (auth.currentAccessToken() != token || result !is OffersResult.Loaded) return
+        if (latestOfferTime?.let { result.serverTime < it } == true) return
+        latestOfferTime = result.serverTime
+        val live = result.offers.filter { it.expiresAt > result.serverTime }.associateBy { it.offerId }
+        cancelOfferNotifications(live.keys)
+        if (foreground || live.isEmpty() || !InboxSystemNotifications.canPost(context)) return
+        val missing = live.keys.filter { !alerted.hasOffer(it) }
+        if (missing.isEmpty()) return
+        val page = transport.page(token, false, null, 50)
+        if (auth.currentAccessToken() != token) return
+        for (item in page.items) {
+            val offer = live[item.data.offerId] ?: continue
+            if (item.eventType == "OFFER_CREATED" && !item.isRead && item.data.orderId == offer.orderId) {
+                present(token, item, offerNotificationDeadline(item, result))
+            }
+        }
+    }
+
+    fun cancelOfferNotifications(retain: Set<Long> = emptySet()) {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        for ((offer, notificationId) in postedOffers.toMap()) if (offer !in retain) {
+            manager.activeNotifications.filter { it.id == notificationId && it.notification.channelId == "driver_new_offer" }
+                .forEach { manager.cancel(it.tag, it.id) }
+            postedOffers.remove(offer)
+        }
+    }
+
+    private fun present(token: String, item: InboxItem, deadline: OfferDeadline?) {
+        val offer = item.eventType == "OFFER_CREATED"
+        if (offer && (deadline == null || deadline.elapsedDeadlineMillis <= SystemClock.elapsedRealtime())) return
+        val current = { auth.currentAccessToken() == token }
         if (!current()) return
         arrivals.tryEmit(offer)
         // Foreground offer UI keeps its existing polling/countdown and owns its alert.
         if (offer && foreground || !InboxSystemNotifications.canPost(context)) return
         val alertId = if (offer) item.data.offerId ?: return else item.id
-        val first = synchronized(alerted) {
-            if (alerted.size >= 200) alerted.remove(alerted.first())
-            alerted.add(offer to alertId)
-        }
-        if (first) InboxSystemNotifications.show(context, MainActivity::class.java, item,
+        val first = alerted.claim(offer, alertId)
+        if (first) {
+            if (offer) postedOffers[alertId] = item.id.hashCode()
+            InboxSystemNotifications.show(context, MainActivity::class.java, item,
             if (offer) "driver_new_offer" else "driver_inbox",
             if (offer) "Lời mời giao đơn" else "Thông báo giao hàng", offer,
             expiresAtElapsedMillis = deadline?.elapsedDeadlineMillis,
             onlyWhileCurrent = { current() && (!offer || !foreground) })
+        }
     }
 }
 
@@ -160,6 +199,7 @@ internal class DriverNotificationViewModel @Inject constructor(
 
     fun foreground(value: Boolean) {
         runtime.foreground = value
+        if (value) runtime.cancelOfferNotifications()
         if (value) inbox.refresh()
     }
 

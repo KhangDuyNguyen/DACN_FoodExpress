@@ -5,7 +5,7 @@ import java.util.PriorityQueue
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.*
 import retrofit2.Response
-import okhttp3.ResponseBody.Companion.toResponseBody
+import okhttp3.ResponseBody
 import vn.hutech.foodexpress.driver.data.auth.*
 import vn.hutech.foodexpress.driver.data.location.*
 import vn.hutech.foodexpress.driver.data.profile.*
@@ -48,7 +48,7 @@ private class Clock : CoroutineDispatcher(), Delay {
 
 private data class Post(val atMs: Long, val lat: Double)
 private class Rig(status: String = "APPROVED") : AutoCloseable {
-    val clock = Clock().also { testDispatcher = it }
+    val clock = Clock().also { testDispatcher = it; android.os.SystemClock.nanos = { it.nowMs * 1_000_000 } }
     val calls = mutableListOf<String>()
     val posts = mutableListOf<Post>()
     val profile = DriverProfileRepository(DriverProfile(fullName = "FIXTURE", phone = "0900000000",
@@ -66,7 +66,7 @@ private class Rig(status: String = "APPROVED") : AutoCloseable {
         override suspend fun recordLocation(authorization: String, request: DriverLocationRequest): Response<DriverLocationResponse> {
             calls.add("POST"); posts.add(Post(clock.nowMs, request.lat)); postGate?.await()
             if (network) throw IOException("fixture disconnected")
-            if (locationCode != 201) return Response.error(locationCode, "{}".toResponseBody())
+            if (locationCode != 201) return Response.error(locationCode, ResponseBody.create(null, "{}"))
             return Response.success(201, DriverLocationResponse(request.lat, request.lng, "2026-10-31T10:00:00"))
         }
     }
@@ -77,13 +77,13 @@ private class Rig(status: String = "APPROVED") : AutoCloseable {
             if (request.isOnline) onGate?.await()
             else offGate?.await()
             if (network) throw IOException("fixture disconnected")
-            if (!request.isOnline && offCode != 200) return Response.error(offCode, "{}".toResponseBody())
+            if (!request.isOnline && offCode != 200) return Response.error(offCode, ResponseBody.create(null, "{}"))
             profile.profile = profile.profile.copy(isOnline = request.isOnline)
             return Response.success(DriverStatusResponse(request.isOnline))
         }
     }
-    val vm = DriverDashboardViewModel(profile, DriverStatusRepository(statusApi, auth),
-        DriverLocationRepository(locationApi, auth), source)
+    val locations = DriverLocationRepository(locationApi, auth)
+    val vm = DriverDashboardViewModel(profile, DriverStatusRepository(statusApi, auth), locations, source)
     val state get() = vm.state.value
     fun start() {
         vm.setForeground(true); vm.activateSession(1)
@@ -94,10 +94,10 @@ private class Rig(status: String = "APPROVED") : AutoCloseable {
     fun online() { vm.changeReceivingOrders(true); clock.runCurrent(); check(state.profile?.isOnline == true && !state.saving) }
     fun delayGetBeforeUpload(frozen: Boolean) {
         clock.advanceBy(19_000)
-        if (frozen) source.fixed = DriverLocationFix(11.0, 106.0, source.nowNanos() - 10_000_000_000L, 1L, 5f)
+        if (frozen) source.fixed = DriverLocationFix(11.0, 106.0, source.nowNanos() - 25_000_000_000L, 1L, 5f)
         profile.gate = CompletableDeferred()
         vm.load(); clock.runCurrent()
-        clock.advanceBy(7_000) // GET owns mutex; monitor queues the 20s upload.
+        clock.advanceBy(7_000) // 25s-old queued sample crosses30s before GET timeout12s.
         check(state.loading && posts.size == 1)
     }
     fun releaseGet() { profile.gate!!.complete(Unit); clock.runCurrent(); check(!state.loading) }
@@ -109,11 +109,14 @@ fun main() {
     var failed = 0
     fun test(name: String, body: () -> Unit) {
         try { body(); passed++; println("PASS $name") }
-        catch (error: Throwable) { failed++; println("FAIL $name: ${error.message}"); finishTestScopes() }
+        catch (error: Throwable) { failed++; println("FAIL $name: ${error.message}; at ${error.stackTrace.firstOrNull { it.fileName == "DriverDashboardGpsChecks.kt" }}"); finishTestScopes() }
     }
     test("queued stale snapshot is replaced by latest fix after slow GET") {
         Rig().use { r ->
-            r.start(); r.online(); r.delayGetBeforeUpload(frozen = true)
+            r.start()
+            // Initial measurement is valid under30s; queued later sample is newer but expires during GET.
+            r.source.fixed = DriverLocationFix(10.0,106.0,r.source.nowNanos()-20_000_000_000L,1L,5f)
+            r.online(); r.source.fixed = null; r.delayGetBeforeUpload(frozen = true)
             r.source.fixed = null
             r.releaseGet()
             check(r.state.profile?.isOnline == true && "PATCH:false" !in r.calls) { "Unexpected Offline despite fresh GPS: ${r.calls}" }
@@ -133,14 +136,17 @@ fun main() {
             println("EVIDENCE monotonic POST gaps (ms)=$gaps")
         }
     }
-    test("no replacement fix skips queued upload; real 45s loss still sends OFF") {
+    test("no replacement fix skips queued upload; waiting Online survives loss beyond120s") {
         Rig().use { r ->
-            r.start(); r.online(); r.delayGetBeforeUpload(frozen = true); r.releaseGet()
+            r.start()
+            // Initial measurement is valid under30s; queued later sample is newer but expires during GET.
+            r.source.fixed = DriverLocationFix(10.0,106.0,r.source.nowNanos()-20_000_000_000L,1L,5f)
+            r.online(); r.source.fixed = null; r.delayGetBeforeUpload(frozen = true); r.releaseGet()
             check(r.state.profile?.isOnline == true && "PATCH:false" !in r.calls)
             check(r.posts.size == 1)
-            r.clock.advanceBy(27_000); check(r.state.profile?.isOnline == true)
-            r.clock.advanceBy(1_000); check(r.state.offlineConfirmed)
-            check(r.calls.last() == "PATCH:false")
+            r.clock.advanceBy(180_000)
+            check(r.state.profile?.isOnline == true && !r.state.offlineConfirmed)
+            check("PATCH:false" !in r.calls)
         }
     }
     test("queued upload cannot survive a newer OFF intent") {
@@ -194,28 +200,28 @@ fun main() {
             check(r.state.offlineConfirmed)
         }
     }
-    test("network failure stays unknown; recovery and retry never auto-ON") {
+    test("temporary upload failure preserves confirmed Online and recovers without extra ON") {
         Rig().use { r ->
             r.start(); r.online(); r.network = true; r.clock.advanceBy(20_000)
-            check(r.state.statusUnknown && !r.state.offlineConfirmed && r.state.profile?.isOnline == true)
-            r.network = false; r.vm.load(); r.clock.runCurrent(); check(r.state.offlineConfirmed)
+            check(r.state.networkReconnecting && !r.state.offlineConfirmed && r.state.profile?.isOnline == true)
+            r.network = false; r.vm.load(); r.clock.runCurrent(); check(r.state.profile?.isOnline == true && !r.state.offlineConfirmed)
             r.clock.advanceBy(21_000); check(r.calls.count { it == "PATCH:true" } == 1)
         }
     }
-    test("GPS permission/services loss still OFF; restoration never auto-ON") {
+    test("temporary GPS permission/services loss does not silently change Online") {
         for (status in listOf(DriverGpsStatus.NO_PERMISSION, DriverGpsStatus.APPROXIMATE, DriverGpsStatus.SERVICES_OFF)) {
             Rig().use { r ->
                 r.start(); r.online(); r.source.status = status; r.clock.advanceBy(1_000)
-                check(r.state.offlineConfirmed)
+                check(!r.state.offlineConfirmed && r.state.profile?.isOnline == true && "PATCH:false" !in r.calls)
                 r.source.status = DriverGpsStatus.READY; r.clock.advanceBy(21_000)
                 check(r.calls.count { it == "PATCH:true" } == 1)
             }
         }
     }
-    test("background requests OFF and foreground GET does not auto-ON") {
+    test("Activity background never requests OFF; foreground sync does not duplicate ON") {
         Rig().use { r ->
             r.start(); r.online(); r.vm.setForeground(false); r.clock.runCurrent()
-            check(r.state.offlineConfirmed && !r.source.started)
+            check(r.state.profile?.isOnline == true && "PATCH:false" !in r.calls && !r.source.started)
             r.vm.setForeground(true); r.clock.runCurrent(); check(r.calls.count { it == "PATCH:true" } == 1)
         }
     }
@@ -350,13 +356,13 @@ fun main() {
             check(r.state.orderKnowledge == DriverOrderKnowledge.IDLE)
         }
     }
-    test("IDLE Auth recheck defers OFF until Backend confirms idle again") {
+    test("IDLE Auth recheck retains Online intent while order knowledge is reverified") {
         Rig().use { r ->
             r.start(); r.online(); r.vm.pauseSessionVerification(); r.clock.runCurrent()
             check("PATCH:false" !in r.calls && r.state.orderKnowledge == DriverOrderKnowledge.UNKNOWN)
             r.vm.activateSession(1); r.clock.runCurrent(); check("PATCH:false" !in r.calls)
             r.vm.updateDeliveryKnowledge(1, DriverOrderKnowledge.IDLE, false); r.clock.runCurrent()
-            check(r.state.offlineConfirmed && r.calls.count { it == "PATCH:true" } == 1)
+            check(r.state.profile?.isOnline == true && !r.state.offlineConfirmed && "PATCH:false" !in r.calls && r.calls.count { it == "PATCH:true" } == 1)
         }
     }
     test("Late ON response during pending Accept does not trigger unguarded OFF or a new ON") {
@@ -367,7 +373,7 @@ fun main() {
             check("PATCH:false" !in r.calls && r.calls.count { it == "PATCH:true" } == 1)
             r.vm.setForeground(true); r.clock.runCurrent()
             r.vm.updateDeliveryKnowledge(1, DriverOrderKnowledge.IDLE, false); r.clock.runCurrent()
-            check(r.state.offlineConfirmed && r.calls.count { it == "PATCH:true" } == 1)
+            check(r.state.profile?.isOnline == true && !r.state.offlineConfirmed && "PATCH:false" !in r.calls && r.calls.count { it == "PATCH:true" } == 1)
         }
     }
     test("Expired session stops foreground GPS and invalidates delivery knowledge without auto-OFF") {
@@ -485,6 +491,52 @@ fun main() {
             r.vm.updateDeliveryKnowledge(1, DriverOrderKnowledge.IDLE, false); r.clock.advanceBy(60_000)
             check(r.state.message == conflict && r.state.offlineConflict && !r.state.offlineConfirmed)
             check(r.calls.count { it == "PATCH:false" } == 1)
+        }
+    }
+    test("Repository applies mode100m versus50m and never refreshes the same measurement twice") {
+        Rig().use { r ->
+            val point=DriverLocationFix(10.0,106.0,r.source.nowNanos(),1L,90f)
+            runBlocking {
+                check(r.locations.record(point,r.source.nowNanos(),mode=DriverGpsMode.DELIVERING) is DriverLocationResult.Failed)
+                check(r.posts.isEmpty())
+                check(r.locations.record(point,r.source.nowNanos(),mode=DriverGpsMode.BEFORE_DELIVERY)==DriverLocationResult.Recorded)
+                val acknowledged=r.locations.lastConfirmationNanos()
+                r.clock.advanceBy(1000)
+                check(r.locations.record(point,r.source.nowNanos())==DriverLocationResult.AlreadyRecorded)
+                check(r.posts.size==1 && r.locations.lastConfirmationNanos()==acknowledged)
+                val next=point.copy(elapsedNanos=r.source.nowNanos(),timeMillis=2L)
+                check(r.locations.record(next,r.source.nowNanos())==DriverLocationResult.Recorded)
+                check(r.posts.size==2 && r.posts[0].lat==r.posts[1].lat)
+            }
+        }
+    }
+    test("Unknown location POST is not replayed; recovery uses a new actual measurement") {
+        Rig().use { r ->
+            val point=DriverLocationFix(10.0,106.0,r.source.nowNanos(),1L,20f)
+            runBlocking {
+                r.network=true
+                check(r.locations.record(point,r.source.nowNanos()) is DriverLocationResult.Failed)
+                r.network=false
+                check(r.locations.record(point,r.source.nowNanos()) is DriverLocationResult.Failed)
+                check(r.posts.size==1 && r.locations.lastConfirmationNanos()==0L)
+                r.clock.advanceBy(5000)
+                check(r.locations.record(point.copy(elapsedNanos=r.source.nowNanos(),timeMillis=2L),r.source.nowNanos())==DriverLocationResult.Recorded)
+                check(r.posts.size==2)
+            }
+        }
+    }
+    test("Repository revalidates measurement age after waiting for its shared write mutex") {
+        Rig().use { r ->
+            r.postGate=CompletableDeferred()
+            val first=DriverLocationFix(10.0,106.0,r.source.nowNanos()-29_000_000_000L,1L,20f)
+            val second=first.copy(elapsedNanos=r.source.nowNanos()-25_000_000_000L,timeMillis=2L)
+            val tasks=CoroutineScope(r.clock)
+            var result: DriverLocationResult?=null
+            tasks.launch { r.locations.record(first,r.source.nowNanos()) };r.clock.runCurrent()
+            tasks.launch { result=r.locations.record(second,r.source.nowNanos()) };r.clock.runCurrent()
+            check(r.posts.size==1);r.clock.advanceBy(8000);r.postGate!!.complete(Unit);r.clock.runCurrent()
+            check(result is DriverLocationResult.Failed && r.posts.size==1)
+            tasks.cancel()
         }
     }
     println("RESULT $passed PASS / $failed FAIL; JVM/mock, production VM/repositories/policy")

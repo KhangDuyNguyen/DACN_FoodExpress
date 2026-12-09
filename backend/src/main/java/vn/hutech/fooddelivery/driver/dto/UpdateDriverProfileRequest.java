@@ -12,12 +12,12 @@ import jakarta.validation.constraints.Size;
 @JsonAutoDetect(isGetterVisibility = JsonAutoDetect.Visibility.NONE)
 public record UpdateDriverProfileRequest(
         @NotBlank(message = "Vui lòng chọn loại phương tiện")
-        @Pattern(regexp = "MOTORBIKE|BICYCLE|CAR", message = "Loại phương tiện phải là MOTORBIKE, BICYCLE hoặc CAR")
-        @Schema(allowableValues = {"MOTORBIKE", "BICYCLE", "CAR"})
+        @Pattern(regexp = "MOTORBIKE|CAR", message = "Loại phương tiện phải là MOTORBIKE hoặc CAR")
+        @Schema(allowableValues = {"MOTORBIKE", "CAR"})
         String vehicleType,
 
         @Size(max = 20, message = "Biển số tối đa 20 ký tự")
-        @Schema(description = "Bắt buộc với MOTORBIKE/CAR; BICYCLE có thể để trống")
+        @Schema(description = "Bắt buộc với xe máy và ô tô")
         String licensePlate
 ) {
 

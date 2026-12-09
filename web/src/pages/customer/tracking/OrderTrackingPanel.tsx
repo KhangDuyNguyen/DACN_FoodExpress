@@ -10,7 +10,7 @@ import VietmapStreetMap from './VietmapStreetMap'
 
 const configuredKey = import.meta.env.VITE_VIETMAP_TILEMAP_KEY?.trim() ?? ''
 const tilemapKey = configuredKey === 'your_tilemap_key' ? '' : configuredKey
-const routeEnabled = import.meta.env.VITE_TRACKING_ROUTE_ENABLED === 'true'
+const routeEnabled = (import.meta.env.VITE_TRACKING_ROUTE_ENABLED ?? 'true') === 'true'
 
 interface Props {
   order: OrderDetail

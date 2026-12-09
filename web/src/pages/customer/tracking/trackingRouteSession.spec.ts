@@ -138,3 +138,27 @@ test('a late response after session replacement is ignored independently of Axio
   assert.equal(h.entries.size, 0)
   h.session.dispose()
 })
+
+test('ten route calls exhaust only Routing while fresh caller GPS remains live and unchanged', async () => {
+  const h = setup()
+  h.session.update(input)
+  for (let i = 0; i < 10; i += 1) {
+    h.advance()
+    assert.equal(h.requests.length, i + 1)
+    h.requests[i].finish(payload)
+    await Promise.resolve()
+    h.session.update({ ...input, connection: 'offline' })
+    h.advance(15_000)
+    h.session.update(input)
+  }
+  assert.deepEqual(h.events.at(-1)?.state, { status: 'unavailable', reason: 'ROUTE_CLIENT_BUDGET_EXHAUSTED' })
+  const freshGps = Object.freeze({ ...source, lng: source.lng + 0.001, recordedAt: '2026-11-25T22:01:00' })
+  const liveTracking = Object.freeze({ ...input, location: freshGps })
+  h.session.update(liveTracking)
+  h.advance(60_000)
+  assert.equal(h.requests.length, 10)
+  assert.equal(liveTracking.connection, 'live')
+  assert.equal(liveTracking.location, freshGps)
+  assert.equal(freshGps.recordedAt, '2026-11-25T22:01:00')
+  h.session.dispose()
+})

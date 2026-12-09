@@ -31,16 +31,29 @@ class DriverAuthViewModel @Inject constructor(private val repository: DriverAuth
     val state = mutableState.asStateFlow()
     private var request: Job? = null
     private var expiryTimer: Job? = null
+    private var logoutPending = false
 
     init {
         checkSession()
     }
 
     fun checkSession() {
+        if (logoutPending) { logout(); return }
         if (request?.isActive == true) return
         expiryTimer?.cancel()
         mutableState.value = mutableState.value.copy(phase = DriverAuthPhase.CHECKING, user = null)
         request = viewModelScope.launch { applySessionResult(repository.restoreSession()) }
+    }
+
+    fun refreshDisplayedUser() {
+        if (request?.isActive == true || state.value.phase != DriverAuthPhase.AUTHENTICATED) return
+        val owner = state.value.user?.id
+        request = viewModelScope.launch {
+            val result = repository.restoreSession()
+            if (state.value.user?.id != owner) return@launch
+            if (result is DriverAuthResult.Authenticated) mutableState.value = state.value.copy(user=result.user)
+            else applySessionResult(result)
+        }
     }
 
     fun onResume() {
@@ -73,10 +86,15 @@ class DriverAuthViewModel @Inject constructor(private val repository: DriverAuth
     }
 
     fun logout() {
-        if (request?.isActive == true) return
+        request?.cancel()
+        logoutPending = true
         expiryTimer?.cancel()
         mutableState.value = state.value.copy(phase = DriverAuthPhase.CHECKING, user = null)
-        request = viewModelScope.launch { applySessionResult(repository.logout(), skipOnboarding = true) }
+        request = viewModelScope.launch {
+            val result = repository.logout()
+            if (result == DriverAuthResult.NoSession) logoutPending = false
+            applySessionResult(result, skipOnboarding = true)
+        }
     }
 
     private fun applySessionResult(result: DriverAuthResult, skipOnboarding: Boolean = state.value.skipOnboarding) {

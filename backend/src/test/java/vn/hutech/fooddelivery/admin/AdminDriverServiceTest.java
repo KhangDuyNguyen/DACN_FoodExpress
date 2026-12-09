@@ -78,13 +78,13 @@ class AdminDriverServiceTest {
         when(adminDriverRepository.findById(1L))
                 .thenReturn(Optional.of(sampleDriver(1L, "PENDING", false)))
                 .thenReturn(Optional.of(sampleDriver(1L, "APPROVED", false)));
-        when(adminDriverRepository.updateStatus(1L, "APPROVED")).thenReturn(1);
+        when(adminDriverRepository.updateStatusIfUnchanged(eq(1L), eq("APPROVED"), any(AdminDriverResponse.class))).thenReturn(1);
 
         AdminDriverResponse res = adminDriverService.updateStatus(1L, "APPROVED");
 
         assertNotNull(res);
         assertEquals("APPROVED", res.status());
-        verify(adminDriverRepository).updateStatus(1L, "APPROVED");
+        verify(adminDriverRepository).updateStatusIfUnchanged(eq(1L), eq("APPROVED"), any(AdminDriverResponse.class));
     }
 
     @Test
@@ -93,13 +93,13 @@ class AdminDriverServiceTest {
         when(adminDriverRepository.findById(1L))
                 .thenReturn(Optional.of(sampleDriver(1L, "APPROVED", true)))
                 .thenReturn(Optional.of(sampleDriver(1L, "REJECTED", false)));
-        when(adminDriverRepository.updateStatus(1L, "REJECTED")).thenReturn(1);
+        when(adminDriverRepository.updateStatusIfUnchanged(eq(1L), eq("REJECTED"), any(AdminDriverResponse.class))).thenReturn(1);
 
         AdminDriverResponse res = adminDriverService.updateStatus(1L, "REJECTED");
 
         assertNotNull(res);
         assertEquals("REJECTED", res.status());
-        verify(adminDriverRepository).updateStatus(1L, "REJECTED");
+        verify(adminDriverRepository).updateStatusIfUnchanged(eq(1L), eq("REJECTED"), any(AdminDriverResponse.class));
     }
 
     @Test

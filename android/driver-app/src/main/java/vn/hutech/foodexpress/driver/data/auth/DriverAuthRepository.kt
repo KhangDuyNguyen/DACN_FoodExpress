@@ -25,6 +25,8 @@ class DriverAuthRepository @Inject constructor(
     private val sessions: DriverSessionStore,
 ) {
     private val activeToken = MutableStateFlow<String?>(null)
+    @Volatile private var activeOwner: Long? = null
+    internal fun currentOwnerId(): Long? = activeOwner.takeIf { currentAccessToken() != null }
     internal val accessTokens = activeToken.asStateFlow()
 
     suspend fun register(request: DriverRegisterRequest): DriverRegisterResult {
@@ -105,6 +107,7 @@ class DriverAuthRepository @Inject constructor(
             withContext(Dispatchers.IO) {
                 if (rememberLogin) sessions.saveToken(token) else sessions.clear()
             }
+            activeOwner = user!!.id
             activeToken.value = token
             DriverAuthResult.Authenticated(requireNotNull(user), expiry)
         } catch (cancelled: CancellationException) {
@@ -149,6 +152,7 @@ class DriverAuthRepository @Inject constructor(
         }
         val rejection = rejectUser(user)
         if (rejection != null) return discardSession(rejection)
+        activeOwner = user!!.id
         activeToken.value = token
         return DriverAuthResult.Authenticated(user, expiry)
     }
@@ -161,6 +165,7 @@ class DriverAuthRepository @Inject constructor(
     }
 
     private suspend fun discardSession(message: String?): DriverAuthResult {
+        activeOwner = null
         activeToken.value = null
         return try {
             withContext(Dispatchers.IO) { sessions.clear() }

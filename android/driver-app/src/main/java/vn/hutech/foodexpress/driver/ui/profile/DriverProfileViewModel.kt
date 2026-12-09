@@ -11,6 +11,10 @@ import kotlinx.coroutines.launch
 import vn.hutech.foodexpress.driver.data.profile.DriverProfile
 import vn.hutech.foodexpress.driver.data.profile.DriverProfileRepository
 import vn.hutech.foodexpress.driver.data.profile.DriverProfileResult
+import vn.hutech.foodexpress.driver.data.profile.DriverAccountRepository
+import vn.hutech.foodexpress.driver.data.profile.DriverPerformance
+import vn.hutech.foodexpress.driver.data.profile.AccountFailure
+import kotlinx.coroutines.CancellationException
 
 internal val editableVehicleTypes = listOf("MOTORBIKE", "CAR")
 
@@ -25,13 +29,23 @@ data class DriverProfileUiState(
     val message: String? = null,
     val saved: Boolean = false,
     val sessionExpired: Boolean = false,
+    val performance: DriverPerformance? = null,
+    val avatar: ByteArray? = null,
+    val editAllowed: Boolean = false,
+    val permissionRecoveryRequired: Boolean = true,
+    val editReason: String = "Vui lòng đợi xác minh trạng thái hồ sơ.",
+    val passwordChanged: Boolean = false,
+    val passwordUnconfirmed: Boolean = false,
+    val accountRevision: Long = 0,
+
 )
 
 @HiltViewModel
-class DriverProfileViewModel @Inject constructor(private val repository: DriverProfileRepository) : ViewModel() {
+class DriverProfileViewModel @Inject constructor(private val repository: DriverProfileRepository, private val account: DriverAccountRepository) : ViewModel() {
     private val mutableState = MutableStateFlow(DriverProfileUiState())
     val state = mutableState.asStateFlow()
     private var request: Job? = null
+    private var accountRevision = 0L
 
     fun clear() {
         request?.cancel()
@@ -42,15 +56,28 @@ class DriverProfileViewModel @Inject constructor(private val repository: DriverP
     fun load() {
         if (request?.isActive == true) return
         mutableState.value = DriverProfileUiState(loading = true)
-        request = viewModelScope.launch { applyLoad(repository.getProfile()) }
+        request = viewModelScope.launch {
+            applyLoad(repository.getProfile())
+            refreshAccountDetails()
+        }
+    }
+
+    private suspend fun refreshAccountDetails() {
+        if(state.value.profile!=null) {
+                try { account.permission(); mutableState.value=state.value.copy(editAllowed=true,permissionRecoveryRequired=false,editReason="") }
+                catch(e:AccountFailure){mutableState.value=state.value.copy(editAllowed=false,permissionRecoveryRequired=e.code!=409,editReason=e.message.orEmpty(),sessionExpired=e.code==401)}
+                try { mutableState.value=state.value.copy(performance=account.performance(),avatar=account.avatar()) }
+                catch(e:AccountFailure){mutableState.value=state.value.copy(message=e.message,editAllowed=if(e.code==0)false else state.value.editAllowed,editReason=if(e.code==0)e.message.orEmpty() else state.value.editReason)}
+        }
     }
 
     fun startEditing() {
         val current = state.value
-        if (current.loading || current.saving || current.profile?.status != "PENDING") return
+        val currentProfile = current.profile ?: return
+        if (current.loading || current.saving || currentProfile.status !in setOf("PENDING","APPROVED","REJECTED") || !current.editAllowed) return
         mutableState.value = current.copy(
-            editing = true, vehicleType = current.profile.vehicleType?.takeIf { it in editableVehicleTypes }.orEmpty(),
-            licensePlate = current.profile.licensePlate.orEmpty(), fieldErrors = emptyMap(), message = null, saved = false,
+            editing = true, vehicleType = currentProfile.vehicleType?.takeIf { it in editableVehicleTypes }.orEmpty(),
+            licensePlate = currentProfile.licensePlate.orEmpty(), fieldErrors = emptyMap(), message = null, saved = false,
         )
     }
 
@@ -72,7 +99,8 @@ class DriverProfileViewModel @Inject constructor(private val repository: DriverP
 
     fun save() {
         val current = state.value
-        if (request?.isActive == true || !current.editing || current.profile?.status != "PENDING") return
+        val currentProfile = current.profile ?: return
+        if (request?.isActive == true || !current.editing || currentProfile.status !in setOf("PENDING","APPROVED","REJECTED") || !current.editAllowed) return
         val plate = current.licensePlate.trim().takeIf { it.isNotEmpty() }
         val errors = buildMap {
             if (current.vehicleType !in editableVehicleTypes) put("vehicleType", "Vui lòng chọn loại xe.")
@@ -88,6 +116,8 @@ class DriverProfileViewModel @Inject constructor(private val repository: DriverP
                     // PUT acknowledgement is followed by a fresh GET; the UI never assumes local edits were saved.
                     mutableState.value = DriverProfileUiState(loading = true, saving = true)
                     applyLoad(repository.getProfile(), afterUpdate = true)
+                    mutableState.value = state.value.copy(accountRevision = ++accountRevision)
+                    refreshAccountDetails()
                 }
                 DriverProfileResult.SessionExpired -> mutableState.value = DriverProfileUiState(sessionExpired = true)
                 is DriverProfileResult.Failed -> {
@@ -95,6 +125,34 @@ class DriverProfileViewModel @Inject constructor(private val repository: DriverP
                     else state.value.copy(saving = false, message = result.message, fieldErrors = result.fieldErrors)
                 }
             }
+        }
+    }
+
+    fun personal(name:String,email:String)=mutate { account.personal(name,email) }
+    fun password(old:String,new:String)=mutate(password=true) { account.password(old,new) }
+    fun upload(file:java.io.File)=mutate { account.upload(file) }
+    fun deleteAvatar()=mutate { account.delete() }
+    fun clearAccountFieldError(field:String) {
+        mutableState.value=state.value.copy(fieldErrors=state.value.fieldErrors-field,message=null,saved=false)
+    }
+    private fun mutate(password:Boolean=false, action:suspend ()->Unit) {
+        if(request?.isActive==true || !state.value.editAllowed)return
+        mutableState.value=state.value.copy(saving=true,message=null,saved=false,fieldErrors=emptyMap())
+        request=viewModelScope.launch {
+            try {
+                action()
+                if(password)mutableState.value=DriverProfileUiState(passwordChanged=true)
+                else {
+                    applyLoad(repository.getProfile(),afterUpdate=true)
+                    if(state.value.profile!=null) {
+                        mutableState.value=state.value.copy(accountRevision=++accountRevision,message="Đã lưu thay đổi.")
+                        try {account.permission();mutableState.value=state.value.copy(editAllowed=true,permissionRecoveryRequired=false,editReason="",performance=account.performance(),avatar=account.avatar())}
+                        catch(e:AccountFailure){mutableState.value=state.value.copy(editAllowed=false,permissionRecoveryRequired=e.code!=409,editReason=e.message.orEmpty())}
+                    }
+                }
+            }catch(e:CancellationException){throw e}
+             catch(e:AccountFailure){mutableState.value=state.value.copy(saving=false,message=e.message,saved=false,fieldErrors=e.fields,sessionExpired=e.code==401,passwordUnconfirmed=password && e.code==0,editAllowed=if((e.code==409 && e.fields.isEmpty()) || e.code==0)false else state.value.editAllowed,editReason=if((e.code==409 && e.fields.isEmpty()) || e.code==0)e.message.orEmpty() else state.value.editReason)}
+             catch(_:Exception){mutableState.value=state.value.copy(saving=false,message="Chưa xác nhận được kết quả. Hãy tải lại hồ sơ trước khi thử lại.",editAllowed=false)}
         }
     }
 
