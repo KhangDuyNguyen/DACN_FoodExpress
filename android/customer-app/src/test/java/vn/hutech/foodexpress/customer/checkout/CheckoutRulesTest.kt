@@ -48,4 +48,14 @@ class CheckoutRulesTest {
         assertEquals(setOf("receiverName", "receiverPhone", "addressLine", "location"), validateAddress("", "123", " ", false).keys)
         assertTrue(validateAddress("Khách", "0911000001", "10 Lê Lợi", true).isEmpty())
     }
+
+    @Test
+    fun deliveryEstimateShowsTheServerRange() {
+        assertEquals("26–38 phút", etaRangeText(PriceBreakdown(estimatedMinutes = 32, estimatedMinutesLow = 26, estimatedMinutesHigh = 38)))
+    }
+
+    @Test
+    fun noDeliveryEstimateWhenTheServerSentNone() {
+        assertNull(etaRangeText(PriceBreakdown()))
+    }
 }

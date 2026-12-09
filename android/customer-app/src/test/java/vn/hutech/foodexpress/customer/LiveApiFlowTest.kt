@@ -2,6 +2,7 @@ package vn.hutech.foodexpress.customer
 
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -27,7 +28,11 @@ import vn.hutech.foodexpress.customer.checkout.PaymentMethod
 import vn.hutech.foodexpress.customer.checkout.PreviewRequest
 import vn.hutech.foodexpress.customer.checkout.buildOrderRequest
 import vn.hutech.foodexpress.customer.checkout.defaultAddress
+import vn.hutech.foodexpress.customer.checkout.etaRangeText
 import vn.hutech.foodexpress.customer.orders.data.api.OrderApiService
+import vn.hutech.foodexpress.customer.orders.eta.EtaTone
+import vn.hutech.foodexpress.customer.orders.eta.OrderEtaApi
+import vn.hutech.foodexpress.customer.orders.eta.describeOrderEta
 import vn.hutech.foodexpress.customer.restaurants.data.api.RestaurantApiService
 
 /**
@@ -95,6 +100,30 @@ class LiveApiFlowTest {
         val order = checkout.createOrder(bearer, buildOrderRequest(address, "Combo từ LiveApiFlowTest", null, PaymentMethod.COD))
         assertEquals("PLACED", order.status)
         assertTrue(cartApi.getCart(bearer).isEmpty)
+    }
+
+    @Test
+    fun deliveryEstimateFollowsTheOrderFromCheckoutToTracking() = runBlocking {
+        val auth = retrofit.create(CustomerAuthApi::class.java)
+        val login = auth.login(CustomerLoginRequest("0911000001", "Demo@12345"))
+        val bearer = "Bearer ${decideLogin(login.code(), login.body(), login.errorBody()?.string()).token}"
+
+        val menu = retrofit.create(RestaurantApiService::class.java).getRestaurantMenu(13)
+        val item = menu.categories.flatMap { it.items }.first { it.isAvailable && it.optionGroups.isEmpty() }
+        retrofit.create(CartApi::class.java).addItem(bearer, AddCartItemRequest(item.id, 1, null, true, emptyList()))
+
+        val checkout = retrofit.create(CheckoutApi::class.java)
+        val address = defaultAddress(checkout.addresses(bearer))!!
+        val price = checkout.preview(bearer, PreviewRequest(address.lat, address.lng, null))
+        assertNotNull("man thanh toan phai co khoang thoi gian giao", etaRangeText(price))
+        val order = checkout.createOrder(bearer, buildOrderRequest(address, "ETA từ LiveApiFlowTest", null, PaymentMethod.COD))
+
+        val eta = retrofit.create(OrderEtaApi::class.java).eta(bearer, order.id)
+        assertEquals(order.id, eta.orderId)
+        assertTrue(eta.active)
+        val view = describeOrderEta(eta)!!
+        assertEquals(EtaTone.Normal, view.tone)
+        assertTrue(view.headline, view.headline.startsWith("Dự kiến giao lúc "))
     }
 
     @Test

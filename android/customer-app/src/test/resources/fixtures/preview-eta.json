@@ -1,0 +1,15 @@
+{
+  "subtotal": 79000,
+  "deliveryFee": 15000,
+  "discountAmount": 0,
+  "totalAmount": 94000,
+  "distanceKm": 0.62,
+  "voucherCode": null,
+  "voucherTitle": null,
+  "voucherMessage": null,
+  "estimatedMinutes": 32,
+  "estimatedMinutesLow": 26,
+  "estimatedMinutesHigh": 38,
+  "etaMethod": "RIDGE",
+  "etaMethodLabel": "Mô hình hồi quy Ridge học từ 1996 đơn đã giao, sai số trung bình khoảng 6 phút"
+}

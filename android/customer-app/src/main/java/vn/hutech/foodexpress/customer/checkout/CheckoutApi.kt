@@ -45,6 +45,12 @@ data class PriceBreakdown(
     val voucherCode: String? = null,
     val voucherTitle: String? = null,
     val voucherMessage: String? = null,
+    // Tuan 8: thoi gian giao du kien (phut) do AI uoc tinh cho gio hien tai; backend cu khong gui
+    val estimatedMinutes: Int? = null,
+    val estimatedMinutesLow: Int? = null,
+    val estimatedMinutesHigh: Int? = null,
+    val etaMethod: String? = null,
+    val etaMethodLabel: String? = null,
 )
 
 class CreateOrderRequest(

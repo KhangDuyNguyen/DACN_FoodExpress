@@ -43,6 +43,7 @@ import vn.hutech.foodexpress.customer.checkout.ui.CheckoutViewModel
 import vn.hutech.foodexpress.customer.common.LoadingBox
 import vn.hutech.foodexpress.customer.notification.CustomerNotificationViewModel
 import vn.hutech.foodexpress.customer.notification.customerOrderId
+import vn.hutech.foodexpress.customer.orders.eta.rememberOrderEta
 import vn.hutech.foodexpress.customer.orders.ui.MyOrdersScreen
 import vn.hutech.foodexpress.customer.restaurants.ui.detail.RestaurantDetailScreen
 import vn.hutech.foodexpress.customer.restaurants.ui.list.RestaurantListScreen
@@ -239,6 +240,7 @@ fun CustomerAppNavigation(
                 accessTokens = tokens,
                 onBack = { navController.popBackStack() },
                 onSignIn = { navController.navigate(loginRoute(trackingRoute(orderId))) },
+                eta = rememberOrderEta(orderId),
             )
         }
 

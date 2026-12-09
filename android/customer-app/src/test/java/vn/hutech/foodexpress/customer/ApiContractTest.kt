@@ -25,7 +25,10 @@ import vn.hutech.foodexpress.customer.checkout.Address
 import vn.hutech.foodexpress.customer.checkout.CreatedOrder
 import vn.hutech.foodexpress.customer.checkout.PriceBreakdown
 import vn.hutech.foodexpress.customer.checkout.defaultAddress
+import vn.hutech.foodexpress.customer.checkout.etaRangeText
 import vn.hutech.foodexpress.customer.checkout.voucherResult
+import vn.hutech.foodexpress.customer.orders.eta.OrderEta
+import vn.hutech.foodexpress.customer.orders.eta.describeOrderEta
 import vn.hutech.foodexpress.customer.restaurants.data.model.MenuDto
 
 /**
@@ -140,5 +143,31 @@ class ApiContractTest {
         assertTrue(order.code.startsWith("FD"))
         assertEquals("PLACED", order.status)
         assertNull(order.paymentUrl)
+    }
+
+    @Test
+    fun previewCarriesTheDeliveryEstimate() {
+        val price = gson.fromJson(fixture("preview-eta"), PriceBreakdown::class.java)
+        assertEquals(32, price.estimatedMinutes)
+        assertEquals("26–38 phút", etaRangeText(price))
+        assertEquals("RIDGE", price.etaMethod)
+        assertTrue(price.etaMethodLabel!!.startsWith("Mô hình hồi quy Ridge"))
+    }
+
+    @Test
+    fun previewFromOlderBackendWithoutEstimateStillParses() {
+        val price = gson.fromJson(fixture("preview-combo"), PriceBreakdown::class.java)
+        assertNull(price.estimatedMinutes)
+        assertNull(etaRangeText(price))
+    }
+
+    @Test
+    fun orderEtaParsesForActiveAndDeliveredOrders() {
+        val active = gson.fromJson(fixture("order-eta-active"), OrderEta::class.java)
+        assertEquals("Dự kiến giao lúc 17:34", describeOrderEta(active)?.headline)
+        assertEquals("Còn khoảng 32 phút (dự đoán 27–39 phút từ lúc đặt)", describeOrderEta(active)?.detail)
+        val delivered = gson.fromJson(fixture("order-eta-delivered"), OrderEta::class.java)
+        assertEquals("Đã giao sau 30 phút", describeOrderEta(delivered)?.headline)
+        assertEquals("Đúng dự kiến (27–39 phút)", describeOrderEta(delivered)?.detail)
     }
 }
