@@ -8,7 +8,10 @@ import org.junit.Before
 import org.junit.Test
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
+import vn.hutech.foodexpress.customer.account.AccountApi
+import vn.hutech.foodexpress.customer.account.CreateTicketRequest
 import vn.hutech.foodexpress.customer.ai.AiApi
+import vn.hutech.foodexpress.customer.checkout.AddressRequest
 import vn.hutech.foodexpress.customer.ai.ChatRequest
 import vn.hutech.foodexpress.customer.auth.AuthOutcome
 import vn.hutech.foodexpress.customer.auth.CustomerAuthApi
@@ -76,5 +79,25 @@ class LiveApiFlowTest {
         val reply = ai.chat(null, ChatRequest("Gợi ý món cơm", null, null))
         assertTrue(reply.reply.isNotBlank())
         assertTrue(reply.conversationId != null)
+    }
+
+    @Test
+    fun addressBookAndSupportTickets() = runBlocking {
+        val login = retrofit.create(CustomerAuthApi::class.java).login(CustomerLoginRequest("0911000001", "Demo@12345"))
+        val bearer = "Bearer ${login.body()!!.token}"
+        val account = retrofit.create(AccountApi::class.java)
+        val checkout = retrofit.create(CheckoutApi::class.java)
+
+        val before = account.addresses(bearer)
+        val originalDefault = before.first { it.isDefault }.id
+        val added = checkout.addAddress(bearer, AddressRequest("Khác", "Người nhận test", "0911000001", "1 Đường Test, Q1", 10.776, 106.701, false))
+        assertTrue(account.setDefaultAddress(bearer, added.id).isDefault)
+        assertTrue(account.deleteAddress(bearer, added.id).isSuccessful)
+        account.setDefaultAddress(bearer, originalDefault)
+        assertEquals(before.map { it.id }.toSet(), account.addresses(bearer).map { it.id }.toSet())
+
+        val ticket = account.createTicket(bearer, CreateTicketRequest("Kiểm tra từ LiveApiFlowTest", "Nội dung thử", null))
+        assertEquals("OPEN", ticket.status)
+        assertTrue(account.tickets(bearer, 0, 20).items.orEmpty().any { it.id == ticket.id })
     }
 }

@@ -96,6 +96,6 @@ Chưa chạy thử được: giao diện app Android trên Emulator, thanh toán
 
 ## 7. Hạn chế đã biết
 
-- **App khách Android** đã đặt món được đầy đủ (đăng nhập, giỏ hàng, thanh toán, theo dõi đơn, đánh giá, trợ lý AI) nhưng chưa có đổi mật khẩu, sửa/xóa địa chỉ, gửi yêu cầu hỗ trợ (các mục này dùng web).
+- **App khách Android** đã có đủ chức năng của khách như web (đặt món, thanh toán, theo dõi, đánh giá, trợ lý AI, tài khoản, sổ địa chỉ, hỗ trợ); riêng sửa nội dung một địa chỉ đã lưu thì xóa rồi thêm lại.
 - Tài xế chỉ nhận được đơn khi đơn còn "Chờ xác nhận" (mục 4).
 - Token đăng nhập sống 24 giờ, chưa có refresh token.

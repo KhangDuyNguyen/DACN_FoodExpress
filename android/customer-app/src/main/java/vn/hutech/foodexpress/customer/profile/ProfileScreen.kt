@@ -133,6 +133,8 @@ fun ProfileScreen(
     onAddAddress: () -> Unit,
     onAssistant: () -> Unit,
     onSignedOut: () -> Unit,
+    onChangePassword: () -> Unit = {},
+    onSupport: () -> Unit = {},
     viewModel: ProfileViewModel = hiltViewModel(),
 ) {
     val user by viewModel.user.collectAsStateWithLifecycle()
@@ -145,6 +147,8 @@ fun ProfileScreen(
         onOrders = onOrders,
         onAddAddress = onAddAddress,
         onAssistant = onAssistant,
+        onChangePassword = onChangePassword,
+        onSupport = onSupport,
         onSignOut = {
             viewModel.signOut()
             onSignedOut()
@@ -163,6 +167,8 @@ fun ProfileContent(
     onAddAddress: () -> Unit,
     onAssistant: () -> Unit,
     onSignOut: () -> Unit,
+    onChangePassword: () -> Unit = {},
+    onSupport: () -> Unit = {},
 ) {
     var fullName by rememberSaveable(user?.id) { mutableStateOf(user?.fullName.orEmpty()) }
     var email by rememberSaveable(user?.id) { mutableStateOf(user?.email.orEmpty()) }
@@ -232,7 +238,11 @@ fun ProfileContent(
             Column(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(12.dp))) {
                 LinkRow("🧾", "Đơn hàng của tôi", onOrders)
                 HorizontalDivider(color = Color(0xFFF0F0F0))
-                LinkRow("📍", "Thêm địa chỉ giao hàng", onAddAddress)
+                LinkRow("📍", "Sổ địa chỉ", onAddAddress)
+                HorizontalDivider(color = Color(0xFFF0F0F0))
+                LinkRow("🔒", "Đổi mật khẩu", onChangePassword)
+                HorizontalDivider(color = Color(0xFFF0F0F0))
+                LinkRow("🎧", "Hỗ trợ khách hàng", onSupport)
                 HorizontalDivider(color = Color(0xFFF0F0F0))
                 LinkRow("🤖", "Trợ lý chọn món", onAssistant)
             }

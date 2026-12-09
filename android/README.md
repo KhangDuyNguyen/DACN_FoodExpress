@@ -7,7 +7,7 @@ Gồm 3 module: `driver-app` (app tài xế), `customer-app` (app khách), `core
 | App | Đã có | Chưa có |
 |---|---|---|
 | `driver-app` | Đăng ký, đăng nhập, bật/tắt nhận đơn, gửi GPS (foreground service), nhận lời mời có đếm ngược, chi tiết đơn + chỉ đường Google Maps, cập nhật trạng thái giao, lịch sử đơn, thu nhập, hồ sơ, hộp thông báo | |
-| `customer-app` | Đăng nhập, đăng ký, tài khoản (sửa họ tên/email, đăng xuất); danh sách quán, chi tiết quán và menu, "Gợi ý cho bạn" (AI); thêm vào giỏ có chọn tùy chọn (size, topping), giỏ hàng; thanh toán (địa chỉ đã lưu, thêm địa chỉ bằng GPS, mã giảm giá, COD/VNPay/MoMo); đơn của tôi và đánh giá; theo dõi đơn trên bản đồ VietMap; hộp thông báo; trợ lý chọn món (chatbot AI) | Đổi mật khẩu, sửa/xóa địa chỉ, gửi yêu cầu hỗ trợ (đang có trên web) |
+| `customer-app` | Đăng nhập, đăng ký, tài khoản (sửa họ tên/email, đăng xuất); danh sách quán, chi tiết quán và menu, "Gợi ý cho bạn" (AI); thêm vào giỏ có chọn tùy chọn (size, topping), giỏ hàng; thanh toán (địa chỉ đã lưu, thêm địa chỉ bằng GPS, mã giảm giá, COD/VNPay/MoMo); đơn của tôi và đánh giá; theo dõi đơn trên bản đồ VietMap; hộp thông báo; trợ lý chọn món (chatbot AI); đổi mật khẩu, sổ địa chỉ (đặt mặc định, xóa), gửi và xem yêu cầu hỗ trợ | Sửa nội dung một địa chỉ đã lưu (xóa rồi thêm lại) |
 
 - Build và chạy unit test: `./gradlew :customer-app:assembleDebug :driver-app:assembleDebug testDebugUnitTest` (cũng chạy trong GitHub Actions).
 - Xem giao diện app khách **không cần emulator** (Robolectric + Roborazzi chụp ảnh trên JVM): `./gradlew :customer-app:testDebugUnitTest -Pscreenshots`, ảnh ở `customer-app/build/screenshots/`.
