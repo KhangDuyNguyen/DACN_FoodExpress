@@ -6,6 +6,7 @@ import { getApiError } from '../../api/apiError'
 import { cartQueryKey, fetchCart } from '../../api/cart'
 import { createOrder, optionText, previewOrder } from '../../api/orders'
 import { fetchAvailableVouchers, type Voucher } from '../../api/voucher'
+import { previewEtaText } from './orderEta'
 
 // Trang so dia chi, luu xong quay lai day
 const ADDRESS_BOOK_LINK = '/profile/addresses?redirect=/checkout'
@@ -84,6 +85,8 @@ export default function Checkout() {
   // Ma da duoc server xac nhan ap dung (nam trong ket qua xem truoc)
   const appliedVoucherCode = preview.data?.voucherCode ?? null
   const voucherError = appliedCode && preview.data && !appliedVoucherCode ? preview.data.voucherMessage : null
+  // Tuan 8: thoi gian giao du kien (AI uoc tinh tu lich su don da giao)
+  const etaText = preview.data ? previewEtaText(preview.data) : null
 
   function applyVoucher(code: string) {
     const trimmed = code.trim()
@@ -306,6 +309,17 @@ export default function Checkout() {
                   <span>Tổng cộng</span>
                   <span className="text-orange-600">{vnd(preview.data.totalAmount)}</span>
                 </div>
+                {etaText && (
+                  <div className="mt-2 rounded-lg bg-orange-50 px-3 py-2">
+                    <div className="flex justify-between gap-2">
+                      <span className="text-gray-700">Dự kiến giao</span>
+                      <span className="font-semibold text-orange-800">{etaText}</span>
+                    </div>
+                    {preview.data.etaMethodLabel && (
+                      <p className="mt-0.5 text-xs text-gray-600">{preview.data.etaMethodLabel}</p>
+                    )}
+                  </div>
+                )}
               </>
             )}
           </div>

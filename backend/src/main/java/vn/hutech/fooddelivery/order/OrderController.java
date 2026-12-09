@@ -18,11 +18,13 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import vn.hutech.fooddelivery.common.PageResponse;
+import vn.hutech.fooddelivery.eta.EtaService;
 import vn.hutech.fooddelivery.order.dto.CancelOrderRequest;
 import vn.hutech.fooddelivery.order.dto.CreateOrderRequest;
 import vn.hutech.fooddelivery.order.dto.CreateOrderResponse;
 import vn.hutech.fooddelivery.order.dto.OrderDetailResponse;
 import vn.hutech.fooddelivery.order.dto.OrderPreviewRequest;
+import vn.hutech.fooddelivery.order.dto.OrderPreviewResponse;
 import vn.hutech.fooddelivery.order.dto.OrderSummaryResponse;
 import vn.hutech.fooddelivery.order.dto.PriceBreakdown;
 import vn.hutech.fooddelivery.security.AuthUser;
@@ -40,17 +42,25 @@ public class OrderController {
 
     private final OrderService orderService;
     private final OrderManagementService orderManagementService;
+    private final EtaService etaService;
 
-    public OrderController(OrderService orderService, OrderManagementService orderManagementService) {
+    public OrderController(OrderService orderService, OrderManagementService orderManagementService,
+                           EtaService etaService) {
         this.orderService = orderService;
         this.orderManagementService = orderManagementService;
+        this.etaService = etaService;
     }
 
     @PostMapping("/preview")
     @Operation(summary = "Xem trước tạm tính, phí giao, tổng tiền của giỏ hiện tại đến điểm giao")
-    public ResponseEntity<PriceBreakdown> preview(@AuthenticationPrincipal AuthUser user,
-                                                  @Valid @RequestBody OrderPreviewRequest req) {
-        return ResponseEntity.ok(orderService.preview(user.id(), req));
+    public ResponseEntity<OrderPreviewResponse> preview(@AuthenticationPrincipal AuthUser user,
+                                                        @Valid @RequestBody OrderPreviewRequest req) {
+        PriceBreakdown price = orderService.preview(user.id(), req);
+        OrderPreviewResponse body = etaService.estimateForCart(user.id(), price.distanceKm())
+                .map(eta -> new OrderPreviewResponse(price, eta.minutes(), eta.lowMinutes(), eta.highMinutes(),
+                        eta.method(), eta.methodLabel()))
+                .orElseGet(() -> OrderPreviewResponse.withoutEta(price));
+        return ResponseEntity.ok(body);
     }
 
     @PostMapping

@@ -80,6 +80,28 @@ export interface PriceBreakdown {
   voucherCode: string | null
   voucherTitle: string | null
   voucherMessage: string | null
+  // Tuan 8: thoi gian giao du kien (phut) do AI uoc tinh cho gio hien tai. Backend cu chua co truong nay.
+  estimatedMinutes?: number | null
+  estimatedMinutesLow?: number | null
+  estimatedMinutesHigh?: number | null
+  etaMethod?: 'RIDGE' | 'HEURISTIC' | null
+  etaMethodLabel?: string | null
+}
+
+// Tuan 8: thoi gian giao du kien cua 1 don (GET /orders/{id}/eta). Cac truong du doan null khi don chua co du doan.
+export interface OrderEta {
+  orderId: number
+  status: OrderStatus
+  active: boolean // don dang lam hoac dang giao
+  estimatedDeliveryAt: string | null // gio du kien giao xong (gio cua he thong, khong co mui gio)
+  estimatedMinutes: number | null // so phut du kien tu luc dat
+  lowMinutes: number | null
+  highMinutes: number | null
+  remainingMinutes: number | null // con bao nhieu phut, null khi don khong con dang giao
+  late: boolean // da qua gio du kien ma chua giao xong
+  actualMinutes: number | null // don da giao: so phut thuc te
+  method: 'RIDGE' | 'HEURISTIC' | null
+  methodLabel: string | null
 }
 
 // 1 tuy chon cua mon trong don (ten, gia LUC DAT)

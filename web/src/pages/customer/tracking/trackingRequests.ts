@@ -1,5 +1,5 @@
 import axios, { isAxiosError } from 'axios'
-import type { OrderDetail } from '../../../api/orders'
+import type { OrderDetail, OrderEta } from '../../../api/orders'
 import { requestOrderTrackingRoute } from './orderTrackingRoute.ts'
 import { readTrackingSnapshot } from './trackingSnapshot.ts'
 
@@ -23,6 +23,11 @@ export function createTrackingRequests(baseURL: string, token: string) {
     },
     route(orderId: number, signal: AbortSignal) {
       return requestOrderTrackingRoute(client, orderId, signal)
+    },
+    // Thoi gian giao du kien do AI du doan (tuan 8)
+    async eta(orderId: number, signal: AbortSignal) {
+      const { data } = await client.get<OrderEta>(`/orders/${orderId}/eta`, { signal })
+      return data
     },
     async cancel(orderId: number, reason: string) {
       const { data } = await client.post<OrderDetail>(`/orders/${orderId}/cancel`, { reason })
