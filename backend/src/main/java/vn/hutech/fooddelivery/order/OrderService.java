@@ -120,7 +120,12 @@ public class OrderService {
         }
         for (CartLine line : lines) {
             if (!line.itemAvailable()) {
-                throw new ConflictException("Món \"" + line.name() + "\" đã hết, vui lòng xóa khỏi giỏ hàng");
+                String kind = line.isCombo() ? "Combo" : "Món";
+                throw new ConflictException(kind + " \"" + line.name() + "\" đã hết, vui lòng xóa khỏi giỏ hàng");
+            }
+            if (line.isCombo()) {
+                // Combo khong co tuy chon; itemAvailable da gom ca cac mon ben trong
+                continue;
             }
             // Quan co the doi tuy chon sau khi khach them vao gio (het, xoa han, doi nhom bat buoc):
             // kiem tra lai bang dung luat luc them vao gio
