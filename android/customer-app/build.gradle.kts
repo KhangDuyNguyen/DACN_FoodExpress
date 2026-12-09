@@ -53,6 +53,23 @@ android {
                 JsonOutput.toJson(environmentVietmapTilemapKey.orElse(localVietmapTilemapKey).get()))
         }
     }
+
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+            all { test ->
+                // Anh chup man hinh khong can emulator (Robolectric + Roborazzi), nam trong goi screenshot.
+                // Chi chay khi truyen -Pscreenshots, anh ghi ra customer-app/build/screenshots/.
+                if (project.hasProperty("screenshots")) {
+                    test.systemProperty("roborazzi.test.record", "true")
+                } else {
+                    test.exclude("**/screenshot/**")
+                }
+                // LiveApiFlowTest goi backend that, chi chay khi truyen -PliveApi=http://localhost:8080/api/
+                project.findProperty("liveApi")?.let { test.systemProperty("live.api", it.toString()) }
+            }
+        }
+    }
 }
 
 kotlin {
@@ -81,4 +98,10 @@ dependencies {
     implementation("com.github.vietmap-company:vietmap-services-geojson-android:1.0.0")
     implementation("com.google.firebase:firebase-messaging:25.0.2")
     testImplementation("junit:junit:4.13.2")
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    testImplementation("org.robolectric:robolectric:4.18.1")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi:1.81.0")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.81.0")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }

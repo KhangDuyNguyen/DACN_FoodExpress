@@ -55,6 +55,8 @@ public class MerchantForecastService {
     private final AiServiceClient aiServiceClient;
     private final Clock clock;
 
+    // Co 2 constructor nen phai chi ro constructor cho Spring, neu khong Spring tim constructor
+    // khong tham so va backend khong khoi dong duoc. Constructor co Clock danh cho test.
     @Autowired
     public MerchantForecastService(
             MerchantForecastRepository forecastRepository,

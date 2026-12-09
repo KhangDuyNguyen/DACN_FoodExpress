@@ -128,6 +128,22 @@
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-maven-plugin</artifactId>
       </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <configuration>
+          <systemPropertyVariables>
+            <!-- application.yml bat bo quet gan tai xe khi chay that. Test tat mac dinh de bo quet khong
+                 sua du lieu fixture giua chung; test nao can thi dat properties rieng (uu tien cao hon). -->
+            <app.assignment.scheduling.enabled>false</app.assignment.scheduling.enabled>
+            <!-- Test tu tao du lieu tai xe, khong tao ho so tai xe demo luc khoi dong -->
+            <app.demo.driver-profile>false</app.demo.driver-profile>
+            <!-- Test STOMP tracking (TrackingStomp*Test): kiem tra theo che do da va loi quyen WebSocket
+                 (khong con nhan tin sau khi bi thu hoi quyen). Bo co nay thi test kiem tra hanh vi cu, se fail. -->
+            <p25d.secure>true</p25d.secure>
+          </systemPropertyVariables>
+        </configuration>
+      </plugin>
     </plugins>
   </build>
 </project>

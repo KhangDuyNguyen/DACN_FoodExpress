@@ -1,0 +1,122 @@
+# CI: moi lan push / mo PR deu build va chay test ca 4 phan.
+# Backend chay ca integration test (Testcontainers can Docker, runner ubuntu cua GitHub co san Docker).
+name: CI
+
+on:
+  push:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend (Spring Boot)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      # Giong may nhom (gio Viet Nam) de cac test co moc thoi gian chay nhu tren may that
+      TZ: Asia/Ho_Chi_Minh
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Build va chay test
+        run: ./mvnw -B -ntp verify
+      # TrackingStompFollowUpTest co 2 test chi chay voi profile mang gioi han thoi gian
+      # (-Dfollowup.network=true): giu het connection hoac tam dung container MySQL, roi doi toi da
+      # 4-5 giay de quyen WebSocket bi thu hoi. Profile nay can gioi han thoi gian ket noi DB
+      # (mac dinh Hikari cho 30 giay), loai tru voi test o profile mac dinh (do dung 30 giay).
+      - name: Test STOMP tracking, profile mang gioi han
+        run: >-
+          ./mvnw -B -ntp surefire:test -Dtest=TrackingStompFollowUpTest -Dfollowup.network=true
+          -Dspring.datasource.hikari.connection-timeout=1000
+          -Dspring.datasource.hikari.validation-timeout=500
+          -Dspring.datasource.hikari.data-source-properties.connectTimeout=1000
+          -Dspring.datasource.hikari.data-source-properties.socketTimeout=2000
+      - name: Luu bao cao test khi loi
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-surefire-reports
+          path: backend/target/surefire-reports
+          retention-days: 7
+
+  web:
+    name: Web (React)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Unit test
+        run: npm test
+      - name: Build
+        run: npm run build
+
+  ai-service:
+    name: AI service (FastAPI)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: ai-service
+    env:
+      # Khong goi LLM that trong CI
+      LLM_PROVIDER: mock
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: ai-service/requirements.txt
+      - run: pip install -r requirements.txt pytest
+      - run: python -m pytest -q
+
+  android:
+    name: Android (customer + driver)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build APK debug va chay unit test
+        run: ./gradlew --no-daemon :customer-app:assembleDebug :driver-app:assembleDebug testDebugUnitTest
+      - name: Luu APK debug
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-debug-apks
+          path: |
+            android/customer-app/build/outputs/apk/debug/*.apk
+            android/driver-app/build/outputs/apk/debug/*.apk
+          retention-days: 7

@@ -1,4 +1,4 @@
-import { ArrowLeftOutlined, CheckOutlined, EnvironmentOutlined, PhoneOutlined, ShopOutlined, UserOutlined } from '@ant-design/icons'
+import { ArrowLeftOutlined, CheckOutlined, ClockCircleOutlined, EnvironmentOutlined, PhoneOutlined, ShopOutlined, UserOutlined } from '@ant-design/icons'
 import { useId, useMemo, useState, useSyncExternalStore } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
@@ -12,6 +12,7 @@ import {
   type OrderStatus,
 } from '../../api/orders'
 import { useAuth } from '../../auth/useAuth'
+import { describeOrderEta } from './orderEta'
 import { STATUS_BADGE } from './orderStatusStyle'
 import OrderTrackingPanel from './tracking/OrderTrackingPanel'
 import { createTrackingRequests, trackingAccessError } from './tracking/trackingRequests'
@@ -114,6 +115,17 @@ function OrderTrackingDetails({ orderId, token }: { orderId: number; token: stri
     },
   })
 
+  // Tuan 8: thoi gian giao du kien do AI du doan. Doi trang thai thi tai lai (giao xong -> so phut thuc te).
+  // Loi o day chi an the du kien, khong lam hong trang.
+  const { data: eta } = useQuery({
+    queryKey: ['order-eta', scope, orderId, order?.status],
+    queryFn: ({ signal }) => requests.eta(orderId, signal),
+    enabled: order?.id === orderId,
+    gcTime: 0,
+    retry: (count, failure) => !trackingAccessError(failure) && count < 2,
+    refetchInterval: (query) => (query.state.data?.active ? 30_000 : false),
+  })
+
   const cancelMutation = useMutation({
     mutationFn: (reason: string) => requests.cancel(orderId, reason),
     onSuccess: async (updated) => {
@@ -146,6 +158,8 @@ function OrderTrackingDetails({ orderId, token }: { orderId: number; token: stri
     : completed ? 'Đã giao hàng!' : statusLabel(order.status)
   const badge = order.status === 'DELIVERING' || completed ? 'bg-green-100 text-green-800' : STATUS_BADGE[order.status]
   const card = 'min-w-0 rounded-2xl border border-slate-200 bg-white p-4'
+  const etaView = eta?.orderId === orderId ? describeOrderEta(eta) : null
+  const etaTone = etaView?.tone === 'late' ? 'text-amber-800' : etaView?.tone === 'done' ? 'text-green-800' : 'text-slate-900'
 
   return (
     <div className="mx-auto max-w-7xl min-w-0 rounded-2xl bg-slate-50 px-2 py-3 text-slate-900 sm:px-4 sm:py-5" aria-label="Theo dõi đơn hàng">
@@ -166,6 +180,17 @@ function OrderTrackingDetails({ orderId, token }: { orderId: number; token: stri
         <OrderTrackingPanel order={order} token={token} requests={requests} />
 
         <aside className="grid min-w-0 gap-4">
+          {etaView && (
+            <section aria-labelledby="tracking-eta-title"
+              className={etaView.tone === 'late' ? 'min-w-0 rounded-2xl border border-amber-300 bg-amber-50 p-4' : card}>
+              <h2 id="tracking-eta-title" className="flex items-center gap-2 font-semibold">
+                <ClockCircleOutlined className="text-orange-700" aria-hidden="true" /> Thời gian giao dự kiến
+              </h2>
+              <p className={`mt-2 text-lg font-bold ${etaTone}`}>{etaView.headline}</p>
+              <p className="text-sm text-slate-700">{etaView.detail}</p>
+              {etaView.note && <p className="mt-2 text-xs text-slate-600">{etaView.note}</p>}
+            </section>
+          )}
           <section className={card} aria-labelledby="tracking-driver-title">
             <h2 id="tracking-driver-title" className="font-semibold">Tài xế giao hàng</h2>
             <div className="mt-3 flex min-w-0 items-center gap-3 text-sm">

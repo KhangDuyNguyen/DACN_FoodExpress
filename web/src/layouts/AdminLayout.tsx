@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useState, Suspense } from 'react'
 import {
   Layout,
   Menu,
@@ -28,6 +28,7 @@ import {
   BellOutlined,
   ThunderboltFilled,
 } from '@ant-design/icons'
+import PageLoader from '../components/PageLoader'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/useAuth'
 
@@ -38,7 +39,7 @@ export const AdminLayout: React.FC = () => {
   const [collapsed, setCollapsed] = useState(false)
   const location = useLocation()
   const navigate = useNavigate()
-  const { logout } = useAuth()
+  const { user, logout } = useAuth()
 
   // Xác định active menu key theo đường dẫn hiện tại
   const getSelectedKey = () => {
@@ -264,7 +265,7 @@ export const AdminLayout: React.FC = () => {
                 />
                 <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.2 }}>
                   <Text strong style={{ fontSize: 14 }}>
-                    Sầm Xuân Điệp
+                    {user?.fullName ?? 'Quản trị viên'}
                   </Text>
                   <Text type="secondary" style={{ fontSize: 11 }}>
                     Quản trị viên
@@ -282,7 +283,9 @@ export const AdminLayout: React.FC = () => {
             minHeight: 'calc(100vh - 64px - 70px - 48px)',
           }}
         >
-          <Outlet />
+          <Suspense fallback={<PageLoader />}>
+            <Outlet />
+          </Suspense>
         </Content>
 
         {/* Footer */}

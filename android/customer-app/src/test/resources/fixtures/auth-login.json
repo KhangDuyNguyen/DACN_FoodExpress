@@ -1,0 +1,13 @@
+{
+  "token": "jwt-token-redacted",
+  "user": {
+    "id": 2,
+    "fullName": "Khách Demo Một",
+    "phone": "0911000001",
+    "email": "khach1@demo.test",
+    "role": "CUSTOMER",
+    "status": "ACTIVE",
+    "avatarUrl": null,
+    "createdAt": "2026-12-09T07:44:47"
+  }
+}

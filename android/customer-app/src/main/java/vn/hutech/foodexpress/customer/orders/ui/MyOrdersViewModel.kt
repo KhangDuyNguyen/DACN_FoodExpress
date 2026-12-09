@@ -10,6 +10,9 @@ import vn.hutech.foodexpress.customer.orders.data.api.CreateReviewRequest
 import vn.hutech.foodexpress.customer.orders.data.api.OrderApiService
 import vn.hutech.foodexpress.customer.orders.data.api.OrderSummary
 import vn.hutech.foodexpress.customer.orders.data.api.ReviewResponse
+import vn.hutech.foodexpress.customer.auth.CustomerSession
+import vn.hutech.foodexpress.customer.common.httpStatus
+import vn.hutech.foodexpress.customer.common.userMessage
 import javax.inject.Inject
 
 data class MyOrdersUiState(
@@ -33,11 +36,15 @@ sealed class ReviewState {
 @HiltViewModel
 class MyOrdersViewModel @Inject constructor(
     private val api: OrderApiService,
+    private val session: CustomerSession,
 ) : ViewModel() {
 
-    // Token lưu tạm — trong production nên lấy từ DataStore/SharedPrefs
-    // Hiện tại app Android chưa có auth flow cho customer nên dùng placeholder
-    private val token: String = ""   // TODO(tuần 7): lấy token từ auth session
+    // Token lay tu phien dang nhap cua khach (CustomerSession); man nay chi mo duoc sau khi dang nhap.
+    private val bearer: String get() = session.bearer().orEmpty()
+
+    private fun unauthorized(error: Throwable, sent: String) {
+        if (error.httpStatus() == 401) session.onUnauthorized(sent)
+    }
 
     private val _uiState = MutableStateFlow(MyOrdersUiState())
     val uiState: StateFlow<MyOrdersUiState> = _uiState
@@ -51,10 +58,11 @@ class MyOrdersViewModel @Inject constructor(
 
     private fun loadOrders(page: Int) {
         _uiState.value = _uiState.value.copy(isLoading = true, error = null)
+        val sent = bearer
         viewModelScope.launch {
             runCatching {
                 api.getMyOrders(
-                    authorization = "Bearer $token",
+                    authorization = sent,
                     page = page,
                     size = 10,
                     status = null,
@@ -67,9 +75,10 @@ class MyOrdersViewModel @Inject constructor(
                     totalPages = resp.totalPages,
                 )
             }.onFailure { err ->
+                unauthorized(err, sent)
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
-                    error = err.message ?: "Lỗi tải đơn hàng",
+                    error = err.userMessage("Lỗi tải đơn hàng"),
                 )
             }
         }
@@ -78,7 +87,7 @@ class MyOrdersViewModel @Inject constructor(
     fun loadReview(orderId: Long) {
         _reviewState.value = ReviewState.Loading
         viewModelScope.launch {
-            runCatching { api.getOrderReview("Bearer $token", orderId) }
+            runCatching { api.getOrderReview(bearer, orderId) }
                 .onSuccess { _reviewState.value = ReviewState.Loaded(it) }
                 .onFailure { _reviewState.value = ReviewState.NotFound }
         }
@@ -89,11 +98,11 @@ class MyOrdersViewModel @Inject constructor(
         viewModelScope.launch {
             runCatching {
                 api.createReview(
-                    "Bearer $token", orderId,
+                    bearer, orderId,
                     CreateReviewRequest(restaurantRating, driverRating, comment?.takeIf { it.isNotBlank() })
                 )
             }.onSuccess { _reviewState.value = ReviewState.Success }
-                .onFailure { _reviewState.value = ReviewState.Error(it.message ?: "Lỗi gửi đánh giá") }
+                .onFailure { _reviewState.value = ReviewState.Error(it.userMessage("Lỗi gửi đánh giá")) }
         }
     }
 

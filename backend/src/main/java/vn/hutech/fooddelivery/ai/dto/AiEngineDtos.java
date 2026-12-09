@@ -167,5 +167,39 @@ public final class AiEngineDtos {
             List<AiForecastDayOut> forecast
     ) {
     }
-}
 
+    /** Dac trung 1 don de du doan thoi gian giao (tuan 8). weekday: 0 = thu Hai (giong WEEKDAY() cua MySQL). */
+    public record AiEtaFeatures(
+            double distanceKm,
+            int prepMinutes,
+            int itemCount,
+            int activeOrders,
+            int hour,
+            int weekday
+    ) {}
+
+    /** 1 don da giao trong lich su: dac trung + so phut thuc te tu luc vao bep den luc giao xong. */
+    public record AiEtaHistoryRow(
+            double distanceKm,
+            int prepMinutes,
+            int itemCount,
+            int activeOrders,
+            int hour,
+            int weekday,
+            double actualMinutes
+    ) {}
+
+    public record AiEtaRequest(AiEtaFeatures order, List<AiEtaHistoryRow> history) {}
+
+    public record AiEtaResponse(
+            int minutes,
+            int lowMinutes,
+            int highMinutes,
+            String method,
+            String methodLabel,
+            String modelVersion,
+            int trainingSize,
+            Double maeMinutes,
+            Double heuristicMaeMinutes
+    ) {}
+}

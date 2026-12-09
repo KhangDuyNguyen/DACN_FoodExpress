@@ -21,6 +21,7 @@ api.interceptors.response.use(
     const url: string = error.config?.url ?? ''
     if (error.response?.status === 401 && !url.startsWith('/auth/')) {
       localStorage.removeItem('token')
+      localStorage.removeItem('selectedBranch')
       if (window.location.pathname !== '/login') {
         const current = window.location.pathname + window.location.search
         window.location.href = `/login?redirect=${encodeURIComponent(current)}`

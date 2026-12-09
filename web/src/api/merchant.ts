@@ -1,4 +1,5 @@
 import { api } from './client'
+import type { ComboDTO } from './restaurants'
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -181,6 +182,36 @@ export async function updateCategory(restaurantId: number, categoryId: number, d
 
 export async function deleteCategory(restaurantId: number, categoryId: number): Promise<void> {
   await api.delete(`/merchant/restaurants/${restaurantId}/categories/${categoryId}`)
+}
+
+// ── Combo (tuần 8) ──────────────────────────────────────────────────────────
+
+export interface ComboRequest {
+  name: string
+  description?: string | null
+  price: number
+  imageUrl?: string | null
+  isAvailable: boolean // chủ quán bật/tắt bán combo
+  items: { menuItemId: number; quantity: number }[]
+}
+
+export async function fetchMerchantCombos(restaurantId: number): Promise<ComboDTO[]> {
+  const res = await api.get<ComboDTO[]>(`/merchant/restaurants/${restaurantId}/combos`)
+  return res.data
+}
+
+export async function createCombo(restaurantId: number, data: ComboRequest): Promise<ComboDTO> {
+  const res = await api.post<ComboDTO>(`/merchant/restaurants/${restaurantId}/combos`, data)
+  return res.data
+}
+
+export async function updateCombo(restaurantId: number, comboId: number, data: ComboRequest): Promise<ComboDTO> {
+  const res = await api.put<ComboDTO>(`/merchant/restaurants/${restaurantId}/combos/${comboId}`, data)
+  return res.data
+}
+
+export async function deleteCombo(restaurantId: number, comboId: number): Promise<void> {
+  await api.delete(`/merchant/restaurants/${restaurantId}/combos/${comboId}`)
 }
 
 // ── Menu Items ──────────────────────────────────────────────────────────────

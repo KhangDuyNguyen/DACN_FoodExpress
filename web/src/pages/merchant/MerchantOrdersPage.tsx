@@ -438,7 +438,10 @@ const MerchantOrdersSession: React.FC<{ scope: MerchantOrderScope }> = ({ scope 
                   </Text>
                   {optionText(item.options) && (
                     <div>
-                      <Text style={{ fontSize: 12 }}>+ {optionText(item.options)}</Text>
+                      <Text style={{ fontSize: 12 }}>
+                        {item.comboId ? 'Gồm: ' : '+ '}
+                        {optionText(item.options)}
+                      </Text>
                     </div>
                   )}
                   {item.note && (

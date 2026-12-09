@@ -8,5 +8,7 @@ import java.util.List;
  */
 public record MenuDTO(
         long restaurantId,
-        List<MenuCategoryDTO> categories
+        List<MenuCategoryDTO> categories,
+        // Combo dang ban cua quan (tuan 8); app/web cu khong doc truong nay van chay binh thuong
+        List<ComboDTO> combos
 ) {}

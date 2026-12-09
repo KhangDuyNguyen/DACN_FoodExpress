@@ -7,9 +7,19 @@ export function homePathForRole(role: Role): string {
   return '/'
 }
 
+// Origin gia chi de phan giai thu duong dan, khong goi toi.
+const PROBE_ORIGIN = 'http://app.invalid'
+
 // Chi chap nhan duong dan noi bo (bat dau bang "/", khong phai "//"),
 // de tranh bi lua chuyen sang trang web khac qua ?redirect=
+// Trinh duyet coi "\" nhu "/" va bo qua tab, xuong dong trong URL: "/\evil.com" hay "/\t/evil.com"
+// thuc chat la "//evil.com". Nen phan giai thu, ra origin khac thi tu choi.
 export function safeRedirect(redirect: string | null): string | null {
-  if (redirect && redirect.startsWith('/') && !redirect.startsWith('//')) return redirect
-  return null
+  if (!redirect || !redirect.startsWith('/') || redirect.startsWith('//')) return null
+  try {
+    if (new URL(redirect, PROBE_ORIGIN).origin !== PROBE_ORIGIN) return null
+  } catch {
+    return null
+  }
+  return redirect
 }
