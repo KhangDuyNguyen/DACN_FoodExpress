@@ -1,0 +1,52 @@
+{
+  "conversationId": "2",
+  "reply": "Bạn có thể tham khảo các lựa chọn phù hợp từ thực đơn FoodExpress:\n- **Cơm trắng** (15.000đ) tại *Gogi House Nguyễn Huệ* — Cơm trắng Hàn Quốc\n- **Cơm tấm bì** (35.000đ) tại *Cơm Tấm Mộc Quán Võ Văn Tần* — Cơm tấm bì chả\n- **Cơm chay thập cẩm** (40.000đ) tại *Cơm Nhà Demo - Chi nhánh Quận 1* — Đậu hũ, nấm, rau củ xào\n- **Cơm tấm sườn nướng** (40.000đ) tại *Cơm Tấm Mộc Quán Võ Văn Tần* — Cơm tấm sườn nướng thơm ngon\n\nLưu ý: Món **Cơm gà xối mỡ** tại Cơm Nhà Demo - Chi nhánh Quận 1 hiện đang ngừng bán nên mình không đưa vào gợi ý đặt món.\n\n*(Chế độ Mock dev/test — chưa cấu hình LLM_API_KEY)*",
+  "mode": "MOCK",
+  "provider": "mock",
+  "suggestedItems": [
+    {
+      "itemId": 40,
+      "itemName": "Cơm trắng",
+      "price": 15000,
+      "description": "Cơm trắng Hàn Quốc",
+      "imageUrl": "https://placehold.co/400x300/png?text=Com",
+      "restaurantId": 5,
+      "restaurantName": "Gogi House Nguyễn Huệ",
+      "restaurantOpenStatus": "OPEN",
+      "available": true
+    },
+    {
+      "itemId": 74,
+      "itemName": "Cơm tấm bì",
+      "price": 35000,
+      "description": "Cơm tấm bì chả",
+      "imageUrl": "https://placehold.co/400x300/png?text=ComTamBi",
+      "restaurantId": 10,
+      "restaurantName": "Cơm Tấm Mộc Quán Võ Văn Tần",
+      "restaurantOpenStatus": "OPEN",
+      "available": true
+    },
+    {
+      "itemId": 109,
+      "itemName": "Cơm chay thập cẩm",
+      "price": 40000,
+      "description": "Đậu hũ, nấm, rau củ xào",
+      "imageUrl": "https://placehold.co/400x300/png?text=ComChay",
+      "restaurantId": 13,
+      "restaurantName": "Cơm Nhà Demo - Chi nhánh Quận 1",
+      "restaurantOpenStatus": "OPEN",
+      "available": true
+    },
+    {
+      "itemId": 73,
+      "itemName": "Cơm tấm sườn nướng",
+      "price": 40000,
+      "description": "Cơm tấm sườn nướng thơm ngon",
+      "imageUrl": "https://placehold.co/400x300/png?text=ComTamSuon",
+      "restaurantId": 10,
+      "restaurantName": "Cơm Tấm Mộc Quán Võ Văn Tần",
+      "restaurantOpenStatus": "OPEN",
+      "available": true
+    }
+  ]
+}

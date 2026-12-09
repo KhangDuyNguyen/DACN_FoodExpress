@@ -27,7 +27,10 @@ import kotlinx.coroutines.flow.StateFlow
 import vn.hutech.foodexpress.core.notification.InboxScreen
 import vn.hutech.foodexpress.core.notification.InboxSystemNotifications
 import androidx.hilt.navigation.compose.hiltViewModel
+import vn.hutech.foodexpress.customer.ai.ui.ChatScreen
+import vn.hutech.foodexpress.customer.ai.ui.RecommendationsSection
 import vn.hutech.foodexpress.customer.auth.ui.LoginScreen
+import vn.hutech.foodexpress.customer.profile.ProfileScreen
 import vn.hutech.foodexpress.customer.auth.ui.RegisterScreen
 import vn.hutech.foodexpress.customer.cart.ui.CartBadgeViewModel
 import vn.hutech.foodexpress.customer.cart.ui.CartScreen
@@ -53,6 +56,8 @@ private const val CART_ROUTE = "cart"
 private const val CHECKOUT_ROUTE = "checkout"
 private const val ADD_ADDRESS_ROUTE = "addresses/new"
 private const val ADDRESS_ADDED_KEY = "addressAdded"
+private const val PROFILE_ROUTE = "profile"
+private const val CHAT_ROUTE = "assistant"
 
 private fun trackingRoute(orderId: Long) = "orders/$orderId/tracking"
 private fun loginRoute(next: String) = "login?next=" + Uri.encode(next)
@@ -134,6 +139,11 @@ fun CustomerAppNavigation(
                 onNotificationsClick = { navController.openAuthed(NOTIFICATIONS_ROUTE, token) },
                 cartCount = cart?.itemCount ?: 0,
                 onCartClick = { navController.openAuthed(CART_ROUTE, token) },
+                onProfileClick = { navController.openAuthed(PROFILE_ROUTE, token) },
+                onAssistantClick = { navController.navigate(CHAT_ROUTE) { launchSingleTop = true } },
+                header = {
+                    RecommendationsSection(token = token, onOpenRestaurant = { id -> navController.navigate("restaurants/$id") })
+                },
             )
         }
 
@@ -223,6 +233,27 @@ fun CustomerAppNavigation(
                 accessTokens = tokens,
                 onBack = { navController.popBackStack() },
                 onSignIn = { navController.navigate(loginRoute(trackingRoute(orderId))) },
+            )
+        }
+
+        // Tai khoan: thong tin, sua ho so, dang xuat
+        composable(PROFILE_ROUTE) {
+            RequireLogin(token, PROFILE_ROUTE, navController) {
+                ProfileScreen(
+                    onBack = { navController.popBackStack() },
+                    onOrders = { navController.navigate(MY_ORDERS_ROUTE) },
+                    onAddAddress = { navController.navigate(ADD_ADDRESS_ROUTE) },
+                    onAssistant = { navController.navigate(CHAT_ROUTE) },
+                    onSignedOut = { navController.popBackStack(RESTAURANT_LIST_ROUTE, inclusive = false) },
+                )
+            }
+        }
+
+        // Tro ly chon mon (chatbot AI), khong can dang nhap
+        composable(CHAT_ROUTE) {
+            ChatScreen(
+                onBack = { navController.popBackStack() },
+                onOpenRestaurant = { id -> navController.navigate("restaurants/$id") },
             )
         }
 

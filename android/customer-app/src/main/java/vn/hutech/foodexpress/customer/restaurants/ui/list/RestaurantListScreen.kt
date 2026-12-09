@@ -73,6 +73,7 @@ fun RestaurantListScreen(
     cartCount: Int = 0,
     onCartClick: (() -> Unit)? = null,
     onProfileClick: (() -> Unit)? = null,
+    onAssistantClick: (() -> Unit)? = null,
     header: (@Composable () -> Unit)? = null,
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -113,6 +114,15 @@ fun RestaurantListScreen(
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.White),
             )
+        },
+        floatingActionButton = {
+            if (onAssistantClick != null) {
+                androidx.compose.material3.ExtendedFloatingActionButton(
+                    onClick = onAssistantClick,
+                    containerColor = Orange,
+                    contentColor = Color.White,
+                ) { Text("🤖 Trợ lý chọn món", fontWeight = FontWeight.SemiBold) }
+            }
         },
         containerColor = Color(0xFFF8F9FA),
     ) { padding ->
