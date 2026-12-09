@@ -6,6 +6,7 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.stereotype.Repository;
+import vn.hutech.fooddelivery.restaurant.ComboRepository;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -71,32 +72,62 @@ public class CartRepository {
     // ----- Bang cart_items -----
 
     /**
-     * Cac dong trong gio, ghep voi menu_items de lay ten, gia, trang thai hien tai cua mon,
-     * kem cac tuy chon da chon cua tung dong.
-     * available = mon con ban VA nhom mon dang bat.
+     * Cac dong trong gio, ghep voi menu_items (mon le) hoac combos (combo) de lay ten, gia, trang thai hien tai,
+     * kem cac tuy chon da chon (mon le) hoac cac mon ben trong (combo).
+     * available: mon le = mon con ban VA nhom mon dang bat; combo = combo dang bat VA moi mon ben trong con ban.
      */
     public List<CartLine> findLines(long cartId) {
         Map<Long, List<CartLineOption>> optionsByLine = findLineOptions(cartId);
+        Map<Long, List<String>> comboItemsByLine = findLineComboItems(cartId);
         String sql = """
-                SELECT ci.id, ci.menu_item_id, mi.name, mi.image_url, mi.price, ci.quantity, ci.note,
-                       (mi.is_available = 1 AND mc.is_active = 1) AS available
+                SELECT ci.id, ci.menu_item_id, ci.combo_id, ci.quantity, ci.note,
+                       COALESCE(mi.name, c.name) AS name,
+                       COALESCE(mi.image_url, c.image_url) AS image_url,
+                       COALESCE(mi.price, c.price) AS price,
+                       CASE WHEN ci.combo_id IS NULL THEN (mi.is_available = 1 AND mc.is_active = 1)
+                            ELSE (c.is_available = 1 AND %s) END AS available
                 FROM cart_items ci
-                JOIN menu_items mi ON mi.id = ci.menu_item_id
-                JOIN menu_categories mc ON mc.id = mi.category_id
+                LEFT JOIN menu_items mi ON mi.id = ci.menu_item_id
+                LEFT JOIN menu_categories mc ON mc.id = mi.category_id
+                LEFT JOIN combos c ON c.id = ci.combo_id
                 WHERE ci.cart_id = :cartId
                 ORDER BY ci.id
+                """.formatted(ComboRepository.ITEMS_AVAILABLE_SQL);
+        return jdbc.query(sql, Map.of("cartId", cartId), (rs, i) -> {
+            long lineId = rs.getLong("id");
+            Long comboId = rs.getObject("combo_id", Long.class);
+            return new CartLine(
+                    lineId,
+                    rs.getLong("menu_item_id"),
+                    rs.getString("name"),
+                    rs.getString("image_url"),
+                    rs.getBigDecimal("price"),
+                    rs.getInt("quantity"),
+                    rs.getString("note"),
+                    rs.getBoolean("available"),
+                    optionsByLine.getOrDefault(lineId, List.of()),
+                    comboId,
+                    comboItemsByLine.getOrDefault(lineId, List.of()));
+        });
+    }
+
+    /** Cac mon trong moi dong combo dang "2x Com suon", theo thu tu nhom mon roi thu tu mon tren menu. */
+    private Map<Long, List<String>> findLineComboItems(long cartId) {
+        String sql = """
+                SELECT ci.id AS cart_item_id, m.name, x.quantity
+                FROM cart_items ci
+                JOIN combo_items x ON x.combo_id = ci.combo_id
+                JOIN menu_items m ON m.id = x.menu_item_id
+                JOIN menu_categories mc ON mc.id = m.category_id
+                WHERE ci.cart_id = :cartId
+                ORDER BY ci.id, mc.sort_order, mc.id, m.sort_order, m.id
                 """;
-        return jdbc.query(sql, Map.of("cartId", cartId), (rs, i) -> new CartLine(
-                rs.getLong("id"),
-                rs.getLong("menu_item_id"),
-                rs.getString("name"),
-                rs.getString("image_url"),
-                rs.getBigDecimal("price"),
-                rs.getInt("quantity"),
-                rs.getString("note"),
-                rs.getBoolean("available"),
-                optionsByLine.getOrDefault(rs.getLong("id"), List.of())
-        ));
+        Map<Long, List<String>> result = new HashMap<>();
+        jdbc.query(sql, Map.of("cartId", cartId), rs -> {
+            result.computeIfAbsent(rs.getLong("cart_item_id"), k -> new ArrayList<>())
+                    .add(rs.getInt("quantity") + "x " + rs.getString("name"));
+        });
+        return result;
     }
 
     /**
@@ -137,6 +168,22 @@ public class CartRepository {
         MapSqlParameterSource params = new MapSqlParameterSource()
                 .addValue("cartId", cartId)
                 .addValue("menuItemId", menuItemId)
+                .addValue("quantity", quantity)
+                .addValue("note", note);
+        KeyHolder keyHolder = new GeneratedKeyHolder();
+        jdbc.update(sql, params, keyHolder, new String[]{"id"});
+        return keyHolder.getKey().longValue();
+    }
+
+    /** Them 1 dong combo vao gio (menu_item_id de NULL), tra ve id vua tao. */
+    public long insertComboItem(long cartId, long comboId, int quantity, String note) {
+        String sql = """
+                INSERT INTO cart_items (cart_id, combo_id, quantity, note)
+                VALUES (:cartId, :comboId, :quantity, :note)
+                """;
+        MapSqlParameterSource params = new MapSqlParameterSource()
+                .addValue("cartId", cartId)
+                .addValue("comboId", comboId)
                 .addValue("quantity", quantity)
                 .addValue("note", note);
         KeyHolder keyHolder = new GeneratedKeyHolder();
@@ -206,6 +253,26 @@ public class CartRepository {
                 rs.getString("name"),
                 rs.getBoolean("is_available"),
                 rs.getBoolean("category_active"),
+                rs.getLong("restaurant_id"),
+                rs.getString("restaurant_status"),
+                rs.getString("open_status")
+        )).stream().findFirst();
+    }
+
+    /** Combo kem trang thai quan, de kiem tra truoc khi them combo vao gio. */
+    public Optional<ComboInfo> findComboInfo(long comboId) {
+        String sql = """
+                SELECT c.id, c.name, c.is_available, %s AS items_available,
+                       c.restaurant_id, r.status AS restaurant_status, r.open_status
+                FROM combos c
+                JOIN restaurants r ON r.id = c.restaurant_id
+                WHERE c.id = :comboId
+                """.formatted(ComboRepository.ITEMS_AVAILABLE_SQL);
+        return jdbc.query(sql, Map.of("comboId", comboId), (rs, i) -> new ComboInfo(
+                rs.getLong("id"),
+                rs.getString("name"),
+                rs.getBoolean("is_available"),
+                rs.getBoolean("items_available"),
                 rs.getLong("restaurant_id"),
                 rs.getString("restaurant_status"),
                 rs.getString("open_status")

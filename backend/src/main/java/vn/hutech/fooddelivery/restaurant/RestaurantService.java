@@ -15,9 +15,11 @@ import java.util.*;
 public class RestaurantService {
 
     private final RestaurantRepository restaurantRepository;
+    private final ComboService comboService;
 
-    public RestaurantService(RestaurantRepository restaurantRepository) {
+    public RestaurantService(RestaurantRepository restaurantRepository, ComboService comboService) {
         this.restaurantRepository = restaurantRepository;
+        this.comboService = comboService;
     }
 
     /**
@@ -63,7 +65,7 @@ public class RestaurantService {
                 .orElseThrow(() -> new NotFoundException("Không tìm thấy quán với id: " + restaurantId));
 
         List<MenuCategoryDTO> categories = restaurantRepository.findMenuByRestaurantId(restaurantId);
-        return new MenuDTO(restaurantId, categories);
+        return new MenuDTO(restaurantId, categories, comboService.publicCombos(restaurantId));
     }
 
     /**
