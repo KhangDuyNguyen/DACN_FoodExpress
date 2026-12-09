@@ -10,7 +10,17 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import vn.hutech.foodexpress.customer.account.SupportTicket
+import vn.hutech.foodexpress.customer.account.ui.AddressBookContent
+import vn.hutech.foodexpress.customer.account.ui.AddressBookState
+import vn.hutech.foodexpress.customer.account.ui.ChangePasswordContent
+import vn.hutech.foodexpress.customer.account.ui.PasswordState
+import vn.hutech.foodexpress.customer.account.ui.SupportContent
+import vn.hutech.foodexpress.customer.account.ui.SupportState
 import vn.hutech.foodexpress.customer.ai.ChatResponse
+import vn.hutech.foodexpress.customer.checkout.Address
+import vn.hutech.foodexpress.customer.orders.data.api.OrderSummary
+import com.google.gson.reflect.TypeToken
 import vn.hutech.foodexpress.customer.ai.RecommendationResponse
 import vn.hutech.foodexpress.customer.ai.ui.ChatContent
 import vn.hutech.foodexpress.customer.ai.ui.ChatMessage
@@ -61,6 +71,32 @@ class AccountAiScreenshotTest {
             user = CustomerUser(7, "Khách Demo Một", "0911000001", "khach1@demo.test", "CUSTOMER", "ACTIVE"),
             state = ProfileUiState(saved = true),
             onBack = {}, onSave = { _, _ -> }, onOrders = {}, onAddAddress = {}, onAssistant = {}, onSignOut = {},
+        )
+    }
+
+    @Test
+    fun changePassword() = captureScreen("account-02-doi-mat-khau") {
+        ChangePasswordContent(PasswordState(fieldErrors = mapOf("currentPassword" to "Mật khẩu hiện tại không đúng")), onBack = {}, onSubmit = { _, _, _ -> })
+    }
+
+    @Test
+    fun addressBook() = captureScreen("account-03-so-dia-chi") {
+        val list: List<Address> = gson.fromJson(fixture("addresses"), object : TypeToken<List<Address>>() {}.type)
+        AddressBookContent(AddressBookState(loading = false, addresses = list), onBack = {}, onAdd = {}, onSetDefault = {}, onDelete = {})
+    }
+
+    @Test
+    fun support() = captureScreen("account-04-ho-tro") {
+        SupportContent(
+            SupportState(
+                loading = false,
+                tickets = listOf(
+                    SupportTicket(12, 31, "Món giao bị nguội", "Cơm sườn đến nơi đã nguội.", "IN_PROGRESS", "2026-12-09T07:50:10"),
+                    SupportTicket(9, null, "Không áp được mã giảm giá", null, "RESOLVED", "2026-12-05T19:02:00"),
+                ),
+                recentOrders = listOf(OrderSummary(31, "FD261209067639", "Cơm Nhà Demo - Chi nhánh Quận 1", "DELIVERED", 141000.0, 2)),
+            ),
+            onBack = {}, onSend = { _, _, _ -> },
         )
     }
 }

@@ -27,6 +27,9 @@ import kotlinx.coroutines.flow.StateFlow
 import vn.hutech.foodexpress.core.notification.InboxScreen
 import vn.hutech.foodexpress.core.notification.InboxSystemNotifications
 import androidx.hilt.navigation.compose.hiltViewModel
+import vn.hutech.foodexpress.customer.account.ui.AddressBookScreen
+import vn.hutech.foodexpress.customer.account.ui.ChangePasswordScreen
+import vn.hutech.foodexpress.customer.account.ui.SupportScreen
 import vn.hutech.foodexpress.customer.ai.ui.ChatScreen
 import vn.hutech.foodexpress.customer.ai.ui.RecommendationsSection
 import vn.hutech.foodexpress.customer.auth.ui.LoginScreen
@@ -58,6 +61,9 @@ private const val ADD_ADDRESS_ROUTE = "addresses/new"
 private const val ADDRESS_ADDED_KEY = "addressAdded"
 private const val PROFILE_ROUTE = "profile"
 private const val CHAT_ROUTE = "assistant"
+private const val PASSWORD_ROUTE = "account/password"
+private const val ADDRESS_BOOK_ROUTE = "account/addresses"
+private const val SUPPORT_ROUTE = "support"
 
 private fun trackingRoute(orderId: Long) = "orders/$orderId/tracking"
 private fun loginRoute(next: String) = "login?next=" + Uri.encode(next)
@@ -242,11 +248,25 @@ fun CustomerAppNavigation(
                 ProfileScreen(
                     onBack = { navController.popBackStack() },
                     onOrders = { navController.navigate(MY_ORDERS_ROUTE) },
-                    onAddAddress = { navController.navigate(ADD_ADDRESS_ROUTE) },
+                    onAddAddress = { navController.navigate(ADDRESS_BOOK_ROUTE) },
                     onAssistant = { navController.navigate(CHAT_ROUTE) },
                     onSignedOut = { navController.popBackStack(RESTAURANT_LIST_ROUTE, inclusive = false) },
+                    onChangePassword = { navController.navigate(PASSWORD_ROUTE) },
+                    onSupport = { navController.navigate(SUPPORT_ROUTE) },
                 )
             }
+        }
+
+        composable(PASSWORD_ROUTE) {
+            RequireLogin(token, PASSWORD_ROUTE, navController) { ChangePasswordScreen(onBack = { navController.popBackStack() }) }
+        }
+        composable(ADDRESS_BOOK_ROUTE) {
+            RequireLogin(token, ADDRESS_BOOK_ROUTE, navController) {
+                AddressBookScreen(onBack = { navController.popBackStack() }, onAdd = { navController.navigate(ADD_ADDRESS_ROUTE) })
+            }
+        }
+        composable(SUPPORT_ROUTE) {
+            RequireLogin(token, SUPPORT_ROUTE, navController) { SupportScreen(onBack = { navController.popBackStack() }) }
         }
 
         // Tro ly chon mon (chatbot AI), khong can dang nhap
