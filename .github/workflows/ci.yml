@@ -39,13 +39,15 @@ jobs:
       # (-Dfollowup.network=true): giu het connection hoac tam dung container MySQL, roi doi toi da
       # 4-5 giay de quyen WebSocket bi thu hoi. Profile nay can gioi han thoi gian ket noi DB
       # (mac dinh Hikari cho 30 giay), loai tru voi test o profile mac dinh (do dung 30 giay).
+      # socketTimeout 1 giay: khi MySQL bi tam dung, kiem tra quyen cho socket 2 lan (~2 giay).
+      # Truoc day de 2 giay thi mat ~3,9-4,1 giay, sat moc 4 giay cua test nen luc pass luc fail.
       - name: Test STOMP tracking, profile mang gioi han
         run: >-
           ./mvnw -B -ntp surefire:test -Dtest=TrackingStompFollowUpTest -Dfollowup.network=true
           -Dspring.datasource.hikari.connection-timeout=1000
           -Dspring.datasource.hikari.validation-timeout=500
           -Dspring.datasource.hikari.data-source-properties.connectTimeout=1000
-          -Dspring.datasource.hikari.data-source-properties.socketTimeout=2000
+          -Dspring.datasource.hikari.data-source-properties.socketTimeout=1000
       - name: Luu bao cao test khi loi
         if: failure()
         uses: actions/upload-artifact@v4
