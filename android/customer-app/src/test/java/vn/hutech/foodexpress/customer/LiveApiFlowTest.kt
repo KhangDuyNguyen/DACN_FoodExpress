@@ -1,0 +1,80 @@
+package vn.hutech.foodexpress.customer
+
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Before
+import org.junit.Test
+import retrofit2.Retrofit
+import retrofit2.converter.gson.GsonConverterFactory
+import vn.hutech.foodexpress.customer.ai.AiApi
+import vn.hutech.foodexpress.customer.ai.ChatRequest
+import vn.hutech.foodexpress.customer.auth.AuthOutcome
+import vn.hutech.foodexpress.customer.auth.CustomerAuthApi
+import vn.hutech.foodexpress.customer.auth.CustomerLoginRequest
+import vn.hutech.foodexpress.customer.auth.decideLogin
+import vn.hutech.foodexpress.customer.auth.isActiveCustomer
+import vn.hutech.foodexpress.customer.cart.AddCartItemRequest
+import vn.hutech.foodexpress.customer.cart.CartApi
+import vn.hutech.foodexpress.customer.cart.UpdateCartItemRequest
+import vn.hutech.foodexpress.customer.checkout.CheckoutApi
+import vn.hutech.foodexpress.customer.checkout.PaymentMethod
+import vn.hutech.foodexpress.customer.checkout.PreviewRequest
+import vn.hutech.foodexpress.customer.checkout.buildOrderRequest
+import vn.hutech.foodexpress.customer.checkout.defaultAddress
+import vn.hutech.foodexpress.customer.orders.data.api.OrderApiService
+import vn.hutech.foodexpress.customer.restaurants.data.api.RestaurantApiService
+
+/**
+ * Chay that cac interface Retrofit cua app voi backend dang chay (bat loi sai duong dan, method, ten truong gui di).
+ * Mac dinh bo qua. Chay: ./gradlew :customer-app:testDebugUnitTest --tests '*LiveApiFlowTest' -PliveApi=http://localhost:8080/api/
+ * Can backend co du lieu demo (tai khoan 0911000001, quan 13). Test dat 1 don COD that.
+ */
+class LiveApiFlowTest {
+    private val base: String? = System.getProperty("live.api")
+    private val retrofit by lazy {
+        Retrofit.Builder().baseUrl(base!!).addConverterFactory(GsonConverterFactory.create()).build()
+    }
+
+    @Before
+    fun onlyWithBackend() = assumeTrue("chi chay khi truyen -PliveApi=<url>", !base.isNullOrBlank())
+
+    @Test
+    fun customerCanLoginOrderAndSeeTheOrder() = runBlocking {
+        val auth = retrofit.create(CustomerAuthApi::class.java)
+        val login = auth.login(CustomerLoginRequest("0911000001", "Demo@12345"))
+        val decision = decideLogin(login.code(), login.body(), login.errorBody()?.string())
+        assertEquals(AuthOutcome.Success, decision.outcome)
+        val bearer = "Bearer ${decision.token}"
+        assertTrue(auth.me(bearer).body()!!.isActiveCustomer())
+
+        val menu = retrofit.create(RestaurantApiService::class.java).getRestaurantMenu(13)
+        val item = menu.categories.flatMap { it.items }.first { it.isAvailable && it.optionGroups.isEmpty() }
+        val cartApi = retrofit.create(CartApi::class.java)
+        var cart = cartApi.addItem(bearer, AddCartItemRequest(item.id, 2, null, true, emptyList()))
+        assertEquals(13L, cart.restaurantId)
+        cart = cartApi.updateItem(bearer, cart.lines.first().id, UpdateCartItemRequest(3, null))
+        assertEquals(3, cart.lines.first().quantity)
+
+        val checkout = retrofit.create(CheckoutApi::class.java)
+        val address = defaultAddress(checkout.addresses(bearer))!!
+        val price = checkout.preview(bearer, PreviewRequest(address.lat, address.lng, null))
+        assertEquals(cart.subtotal, price.subtotal, 0.5)
+        val order = checkout.createOrder(bearer, buildOrderRequest(address, "Đặt từ LiveApiFlowTest", null, PaymentMethod.COD))
+        assertEquals("PLACED", order.status)
+
+        val orders = retrofit.create(OrderApiService::class.java).getMyOrders(bearer, 0, 10, null)
+        assertTrue(orders.items.any { it.id == order.id })
+        assertTrue(cartApi.getCart(bearer).isEmpty)
+    }
+
+    @Test
+    fun aiEndpointsWorkWithoutLogin() = runBlocking {
+        val ai = retrofit.create(AiApi::class.java)
+        assertTrue(ai.recommendations(null, 4).items.orEmpty().isNotEmpty())
+        val reply = ai.chat(null, ChatRequest("Gợi ý món cơm", null, null))
+        assertTrue(reply.reply.isNotBlank())
+        assertTrue(reply.conversationId != null)
+    }
+}
