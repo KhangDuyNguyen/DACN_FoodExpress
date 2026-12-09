@@ -2,11 +2,14 @@ package vn.hutech.fooddelivery.ai;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
+import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
@@ -47,25 +50,34 @@ public class AiServiceClient {
         SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
         requestFactory.setConnectTimeout(Duration.ofSeconds(3));
         requestFactory.setReadTimeout(Duration.ofSeconds(5));
-        this.restClient = RestClient.builder()
-                .baseUrl(aiServiceUrl)
-                .requestFactory(requestFactory)
-                .build();
+        this.restClient = jsonClient(aiServiceUrl, requestFactory);
 
         SimpleClientHttpRequestFactory longRequestFactory = new SimpleClientHttpRequestFactory();
         longRequestFactory.setConnectTimeout(Duration.ofSeconds(3));
         longRequestFactory.setReadTimeout(Duration.ofSeconds(16));
-        this.longTimeoutRestClient = RestClient.builder()
-                .baseUrl(aiServiceUrl)
-                .requestFactory(longRequestFactory)
-                .build();
+        this.longTimeoutRestClient = jsonClient(aiServiceUrl, longRequestFactory);
 
         SimpleClientHttpRequestFactory etaRequestFactory = new SimpleClientHttpRequestFactory();
         etaRequestFactory.setConnectTimeout(Duration.ofSeconds(1));
         etaRequestFactory.setReadTimeout(Duration.ofSeconds(3));
-        this.etaRestClient = RestClient.builder()
-                .baseUrl(aiServiceUrl)
-                .requestFactory(etaRequestFactory)
+        this.etaRestClient = jsonClient(aiServiceUrl, etaRequestFactory);
+    }
+
+    /**
+     * RestClient.builder() tu tao ObjectMapper rieng (khong theo cau hinh Jackson cua Spring Boot) nen
+     * LocalDate bi ghi thanh mang [2026,10,11]; Pydantic cua ai-service chi nhan chuoi "2026-10-11" va tra 422.
+     * Dung chung 1 ObjectMapper ghi ngay theo ISO cho moi request goi AI service.
+     */
+    private static RestClient jsonClient(String baseUrl, SimpleClientHttpRequestFactory requestFactory) {
+        ObjectMapper json = Jackson2ObjectMapperBuilder.json()
+                .featuresToDisable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
+                .build();
+        return RestClient.builder()
+                .baseUrl(baseUrl)
+                .requestFactory(requestFactory)
+                .messageConverters(converters -> converters.replaceAll(converter ->
+                        converter instanceof MappingJackson2HttpMessageConverter
+                                ? new MappingJackson2HttpMessageConverter(json) : converter))
                 .build();
     }
 
