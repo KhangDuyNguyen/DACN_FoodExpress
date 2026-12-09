@@ -12,6 +12,8 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 import vn.hutech.fooddelivery.ai.dto.AiEngineDtos.AiChatEngineRequest;
 import vn.hutech.fooddelivery.ai.dto.AiEngineDtos.AiChatEngineResponse;
+import vn.hutech.fooddelivery.ai.dto.AiEngineDtos.AiEtaRequest;
+import vn.hutech.fooddelivery.ai.dto.AiEngineDtos.AiEtaResponse;
 import vn.hutech.fooddelivery.ai.dto.AiEngineDtos.AiForecastEngineRequest;
 import vn.hutech.fooddelivery.ai.dto.AiEngineDtos.AiForecastEngineResponse;
 import vn.hutech.fooddelivery.ai.dto.AiEngineDtos.AiRecommendRequest;
@@ -35,6 +37,8 @@ public class AiServiceClient {
 
     private final RestClient restClient;
     private final RestClient longTimeoutRestClient;
+    // Du doan thoi gian giao goi ngay luc xem truoc/dat don: timeout ngan, loi thi backend tu tinh bang cong thuc
+    private final RestClient etaRestClient;
     private final String aiServiceUrl;
 
     public AiServiceClient(@Value("${app.ai-service-url:http://localhost:8000}") String aiServiceUrl) {
@@ -54,6 +58,14 @@ public class AiServiceClient {
         this.longTimeoutRestClient = RestClient.builder()
                 .baseUrl(aiServiceUrl)
                 .requestFactory(longRequestFactory)
+                .build();
+
+        SimpleClientHttpRequestFactory etaRequestFactory = new SimpleClientHttpRequestFactory();
+        etaRequestFactory.setConnectTimeout(Duration.ofSeconds(1));
+        etaRequestFactory.setReadTimeout(Duration.ofSeconds(3));
+        this.etaRestClient = RestClient.builder()
+                .baseUrl(aiServiceUrl)
+                .requestFactory(etaRequestFactory)
                 .build();
     }
 
@@ -174,6 +186,24 @@ public class AiServiceClient {
         } catch (Exception ex) {
             log.warn("Không thể kết nối AI service khi tính dự báo ({}): {}", aiServiceUrl, ex.getClass().getSimpleName());
             throw new ServiceUnavailableException("Dịch vụ dự báo AI tạm thời không khả dụng, vui lòng thử lại sau.");
+        }
+    }
+
+    /**
+     * Goi POST /eta cua AI Service de du doan thoi gian giao (tuan 8).
+     * Tra ve Optional.empty() neu AI service tat, loi hoac timeout (backend dung cong thuc du phong).
+     */
+    public Optional<AiEtaResponse> requestEta(AiEtaRequest request) {
+        try {
+            return Optional.ofNullable(etaRestClient.post()
+                    .uri("/eta")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(request)
+                    .retrieve()
+                    .body(AiEtaResponse.class));
+        } catch (Exception e) {
+            log.warn("AI service không phản hồi khi dự đoán thời gian giao ({}): {}", aiServiceUrl, e.getMessage());
+            return Optional.empty();
         }
     }
 

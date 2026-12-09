@@ -30,11 +30,11 @@ test('a delayed 401 from the old tracking session cannot clear the new token or 
   try {
     const old = createTrackingRequests('/api', activeToken)
     const signal = new AbortController().signal
-    const pending = [old.order(11, signal), old.snapshot(11, signal), old.cancel(11, 'fixture'), old.route(11, signal)]
+    const pending = [old.order(11, signal), old.snapshot(11, signal), old.cancel(11, 'fixture'), old.route(11, signal), old.eta(11, signal)]
     activeToken = 'fixture-new-session'
     const next = createTrackingRequests('/api', activeToken)
     assert.equal((await next.order(11, signal)).id, 11)
-    assert.equal(failOld.length, 4)
+    assert.equal(failOld.length, 5)
     for (const respond of failOld) respond()
     await Promise.all(pending.map((request) => assert.rejects(request, (error) => trackingAccessError(error) === 401)))
     assert.equal(storage.getItem(), 'fixture-new-session')
@@ -47,5 +47,24 @@ test('a delayed 401 from the old tracking session cannot clear the new token or 
       if (descriptor) Object.defineProperty(globalThis, key, descriptor)
       else Reflect.deleteProperty(globalThis, key)
     }
+  }
+})
+
+test('eta asks for the order ETA with the session token', async (context) => {
+  const originalAdapter = axios.defaults.adapter
+  context.mock.method(globalThis, 'fetch', () => { throw new Error('Unexpected network access') })
+  const seen: string[] = []
+  const adapter: AxiosAdapter = (config) => {
+    seen.push(`${config.method} ${config.url} ${config.headers.get('Authorization')}`)
+    return Promise.resolve({ data: { orderId: 11, estimatedMinutes: 32 }, status: 200, statusText: 'OK', headers: {}, config })
+  }
+  axios.defaults.adapter = adapter
+
+  try {
+    const eta = await createTrackingRequests('/api', 'fixture-session').eta(11, new AbortController().signal)
+    assert.equal(eta.estimatedMinutes, 32)
+    assert.deepEqual(seen, ['get /orders/11/eta Bearer fixture-session'])
+  } finally {
+    axios.defaults.adapter = originalAdapter
   }
 })
