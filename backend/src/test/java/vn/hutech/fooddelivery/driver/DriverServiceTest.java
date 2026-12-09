@@ -45,6 +45,10 @@ class DriverServiceTest {
     @Mock
     DriverLocationRepository driverLocationRepository;
 
+    @Mock DriverProfileEditGuard profileEditGuard;
+
+    @org.junit.jupiter.api.BeforeEach void injectEditGuard() {org.springframework.test.util.ReflectionTestUtils.setField(driverService,"profileEditGuard",profileEditGuard);}
+
     @InjectMocks
     DriverService driverService;
 
@@ -74,10 +78,10 @@ class DriverServiceTest {
         var after = new DriverProfileResponse("Nguyen Van An", "0911111111", null,
                 "CAR", "51A-12345", "PENDING", false);
         when(driverRepository.findProfileByUserId(42)).thenReturn(Optional.of(before), Optional.of(after));
-        when(driverRepository.updatePendingProfile(42, "CAR", "51A-12345")).thenReturn(1);
+        when(driverRepository.updateVehicleForReview(42, "CAR", "51A-12345", "PENDING")).thenReturn(1);
 
         assertEquals(after, driverService.updateProfile(42, new UpdateDriverProfileRequest("CAR", " 51A-12345 ")));
-        verify(driverRepository).updatePendingProfile(42, "CAR", "51A-12345");
+        verify(driverRepository).updateVehicleForReview(42, "CAR", "51A-12345", "PENDING");
     }
 
     @ParameterizedTest
@@ -88,11 +92,11 @@ class DriverServiceTest {
 
         assertThrows(BadRequestException.class,
                 () -> driverService.updateProfile(42, new UpdateDriverProfileRequest("BICYCLE", null)));
-        verify(driverRepository, never()).updatePendingProfile(anyLong(), anyString(), nullable(String.class));
+        verify(driverRepository, never()).updateVehicleForReview(anyLong(), anyString(), nullable(String.class), anyString());
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"APPROVED", "REJECTED", "SUSPENDED"})
+    @ValueSource(strings = {"SUSPENDED"})
     void nonPendingDriverCannotUpdateVehicle(String status) {
         when(driverRepository.findProfileByUserId(42)).thenReturn(Optional.of(
                 new DriverProfileResponse("Nguyen Van An", "0911111111", null,
@@ -100,7 +104,7 @@ class DriverServiceTest {
 
         assertThrows(ForbiddenException.class,
                 () -> driverService.updateProfile(42, new UpdateDriverProfileRequest("BICYCLE", null)));
-        verify(driverRepository, never()).updatePendingProfile(anyLong(), anyString(), nullable(String.class));
+        verify(driverRepository, never()).updateVehicleForReview(anyLong(), anyString(), nullable(String.class), anyString());
     }
 
     @Test
@@ -109,7 +113,7 @@ class DriverServiceTest {
 
         assertThrows(NotFoundException.class,
                 () -> driverService.updateProfile(42, new UpdateDriverProfileRequest("BICYCLE", null)));
-        verify(driverRepository, never()).updatePendingProfile(anyLong(), anyString(), nullable(String.class));
+        verify(driverRepository, never()).updateVehicleForReview(anyLong(), anyString(), nullable(String.class), anyString());
     }
 
     @Test
@@ -117,7 +121,7 @@ class DriverServiceTest {
         when(driverRepository.findProfileByUserId(42)).thenReturn(Optional.of(
                 new DriverProfileResponse("Nguyen Van An", "0911111111", null,
                         "MOTORBIKE", "59A1-12345", "PENDING", false)));
-        when(driverRepository.updatePendingProfile(42, "CAR", "51A-12345")).thenReturn(0);
+        when(driverRepository.updateVehicleForReview(42, "CAR", "51A-12345", "PENDING")).thenReturn(0);
 
         assertThrows(ConflictException.class,
                 () -> driverService.updateProfile(42, new UpdateDriverProfileRequest("CAR", "51A-12345")));

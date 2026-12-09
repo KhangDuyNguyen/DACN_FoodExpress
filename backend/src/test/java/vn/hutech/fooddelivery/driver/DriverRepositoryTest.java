@@ -34,7 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
         "app.jwt.secret=driver_repository_test_secret_at_least_32_chars"
 })
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import({DriverRepository.class, DriverLocationRepository.class, DriverService.class})
+@Import({DriverRepository.class, DriverLocationRepository.class, DriverService.class, DriverProfileEditGuard.class})
 @Testcontainers(disabledWithoutDocker = true)
 class DriverRepositoryTest {
 
@@ -93,7 +93,7 @@ class DriverRepositoryTest {
         insertUser(43, "0922222222");
         jdbc.update("""
                 INSERT INTO drivers (user_id, vehicle_type, license_plate, status, is_online)
-                VALUES (42, 'MOTORBIKE', '59A1-12345', 'PENDING', 1),
+                VALUES (42, 'MOTORBIKE', '59A1-12345', 'PENDING', 0),
                        (43, 'CAR', '51A-99999', 'PENDING', 0)
                 """, Map.of());
         var otherBefore = driverRepository.findProfileByUserId(43).orElseThrow();
@@ -101,7 +101,7 @@ class DriverRepositoryTest {
         var updated = driverService.updateProfile(42, new UpdateDriverProfileRequest("CAR", "51A-12345"));
 
         assertEquals(new DriverProfileResponse("Nguyen Van An", "0911111111", null,
-                "CAR", "51A-12345", "PENDING", true), updated);
+                "CAR", "51A-12345", "PENDING", false), updated);
         assertEquals(updated, driverService.getProfile(42));
         assertEquals(otherBefore, driverRepository.findProfileByUserId(43).orElseThrow());
     }

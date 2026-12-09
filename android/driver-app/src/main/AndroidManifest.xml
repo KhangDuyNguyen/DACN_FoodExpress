@@ -12,6 +12,9 @@
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.FoodExpress.Driver">
+        <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.avatar.files" android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/driver_avatar_paths" />
+        </provider>
         <service
             android:name=".data.location.DriverDeliveryLocationService"
             android:exported="false"

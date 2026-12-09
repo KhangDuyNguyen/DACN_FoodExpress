@@ -67,7 +67,7 @@ internal val NavigationOnboardingPage = DriverOnboardingPage(
 internal val IncomeOnboardingPage = DriverOnboardingPage(
     number = 3,
     illustrationResource = R.drawable.driver_onboarding_income_reference,
-    illustrationCrop = ArtworkCrop(left = 20, top = 90, width = 316, height = 368),
+    illustrationCrop = ArtworkCrop(left = 45, top = 240, width = 840, height = 950),
     illustrationDescriptionResource = R.string.onboarding_income_illustration_description,
     titleResource = R.string.onboarding_income_title,
     bodyResource = R.string.onboarding_income_body,

@@ -108,12 +108,12 @@ class DriverProfileIntegrationTest {
         jdbc.update("UPDATE drivers SET status = 'APPROVED' WHERE user_id = :userId", Map.of("userId", userId));
         var approvedEdit = rest.exchange("/api/driver/profile", HttpMethod.PUT,
                 new HttpEntity<>("{\"vehicleType\":\"CAR\",\"licensePlate\":\"51A-12345\"}", headers), JsonNode.class);
-        assertEquals(HttpStatus.FORBIDDEN, approvedEdit.getStatusCode());
+        assertEquals(HttpStatus.OK, approvedEdit.getStatusCode());
         var after = rest.exchange("/api/driver/profile", HttpMethod.GET,
                 new HttpEntity<>(headers), JsonNode.class).getBody();
         assertNotNull(after);
-        assertEquals("MOTORBIKE", after.path("vehicleType").asText());
-        assertEquals("APPROVED", after.path("status").asText());
+        assertEquals("CAR", after.path("vehicleType").asText());
+        assertEquals("PENDING", after.path("status").asText());
     }
 
     @Test

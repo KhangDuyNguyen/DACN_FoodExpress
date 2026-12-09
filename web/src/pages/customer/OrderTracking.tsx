@@ -105,6 +105,7 @@ function OrderTrackingDetails({ orderId, token }: { orderId: number; token: stri
     queryFn: ({ signal }) => requests.order(orderId, signal),
     gcTime: 0,
     retry: (count, failure) => !trackingAccessError(failure) && count < 3,
+    refetchIntervalInBackground: true,
     // Don chua xong thi 10 giay tai lai 1 lan de thay quan doi trang thai; xong roi thi thoi.
     // Rieng don da huy dang cho hoan tien: 30 giay tai lai 1 lan de thay "da hoan tien" (tac vu gui moi phut)
     refetchInterval: (query) => {
