@@ -54,6 +54,8 @@ Chuẩn bị 3 cửa sổ: web khách, web chủ quán (cửa sổ ẩn danh kh�
 6. **Sau khi giao.** Khách đánh giá quán và tài xế (trang Đơn hàng). Chủ quán trả lời đánh giá, xem **Thống kê doanh thu** (có dự báo 7 ngày Holt-Winters), **Tổng quan quán**. Tài xế xem **Thu nhập**. Admin xem **Tổng quan**, **Đơn toàn sàn**.
 7. **AI.** Web khách: nút **Trợ lý chọn món** (chatbot), mục món gợi ý ở danh sách quán và trang quán.
 
+**Biến thể: khách đặt bằng app Android.** Chạy thêm `customer-app` trên một Emulator khác (hoặc cùng Emulator), đăng nhập `0911000001` → mở **Cơm Nhà Demo - Chi nhánh Quận 1** → **+ Thêm** (món có tùy chọn sẽ mở bảng chọn size/topping) → **Xem giỏ hàng** → **Đặt hàng** → chọn địa chỉ, COD → **Đặt hàng**. App mở luôn màn theo dõi đơn; các bước 3–6 giữ nguyên. Khu **Gợi ý cho bạn** và nút **Trợ lý chọn món** nằm ở màn danh sách quán, **👤** là tài khoản.
+
 ## 4. Vì sao tài xế không thấy đơn? (đọc trước khi demo)
 
 Backend chỉ mời một tài xế khi **đủ tất cả** điều kiện sau (xem `assignment/AssignmentRepository.java`):
@@ -94,6 +96,6 @@ Chưa chạy thử được: giao diện app Android trên Emulator, thanh toán
 
 ## 7. Hạn chế đã biết
 
-- **App khách Android** chỉ có xem quán, menu, theo dõi đơn, thông báo. Chưa có đăng nhập, giỏ hàng, thanh toán; màn "Đơn của tôi" đang dùng token rỗng (`MyOrdersViewModel.kt`). Luồng khách demo bằng **web**.
+- **App khách Android** đã đặt món được đầy đủ (đăng nhập, giỏ hàng, thanh toán, theo dõi đơn, đánh giá, trợ lý AI) nhưng chưa có đổi mật khẩu, sửa/xóa địa chỉ, gửi yêu cầu hỗ trợ (các mục này dùng web).
 - Tài xế chỉ nhận được đơn khi đơn còn "Chờ xác nhận" (mục 4).
 - Token đăng nhập sống 24 giờ, chưa có refresh token.

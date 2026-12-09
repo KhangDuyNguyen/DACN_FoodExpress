@@ -7,9 +7,12 @@ Gồm 3 module: `driver-app` (app tài xế), `customer-app` (app khách), `core
 | App | Đã có | Chưa có |
 |---|---|---|
 | `driver-app` | Đăng ký, đăng nhập, bật/tắt nhận đơn, gửi GPS (foreground service), nhận lời mời có đếm ngược, chi tiết đơn + chỉ đường Google Maps, cập nhật trạng thái giao, lịch sử đơn, thu nhập, hồ sơ, hộp thông báo | |
-| `customer-app` | Danh sách quán, chi tiết quán và menu, theo dõi đơn trên bản đồ VietMap, hộp thông báo | Đăng nhập, giỏ hàng, thanh toán; "Đơn của tôi" đang dùng token rỗng (`MyOrdersViewModel.kt`). Luồng khách demo bằng web |
+| `customer-app` | Đăng nhập, đăng ký, tài khoản (sửa họ tên/email, đăng xuất); danh sách quán, chi tiết quán và menu, "Gợi ý cho bạn" (AI); thêm vào giỏ có chọn tùy chọn (size, topping), giỏ hàng; thanh toán (địa chỉ đã lưu, thêm địa chỉ bằng GPS, mã giảm giá, COD/VNPay/MoMo); đơn của tôi và đánh giá; theo dõi đơn trên bản đồ VietMap; hộp thông báo; trợ lý chọn món (chatbot AI) | Đổi mật khẩu, sửa/xóa địa chỉ, gửi yêu cầu hỗ trợ (đang có trên web) |
 
 - Build và chạy unit test: `./gradlew :customer-app:assembleDebug :driver-app:assembleDebug testDebugUnitTest` (cũng chạy trong GitHub Actions).
+- Xem giao diện app khách **không cần emulator** (Robolectric + Roborazzi chụp ảnh trên JVM): `./gradlew :customer-app:testDebugUnitTest -Pscreenshots`, ảnh ở `customer-app/build/screenshots/`.
+- Chạy luồng đặt món của app khách với backend thật (đăng nhập → giỏ → đặt đơn COD → đơn của tôi): `./gradlew :customer-app:testDebugUnitTest --tests '*LiveApiFlowTest' -PliveApi=http://localhost:8080/api/`.
+- Model của app được kiểm tra với JSON thật của backend trong `customer-app/src/test/resources/fixtures` (`ApiContractTest`). Đổi API ở backend thì chụp lại fixture.
 - Emulator gọi backend qua `http://10.0.2.2:8080/api/`. Điện thoại thật và kịch bản demo đầy đủ: [docs/demo-tuan8.md](../docs/demo-tuan8.md).
 - Tài khoản tài xế demo `0933000001` / `Demo@12345` đã có hồ sơ duyệt sẵn.
 
