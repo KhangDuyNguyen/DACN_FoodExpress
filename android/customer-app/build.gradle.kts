@@ -65,6 +65,8 @@ android {
                 } else {
                     test.exclude("**/screenshot/**")
                 }
+                // LiveApiFlowTest goi backend that, chi chay khi truyen -PliveApi=http://localhost:8080/api/
+                project.findProperty("liveApi")?.let { test.systemProperty("live.api", it.toString()) }
             }
         }
     }
