@@ -7,6 +7,7 @@ import {
 } from '../../api/merchant'
 import type { CategoryDTO, CategoryRequest, MenuItemRequest, MenuItemRow } from '../../api/merchant'
 import { useBranch } from './MerchantBranchContext'
+import CombosSection from './CombosSection'
 
 export default function MenuManagement() {
   const { selectedBranch } = useBranch()
@@ -49,6 +50,7 @@ export default function MenuManagement() {
 
       <CategoriesSection rid={rid} qc={qc} />
       <ItemsSection rid={rid} qc={qc} />
+      <CombosSection rid={rid} />
     </div>
   )
 }
@@ -169,17 +171,22 @@ function ItemsSection({ rid, qc }: { rid: number; qc: ReturnType<typeof useQuery
     mutationFn: (data: MenuItemRequest) => createItem(rid, data),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['merchantItems', rid] }); setShowForm(false) },
   })
+  // Sửa / xóa / bật tắt món làm đổi tên và trạng thái các combo chứa món đó: tải lại cả danh sách combo
+  const refreshItems = () => {
+    qc.invalidateQueries({ queryKey: ['merchantItems', rid] })
+    qc.invalidateQueries({ queryKey: ['merchantCombos', rid] })
+  }
   const updateMut = useMutation({
     mutationFn: ({ id, data }: { id: number; data: MenuItemRequest }) => updateItem(rid, id, data),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['merchantItems', rid] }); setShowForm(false); setEditTarget(null) },
+    onSuccess: () => { refreshItems(); setShowForm(false); setEditTarget(null) },
   })
   const deleteMut = useMutation({
     mutationFn: (id: number) => deleteItem(rid, id),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['merchantItems', rid] }),
+    onSuccess: refreshItems,
   })
   const availMut = useMutation({
     mutationFn: ({ id, avail }: { id: number; avail: boolean }) => patchAvailability(id, avail),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['merchantItems', rid] }),
+    onSuccess: refreshItems,
   })
 
   const handleEdit = (item: MenuItemRow) => { setEditTarget(item); setShowForm(true) }

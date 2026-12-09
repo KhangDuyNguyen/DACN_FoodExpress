@@ -95,7 +95,8 @@ export interface OrderItem {
   quantity: number
   note: string | null
   lineTotal: number
-  options?: OrderItemOption[] // tuan 7: size, topping... (du lieu cu co the khong co)
+  options?: OrderItemOption[] // tuan 7: size, topping... (du lieu cu co the khong co); combo: cac mon ben trong
+  comboId?: number | null // tuan 8: dong combo (null khi la mon le hoac combo da bi quan xoa)
 }
 
 // "Lớn (+10.000đ), Trân châu (+5.000đ)": hien tuy chon da chon duoi ten mon. Tuy chon mien phi thi khong ghi gia.
