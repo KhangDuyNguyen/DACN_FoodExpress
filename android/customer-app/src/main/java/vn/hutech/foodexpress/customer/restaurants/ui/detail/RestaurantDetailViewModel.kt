@@ -6,8 +6,17 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import vn.hutech.foodexpress.customer.auth.CustomerSession
+import vn.hutech.foodexpress.customer.cart.Cart
+import vn.hutech.foodexpress.customer.cart.CartOutcome
+import vn.hutech.foodexpress.customer.cart.CartRepository
+import vn.hutech.foodexpress.customer.cart.needsReplaceConfirmation
+import vn.hutech.foodexpress.customer.common.userMessage
+import vn.hutech.foodexpress.customer.restaurants.data.model.MenuItemDto
 import vn.hutech.foodexpress.customer.restaurants.data.api.RestaurantApiService
 import vn.hutech.foodexpress.customer.restaurants.data.model.MenuDto
 import vn.hutech.foodexpress.customer.restaurants.data.model.RestaurantDetailDto
@@ -21,9 +30,20 @@ data class RestaurantDetailUiState(
     val selectedCategoryId: Long? = null,
 )
 
+/** Mon dang cho them vao gio (khi phai hoi khach xoa gio cua quan khac). */
+data class PendingAdd(val item: MenuItemDto, val optionIds: List<Long>, val quantity: Int)
+
+sealed interface DetailEvent {
+    data object NeedLogin : DetailEvent
+    data class ConfirmReplace(val pending: PendingAdd, val currentRestaurant: String) : DetailEvent
+    data class Message(val text: String) : DetailEvent
+}
+
 @HiltViewModel
 class RestaurantDetailViewModel @Inject constructor(
     private val api: RestaurantApiService,
+    private val cartRepository: CartRepository,
+    private val session: CustomerSession,
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
@@ -33,6 +53,48 @@ class RestaurantDetailViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(RestaurantDetailUiState())
     val uiState: StateFlow<RestaurantDetailUiState> = _uiState
 
+    /** Gio hang hien tai (thanh "Xem gio hang" o cuoi man). */
+    val cart: StateFlow<Cart?> = cartRepository.cart.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    private val _event = MutableStateFlow<DetailEvent?>(null)
+    val event: StateFlow<DetailEvent?> = _event
+
+    private var adding = false
+
+    fun consumeEvent() { _event.value = null }
+
+    /** Them mon vao gio. Gio dang co mon quan khac thi hoi truoc (replace = true sau khi khach dong y). */
+    fun addToCart(item: MenuItemDto, optionIds: List<Long>, quantity: Int, replace: Boolean = false) {
+        val restaurantId = restaurantId ?: return
+        if (session.bearer() == null) {
+            _event.value = DetailEvent.NeedLogin
+            return
+        }
+        if (adding) return
+        adding = true
+        viewModelScope.launch {
+            try {
+                if (!replace) {
+                    val current = cartRepository.snapshot()
+                        ?: (cartRepository.refresh() as? CartOutcome.Done)?.cart
+                    if (needsReplaceConfirmation(current, restaurantId)) {
+                        _event.value = DetailEvent.ConfirmReplace(
+                            PendingAdd(item, optionIds, quantity), current?.restaurantName ?: "quán khác",
+                        )
+                        return@launch
+                    }
+                }
+                _event.value = when (val result = cartRepository.add(item.id, quantity, optionIds, replace)) {
+                    is CartOutcome.Done -> DetailEvent.Message("Đã thêm $quantity × ${item.name} vào giỏ")
+                    CartOutcome.NeedLogin -> DetailEvent.NeedLogin
+                    is CartOutcome.Failed -> DetailEvent.Message(result.message)
+                }
+            } finally {
+                adding = false
+            }
+        }
+    }
+
     init {
         if (restaurantId == null) {
             _uiState.value = RestaurantDetailUiState(
@@ -41,6 +103,7 @@ class RestaurantDetailViewModel @Inject constructor(
             )
         } else {
             load()
+            if (session.bearer() != null) viewModelScope.launch { cartRepository.refresh() }
         }
     }
 
@@ -70,7 +133,7 @@ class RestaurantDetailViewModel @Inject constructor(
             }.onFailure { err ->
                 _uiState.value = RestaurantDetailUiState(
                     isLoading = false,
-                    error = err.message ?: "Lỗi không xác định",
+                    error = err.userMessage("Không tải được thông tin quán"),
                 )
             }
         }

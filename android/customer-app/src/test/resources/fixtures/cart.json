@@ -1,0 +1,34 @@
+{
+  "restaurantId": 13,
+  "restaurantName": "Cơm Nhà Demo - Chi nhánh Quận 1",
+  "minOrderAmount": 30000,
+  "items": [
+    {
+      "id": 3,
+      "menuItemId": 105,
+      "name": "Cơm sườn nướng",
+      "imageUrl": "https://placehold.co/400x300/png?text=ComSuon",
+      "unitPrice": 63000,
+      "quantity": 2,
+      "note": null,
+      "lineTotal": 126000,
+      "isAvailable": true,
+      "options": [
+        {
+          "id": 2,
+          "name": "Lớn",
+          "extraPrice": 10000,
+          "isAvailable": true
+        },
+        {
+          "id": 3,
+          "name": "Trứng ốp la",
+          "extraPrice": 8000,
+          "isAvailable": true
+        }
+      ]
+    }
+  ],
+  "itemCount": 2,
+  "subtotal": 126000
+}

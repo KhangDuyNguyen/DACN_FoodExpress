@@ -1,0 +1,66 @@
+package vn.hutech.foodexpress.customer.cart
+
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import vn.hutech.foodexpress.customer.auth.CustomerSession
+import vn.hutech.foodexpress.customer.common.httpStatus
+import vn.hutech.foodexpress.customer.common.userMessage
+
+sealed interface CartOutcome {
+    data class Done(val cart: Cart) : CartOutcome
+    /** Chua dang nhap hoac phien het han. */
+    data object NeedLogin : CartOutcome
+    data class Failed(val message: String) : CartOutcome
+}
+
+/** Gio hang cua khach dang dang nhap, dung chung cho bieu tuong gio, man chi tiet quan, gio hang, dat don. */
+@Singleton
+class CartRepository @Inject constructor(
+    private val api: CartApi,
+    private val session: CustomerSession,
+) {
+    private val current = MutableStateFlow<Cart?>(null)
+
+    /** Gio hien tai; dang xuat thi thanh null ngay. */
+    val cart: Flow<Cart?> = combine(current, session.accessTokens) { cart, token -> if (token == null) null else cart }
+
+    fun snapshot(): Cart? = if (session.bearer() == null) null else current.value
+
+    suspend fun refresh(): CartOutcome = call { api.getCart(it) }
+
+    suspend fun add(menuItemId: Long, quantity: Int, optionIds: List<Long>, replaceCart: Boolean): CartOutcome =
+        call { api.addItem(it, AddCartItemRequest(menuItemId, quantity, null, replaceCart, optionIds)) }
+
+    suspend fun setQuantity(line: CartLine, quantity: Int): CartOutcome =
+        if (quantity <= 0) call { api.removeItem(it, line.id) }
+        else call { api.updateItem(it, line.id, UpdateCartItemRequest(quantity, line.note)) }
+
+    suspend fun remove(lineId: Long): CartOutcome = call { api.removeItem(it, lineId) }
+
+    /** Dat don xong: server da xoa gio, chi can xoa ban luu tren may. */
+    fun markOrdered() {
+        current.value = null
+    }
+
+    private suspend fun call(request: suspend (String) -> Cart): CartOutcome {
+        val bearer = session.bearer() ?: return CartOutcome.NeedLogin
+        return try {
+            val cart = request(bearer)
+            current.value = cart
+            CartOutcome.Done(cart)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            if (error.httpStatus() == 401) {
+                session.onUnauthorized(bearer)
+                CartOutcome.NeedLogin
+            } else {
+                CartOutcome.Failed(error.userMessage("Không cập nhật được giỏ hàng"))
+            }
+        }
+    }
+}

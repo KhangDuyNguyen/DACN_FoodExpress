@@ -26,8 +26,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import vn.hutech.foodexpress.core.notification.InboxScreen
 import vn.hutech.foodexpress.core.notification.InboxSystemNotifications
+import androidx.hilt.navigation.compose.hiltViewModel
 import vn.hutech.foodexpress.customer.auth.ui.LoginScreen
 import vn.hutech.foodexpress.customer.auth.ui.RegisterScreen
+import vn.hutech.foodexpress.customer.cart.ui.CartBadgeViewModel
+import vn.hutech.foodexpress.customer.cart.ui.CartScreen
+import vn.hutech.foodexpress.customer.checkout.ui.AddAddressScreen
+import vn.hutech.foodexpress.customer.checkout.ui.CheckoutScreen
+import vn.hutech.foodexpress.customer.checkout.ui.CheckoutViewModel
 import vn.hutech.foodexpress.customer.common.LoadingBox
 import vn.hutech.foodexpress.customer.notification.CustomerNotificationViewModel
 import vn.hutech.foodexpress.customer.notification.customerOrderId
@@ -43,6 +49,10 @@ private const val NOTIFICATIONS_ROUTE = "notifications"
 private const val TRACKING_ROUTE = "orders/{orderId}/tracking"
 private const val LOGIN_ROUTE = "login?next={next}"
 private const val REGISTER_ROUTE = "register?next={next}"
+private const val CART_ROUTE = "cart"
+private const val CHECKOUT_ROUTE = "checkout"
+private const val ADD_ADDRESS_ROUTE = "addresses/new"
+private const val ADDRESS_ADDED_KEY = "addressAdded"
 
 private fun trackingRoute(orderId: Long) = "orders/$orderId/tracking"
 private fun loginRoute(next: String) = "login?next=" + Uri.encode(next)
@@ -92,6 +102,9 @@ fun CustomerAppNavigation(
     val clickedId = inboxClick?.collectAsStateWithLifecycle()?.value
     val token by tokens.collectAsStateWithLifecycle()
     val openOrder: (Long) -> Unit = onOpenOrder ?: { id -> navController.navigate(trackingRoute(id)) { launchSingleTop = true } }
+    val cartBadge: CartBadgeViewModel = hiltViewModel()
+    val cart by cartBadge.cart.collectAsStateWithLifecycle()
+    LaunchedEffect(token) { if (!token.isNullOrBlank()) cartBadge.refresh() }
     val requestPush = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     DisposableEffect(tokens, notification) {
         notification.connect(tokens)
@@ -119,6 +132,8 @@ fun CustomerAppNavigation(
                 onOrdersClick = { navController.openAuthed(MY_ORDERS_ROUTE, token) },
                 unreadNotifications = inbox.unreadCount,
                 onNotificationsClick = { navController.openAuthed(NOTIFICATIONS_ROUTE, token) },
+                cartCount = cart?.itemCount ?: 0,
+                onCartClick = { navController.openAuthed(CART_ROUTE, token) },
             )
         }
 
@@ -126,8 +141,54 @@ fun CustomerAppNavigation(
         composable(
             route = RESTAURANT_DETAIL_ROUTE,
             arguments = listOf(navArgument("restaurantId") { type = NavType.LongType }),
-        ) {
-            RestaurantDetailScreen(onBack = { navController.popBackStack() })
+        ) { entry ->
+            val restaurantId = entry.arguments?.getLong("restaurantId") ?: 0L
+            RestaurantDetailScreen(
+                onBack = { navController.popBackStack() },
+                onOpenCart = { navController.openAuthed(CART_ROUTE, token) },
+                onRequireLogin = { navController.navigate(loginRoute("restaurants/$restaurantId")) { popUpTo(RESTAURANT_DETAIL_ROUTE) { inclusive = true } } },
+            )
+        }
+
+        // Gio hang -> Thanh toan -> Theo doi don
+        composable(CART_ROUTE) {
+            RequireLogin(token, CART_ROUTE, navController) {
+                CartScreen(
+                    onBack = { navController.popBackStack() },
+                    onCheckout = { navController.navigate(CHECKOUT_ROUTE) },
+                    onBrowse = { navController.popBackStack(RESTAURANT_LIST_ROUTE, inclusive = false) },
+                    onRequireLogin = { navController.navigate(loginRoute(CART_ROUTE)) { popUpTo(CART_ROUTE) { inclusive = true } } },
+                )
+            }
+        }
+        composable(CHECKOUT_ROUTE) { entry ->
+            RequireLogin(token, CHECKOUT_ROUTE, navController) {
+                val viewModel: CheckoutViewModel = hiltViewModel(entry)
+                val addressAdded by entry.savedStateHandle.getStateFlow(ADDRESS_ADDED_KEY, 0L).collectAsStateWithLifecycle()
+                LaunchedEffect(addressAdded) { if (addressAdded > 0) viewModel.load() }
+                CheckoutScreen(
+                    onBack = { navController.popBackStack() },
+                    onPlaced = { orderId ->
+                        // Dat xong: bo gio hang + thanh toan khoi back stack, mo theo doi don
+                        navController.navigate(trackingRoute(orderId)) { popUpTo(CART_ROUTE) { inclusive = true } }
+                    },
+                    onRequireLogin = { navController.navigate(loginRoute(CHECKOUT_ROUTE)) { popUpTo(CHECKOUT_ROUTE) { inclusive = true } } },
+                    onAddAddress = { navController.navigate(ADD_ADDRESS_ROUTE) },
+                    viewModel = viewModel,
+                )
+            }
+        }
+        composable(ADD_ADDRESS_ROUTE) {
+            RequireLogin(token, ADD_ADDRESS_ROUTE, navController) {
+                AddAddressScreen(
+                    onBack = { navController.popBackStack() },
+                    onSaved = {
+                        navController.previousBackStackEntry?.savedStateHandle?.set(ADDRESS_ADDED_KEY, System.currentTimeMillis())
+                        navController.popBackStack()
+                    },
+                    onRequireLogin = { navController.navigate(loginRoute(ADD_ADDRESS_ROUTE)) },
+                )
+            }
         }
 
         // Dang nhap / dang ky

@@ -35,9 +35,21 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import vn.hutech.foodexpress.customer.cart.Cart
+import vn.hutech.foodexpress.customer.cart.ui.OptionPickerSheet
+import vn.hutech.foodexpress.customer.common.formatVnd
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,11 +69,59 @@ private val Orange = Color(0xFFFF6B35)
 @Composable
 fun RestaurantDetailScreen(
     onBack: () -> Unit,
+    onOpenCart: () -> Unit = {},
+    onRequireLogin: () -> Unit = {},
     viewModel: RestaurantDetailViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsState()
+    val cart by viewModel.cart.collectAsStateWithLifecycle()
+    val event by viewModel.event.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    var picking by remember { mutableStateOf<MenuItemDto?>(null) }
+
+    LaunchedEffect(event) {
+        when (val e = event) {
+            DetailEvent.NeedLogin -> { viewModel.consumeEvent(); onRequireLogin() }
+            is DetailEvent.Message -> { viewModel.consumeEvent(); snackbar.showSnackbar(e.text) }
+            else -> Unit
+        }
+    }
+    (event as? DetailEvent.ConfirmReplace)?.let { confirm ->
+        AlertDialog(
+            onDismissRequest = viewModel::consumeEvent,
+            title = { Text("Đổi quán?") },
+            text = { Text("Giỏ hàng đang có món của \"${confirm.currentRestaurant}\". Xóa giỏ cũ để thêm món của quán này?") },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.consumeEvent()
+                    viewModel.addToCart(confirm.pending.item, confirm.pending.optionIds, confirm.pending.quantity, replace = true)
+                }) { Text("Xóa giỏ cũ", color = Orange) }
+            },
+            dismissButton = { TextButton(onClick = viewModel::consumeEvent) { Text("Giữ giỏ cũ") } },
+        )
+    }
+    picking?.let { item ->
+        OptionPickerSheet(
+            item = item,
+            onDismiss = { picking = null },
+            onConfirm = { optionIds, quantity ->
+                picking = null
+                viewModel.addToCart(item, optionIds, quantity)
+            },
+        )
+    }
+    val onAdd: (MenuItemDto) -> Unit = { item ->
+        if (item.optionGroups.isEmpty()) viewModel.addToCart(item, emptyList(), 1) else picking = item
+    }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
+        bottomBar = {
+            val current = cart
+            if (current != null && !current.isEmpty && current.restaurantId == state.restaurant?.id) {
+                CartBar(current, onOpenCart)
+            }
+        },
         topBar = {
             TopAppBar(
                 title = { Text(state.restaurant?.name ?: "Chi tiết quán", maxLines = 1) },
@@ -215,6 +275,7 @@ fun RestaurantDetailScreen(
                     items(selectedItems, key = { it.id }) { item ->
                         MenuItemCard(
                             item = item,
+                            onAdd = { onAdd(item) },
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                         )
                     }
@@ -237,6 +298,7 @@ fun RestaurantDetailScreen(
 @Composable
 private fun MenuItemCard(
     item: MenuItemDto,
+    onAdd: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Box(
@@ -325,7 +387,7 @@ private fun MenuItemCard(
                     )
                     if (item.isAvailable) {
                         Button(
-                            onClick = { /* TODO: add to cart (tuần 6) */ },
+                            onClick = onAdd,
                             colors = ButtonDefaults.buttonColors(containerColor = Orange),
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                             modifier = Modifier.height(32.dp),
@@ -349,3 +411,23 @@ private fun MenuItemCard(
 // Extension helper
 private fun Long.toLocaleString(): String =
     String.format("%,d", this).replace(',', '.')
+
+/** Thanh cuoi man: so mon trong gio + tong tien, bam de mo gio hang. */
+@Composable
+private fun CartBar(cart: Cart, onOpenCart: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Color.White)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("🛒 ${cart.itemCount} món trong giỏ", fontWeight = FontWeight.SemiBold)
+            Text(formatVnd(cart.subtotal), color = Orange, fontWeight = FontWeight.Bold)
+        }
+        Button(onClick = onOpenCart, colors = ButtonDefaults.buttonColors(containerColor = Orange)) {
+            Text("Xem giỏ hàng")
+        }
+    }
+}
