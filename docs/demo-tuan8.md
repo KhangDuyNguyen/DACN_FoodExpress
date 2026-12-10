@@ -2,12 +2,12 @@
 
 Kịch bản demo dưới đây đã được chạy thử thật trên nhánh tuần 8 (đã gộp `main`): backend + MySQL + web + AI service, gọi API thật và mở 34 trang web bằng trình duyệt tự động. Phần nào chưa chạy thử được thì ghi rõ ở mục 6.
 
-Hướng dẫn cài đặt chi tiết: [README.md](../README.md). Tài khoản và luồng tuần 3: [week3-demo.md](week3-demo.md).
+Hướng dẫn cài đặt chi tiết: [README.md](../README.md). Chạy trên laptop Windows mới (ví dụ mang máy khác đi demo): [chay-tren-windows.md](chay-tren-windows.md). Tài khoản và luồng tuần 3: [week3-demo.md](week3-demo.md).
 
 ## 1. Thứ tự khởi động
 
 ```bash
-cp .env.example .env              # lần đầu; điền JWT_SECRET (>= 32 ký tự)
+cp .env.example .env              # lần đầu (Windows cmd: copy .env.example .env); JWT_SECRET >= 32 ký tự
 docker compose up -d mysql ai-service
 ```
 
@@ -24,13 +24,22 @@ npm run dev                       # http://localhost:5173
 
 Android: mở thư mục `android/` bằng Android Studio, chạy `driver-app` trên Emulator (xem [android/README.md](../android/README.md)).
 
-**Dữ liệu đơn mẫu (nên nạp trước khi demo).** 3000 đơn trong 42 ngày cho thống kê doanh thu, dự báo doanh thu và mô hình dự đoán thời gian giao. Không nạp thì các trang này vẫn chạy nhưng ít số liệu, và dự đoán thời gian giao dùng công thức thay cho mô hình. Thay `<DB_PASSWORD>` bằng giá trị trong `.env`:
+**Dữ liệu đơn mẫu (nên nạp trước khi demo, sau khi backend đã khởi động ít nhất một lần).** Khoảng 2.700–3.000 đơn trong 6 tuần gần nhất, dùng cho thống kê doanh thu, dự báo doanh thu và mô hình dự đoán thời gian giao. Không nạp thì các trang này vẫn chạy nhưng ít số liệu, và dự đoán thời gian giao dùng công thức thay cho mô hình. Lệnh dùng mật khẩu có sẵn trong container MySQL, không phải gõ mật khẩu:
 
-```bash
-docker compose exec -T mysql mysql --default-character-set=utf8mb4 -uroot -p<DB_PASSWORD> fooddelivery < backend/scripts/seed_mock_orders.sql
+```bat
+:: Windows (cmd)
+docker compose exec -T mysql sh -c "mysql --default-character-set=utf8mb4 -uroot -p$MYSQL_ROOT_PASSWORD fooddelivery" < backend\scripts\seed_mock_orders.sql
 ```
 
-Phải có `--default-character-set=utf8mb4`, thiếu thì tên khách tiếng Việt bị lỗi font. Chạy lại nhiều lần được (script xóa đơn `MOCK-%` cũ trước khi thêm). PowerShell không có dấu `<`, dùng `Get-Content backend/scripts/seed_mock_orders.sql | docker compose exec -T mysql ...` hoặc chạy trong Git Bash.
+```bash
+# macOS / Linux / Git Bash
+docker compose exec -T mysql sh -c 'mysql --default-character-set=utf8mb4 -uroot -p"$MYSQL_ROOT_PASSWORD" fooddelivery' < backend/scripts/seed_mock_orders.sql
+```
+
+- Script tự dời ngày theo hôm chạy: ngày cuối là hôm qua, dời theo bội số 7 ngày để giữ đúng thứ trong tuần (cuối tuần đông đơn hơn), bỏ các đơn rơi vào hôm nay hoặc tương lai. Vì vậy nên **nạp lại vào hôm trước buổi demo** để biểu đồ "7 ngày gần nhất" có đủ số liệu.
+- Không đơn mẫu nào còn đang xử lý: đơn quán chưa nhận được ghi là khách hủy, đơn quán đã nhận được ghi là đã giao. Nhờ vậy tài xế demo không bị mời nhận đơn mẫu.
+- Chạy lại bao nhiêu lần cũng được. Script xóa đơn `MOCK-%` cũ trước khi thêm, kể cả đánh giá hoặc thanh toán lỡ tạo trên đơn mẫu lúc tập demo, rồi tính lại điểm đánh giá của quán.
+- Phải có `--default-character-set=utf8mb4`, thiếu thì tên khách tiếng Việt bị lỗi font. Dòng `Warning: Using a password on the command line` là bình thường. PowerShell không dùng được dấu `<`, hãy chạy lệnh trong cmd hoặc Git Bash.
 
 Kiểm tra nhanh: http://localhost:8080/api/health trả `{"status":"ok"}`, http://localhost:8080/api/ai/health trả `"status":"UP"`.
 
@@ -81,6 +90,8 @@ Backend chỉ mời một tài xế khi **đủ tất cả** điều kiện sau 
 
 Đơn đặt lúc chưa có tài xế phù hợp sẽ được bộ quét **mời lại khoảng 30 giây/lần**, nên chỉ cần bật app tài xế rồi chờ. Bộ quét bật mặc định từ tuần 8 (`app.assignment.scheduling.enabled`, tắt bằng `ASSIGNMENT_SCHEDULING_ENABLED=false`).
 
+**Tài xế được mời nhận đơn mã `MOCK-ORD-...`?** DB đang có đơn mẫu nạp bằng script cũ (trước ngày 10/12/2026). Bản cũ để lại 6 đơn mẫu chờ tài xế, nên bộ quét mời tài xế demo nhận các đơn này, và trong lúc đó tài xế không nhận được đơn thật. Nạp lại đơn mẫu bằng lệnh ở mục 1 để dọn.
+
 ## 5. Chạy trên điện thoại thật
 
 `10.0.2.2` chỉ dùng được trong Emulator. Với điện thoại thật:
@@ -100,7 +111,7 @@ Backend chỉ mời một tài xế khi **đủ tất cả** điều kiện sau 
 
 GitHub Actions (`.github/workflows/ci.yml`) chạy cả 4 phần mỗi lần push và mở PR vào `main`.
 
-Đã chạy thử thật: luồng ở mục 3 qua API (23 bước, từ đăng nhập tới thu nhập tài xế và dự báo doanh thu), đơn mới hiện realtime trên trang chủ quán, công tắc "Nhận đơn" đổi trạng thái quán trong DB, chatbot và gợi ý món, 34 trang web của 4 vai trò (không lỗi JavaScript, không lỗi API). Dự đoán thời gian giao chạy thật từ lúc tính phí tới lúc giao xong (web và các API của app khách); dự báo doanh thu của quán trả về dự báo Holt-Winters (trước đây luôn lỗi 503, đã sửa).
+Đã chạy thử thật: luồng ở mục 3 qua API (23 bước, từ đăng nhập tới thu nhập tài xế và dự báo doanh thu), đơn mới hiện realtime trên trang chủ quán, công tắc "Nhận đơn" đổi trạng thái quán trong DB, chatbot và gợi ý món, 34 trang web của 4 vai trò (không lỗi JavaScript, không lỗi API). Dự đoán thời gian giao chạy thật từ lúc tính phí tới lúc giao xong (web và các API của app khách); dự báo doanh thu của quán trả về dự báo Holt-Winters (trước đây luôn lỗi 503, đã sửa). Script đơn mẫu (10/12/2026) đã thử trên MySQL thật: nạp 2 lần liền không lỗi, kể cả khi khách demo đã đánh giá một đơn mẫu. Sau khi nạp, tài xế bật nhận đơn 40 giây không bị mời đơn mẫu, còn đơn COD thật vẫn được mời ngay. Doanh thu 7 ngày gần nhất của quán demo có số liệu ở cả 7 ngày, dự báo trả `HOLT_WINTERS_SEASONAL`. Giả lập chạy vào ngày khác (`SET TIMESTAMP`) thì đủ 3000 đơn, phân bố theo thứ trong tuần giữ nguyên.
 
 Chưa chạy thử được: giao diện app Android trên Emulator (mới kiểm tra bằng ảnh chụp Robolectric và gọi API thật), thanh toán VNPay/MoMo sandbox thật, thông báo đẩy FCM, bản đồ VietMap (cần key).
 
