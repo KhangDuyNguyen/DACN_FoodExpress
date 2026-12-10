@@ -100,6 +100,7 @@ Deadline mỗi tuần là thứ Bảy.
 - [Quy ước làm việc (Git, code, API, database)](docs/CONVENTIONS.md)
 - [Cơ sở dữ liệu và sơ đồ ERD](docs/database/README.md)
 - [Kịch bản demo tuần 8: tài khoản, thứ tự chạy, vì sao tài xế không thấy đơn](docs/demo-tuan8.md)
+- [Bật chatbot trả lời bằng Claude: lấy API key, chi phí, xử lý lỗi](docs/chatbot-claude.md)
 
 ## Lưu ý bảo mật
 
@@ -286,7 +287,7 @@ See [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) for:
 4. Push and create PR
 5. Wait for review and merge
 
-See [Git Workflow Guide](docs/GitWorkflow.md) for details.
+See [Git Workflow Guide](docs/GIT-WORKFLOW.md) for details.
 
 ### Code Review Checklist
 - [ ] Code builds successfully
