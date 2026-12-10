@@ -2,7 +2,10 @@
 -- seed_mock_orders.sql
 -- Realistic mock order dataset for Food Delivery platform
 -- Total Orders: 3000, Total Order Items: 5600
--- Date range: 2026-10-11 to 2026-11-21 (42 days)
+-- Date range: 2026-10-11 to 2026-11-21 (42 days) as written in this file.
+--   When run, step 3c shifts all dates by a multiple of 7 days (weekdays kept) so the
+--   last mock day is yesterday; orders landing on today or later are dropped, so about
+--   2,500-3,000 orders are loaded. Step 3b closes every unfinished mock order.
 -- Safe & Idempotent: deletes previous code LIKE 'MOCK-%' orders.
 -- =====================================================================
 
@@ -12,6 +15,29 @@ START TRANSACTION;
 -- 1. Dọn dẹp đơn mock cũ (idempotent: xóa đơn MOCK cũ mà không chạm đơn thật)
 --    order_items tự động bị xóa theo nhờ ràng buộc ON DELETE CASCADE
 -- ---------------------------------------------------------------------
+-- Các bảng dưới đây không tự xóa theo đơn (ON DELETE NO ACTION). Ví dụ lúc tập demo, khách demo
+-- lỡ đánh giá một đơn mẫu: thiếu bước này thì chạy lại script sẽ báo lỗi khóa ngoại.
+DROP TEMPORARY TABLE IF EXISTS tmp_mock_rated_restaurants;
+CREATE TEMPORARY TABLE tmp_mock_rated_restaurants AS
+SELECT DISTINCT rv.restaurant_id
+FROM reviews rv JOIN orders o ON o.id = rv.order_id
+WHERE o.code LIKE 'MOCK-%';
+
+DELETE rv FROM reviews rv JOIN orders o ON o.id = rv.order_id WHERE o.code LIKE 'MOCK-%';
+DELETE de FROM driver_earnings de JOIN orders o ON o.id = de.order_id WHERE o.code LIKE 'MOCK-%';
+DELETE rf FROM refunds rf JOIN payments p ON p.id = rf.payment_id JOIN orders o ON o.id = p.order_id
+WHERE o.code LIKE 'MOCK-%';
+DELETE p FROM payments p JOIN orders o ON o.id = p.order_id WHERE o.code LIKE 'MOCK-%';
+
+-- Tính lại điểm của các quán vừa mất đánh giá (giống ReviewRepository.recalcRestaurantRating)
+UPDATE restaurants r
+JOIN tmp_mock_rated_restaurants t ON t.restaurant_id = r.id
+SET r.avg_rating   = COALESCE((SELECT ROUND(AVG(rv.restaurant_rating), 1) FROM reviews rv
+                               WHERE rv.restaurant_id = r.id), 0),
+    r.rating_count = (SELECT COUNT(*) FROM reviews rv WHERE rv.restaurant_id = r.id),
+    r.updated_at   = NOW();
+DROP TEMPORARY TABLE tmp_mock_rated_restaurants;
+
 DELETE FROM orders WHERE code LIKE 'MOCK-%';
 
 -- ---------------------------------------------------------------------
@@ -3092,6 +3118,43 @@ INSERT INTO tmp_mock_orders (code, customer_phone, restaurant_name, status, rece
 ('MOCK-ORD-002998', '0981000010', 'Phở 24 Nguyễn Trãi', 'PLACED', 'Ngô Bảo Nam', '0981000010', '55 Pasteur, Phường Bến Nghé, Quận 1, TP.HCM', 10.7765, 106.7015, 'Ít đá ít ngọt', 150000, 15000, 0, 165000, 'MOMO', 1.2, 25, NULL, '2026-11-21 12:05:08', NULL, NULL, NULL),
 ('MOCK-ORD-002999', '0981000004', 'Gà Rán KFC Pasteur', 'DELIVERED', 'Phạm Minh Dũng', '0981000004', '15 Phan Xích Long, Phường 2, Quận Phú Nhuận, TP.HCM', 10.799, 106.687, 'Để trước cửa nhà', 54000, 15000, 0, 69000, 'COD', 1.1, 31, NULL, '2026-11-21 19:40:02', '2026-11-21 19:42:02', '2026-11-21 20:09:02', NULL),
 ('MOCK-ORD-003000', '0981000010', 'Sushi Hokkaido Đồng Khởi', 'DELIVERED', 'Ngô Bảo Nam', '0981000010', '92 Nguyễn Huệ, Phường Bến Nghé, Quận 1, TP.HCM', 10.7738, 106.7032, 'Để trước cửa nhà', 120000, 20000, 0, 140000, 'MOMO', 2.5, 25, NULL, '2026-11-21 18:46:08', '2026-11-21 18:49:08', '2026-11-21 19:26:08', NULL);
+
+-- ---------------------------------------------------------------------
+-- 3b. Đơn mẫu là dữ liệu lịch sử: kết thúc các đơn còn dang dở.
+--     Đơn PLACED chưa có tài xế sẽ bị bộ gán tài xế (quét lại mỗi 30 giây) mời cho tài xế demo,
+--     và trong lúc đó tài xế không nhận được đơn thật của buổi demo. Đơn quán chưa nhận coi như
+--     khách hủy; đơn quán đã nhận coi như đã giao.
+-- ---------------------------------------------------------------------
+UPDATE tmp_mock_orders
+SET status        = 'CANCELLED',
+    cancelled_at  = created_at + INTERVAL 15 MINUTE,
+    cancel_reason = 'Khách hủy do chờ lâu'
+WHERE status IN ('PENDING_PAYMENT', 'PLACED');
+
+UPDATE tmp_mock_orders
+SET status       = 'DELIVERED',
+    delivered_at = GREATEST(created_at + INTERVAL COALESCE(estimated_minutes, 35) MINUTE,
+                            COALESCE(accepted_at, created_at) + INTERVAL 20 MINUTE)
+WHERE status IN ('ACCEPTED', 'PREPARING', 'READY_FOR_PICKUP', 'PICKED_UP', 'DELIVERING');
+
+-- ---------------------------------------------------------------------
+-- 3c. Dời ngày để đơn mẫu luôn là khoảng 6 tuần gần nhất, dù chạy script vào ngày nào.
+--     Dời theo bội số 7 ngày để giữ đúng thứ trong tuần (cuối tuần vẫn đông đơn hơn), rồi bỏ
+--     các đơn rơi vào hôm nay hoặc tương lai. Không dời thì biểu đồ "7 ngày gần nhất" và dự báo
+--     doanh thu của quán demo không có số liệu.
+-- ---------------------------------------------------------------------
+SET @mock_shift_days = 7 * CEIL(DATEDIFF(CURDATE() - INTERVAL 1 DAY,
+                                        (SELECT DATE(MAX(created_at)) FROM tmp_mock_orders)) / 7);
+
+UPDATE tmp_mock_orders
+SET created_at   = created_at   + INTERVAL @mock_shift_days DAY,
+    accepted_at  = accepted_at  + INTERVAL @mock_shift_days DAY,
+    delivered_at = delivered_at + INTERVAL @mock_shift_days DAY,
+    cancelled_at = cancelled_at + INTERVAL @mock_shift_days DAY;
+
+DELETE FROM tmp_mock_orders
+WHERE created_at >= CURDATE()
+   OR COALESCE(delivered_at, cancelled_at, accepted_at, created_at) > NOW();
 
 -- ---------------------------------------------------------------------
 -- 4. Chuyển orders từ bảng tạm vào bảng orders thật
