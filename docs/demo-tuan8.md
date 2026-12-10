@@ -43,7 +43,7 @@ docker compose exec -T mysql sh -c 'mysql --default-character-set=utf8mb4 -uroot
 
 Kiểm tra nhanh: http://localhost:8080/api/health trả `{"status":"ok"}`, http://localhost:8080/api/ai/health trả `"status":"UP"`.
 
-- Chatbot không có `LLM_API_KEY` thì tự chạy chế độ **mock** (vẫn trả lời từ thực đơn thật), đủ để demo.
+- Chatbot không có `LLM_API_KEY` thì tự chạy chế độ **mock** (vẫn trả lời từ thực đơn thật), đủ để demo. Muốn chatbot trả lời bằng Claude: [chatbot-claude.md](chatbot-claude.md).
 - Bản đồ theo dõi đơn trên web cần `VITE_VIETMAP_TILEMAP_KEY` trong `web/.env.local` (xem `web/.env.example`). Thiếu key thì trang vẫn chạy, chỉ hiện dòng "Bản đồ chưa được cấu hình".
 - Mở web bằng **`http://localhost:5173`**, không dùng `http://127.0.0.1:5173`: backend chỉ cho phép (CORS) địa chỉ `localhost:5173`, mở bằng 127.0.0.1 thì các lệnh gửi dữ liệu (đặt hàng, tính phí) bị chặn.
 
