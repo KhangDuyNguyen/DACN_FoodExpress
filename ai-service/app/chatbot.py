@@ -9,9 +9,12 @@ Ho tro da nha cung cap LLM qua bien moi truong:
 
 Khi chua cau hinh LLM_API_KEY hoac dat LLM_PROVIDER=mock, module chuyen sang che do
 MOCK phat trien/kiem thu, bam sat du lieu menu that va ghi ro mode="MOCK".
+
+Claude (Anthropic) duoc goi qua SDK chinh thuc `anthropic`; Gemini va OpenAI goi HTTP truc tiep.
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
@@ -20,6 +23,7 @@ import unicodedata
 from dataclasses import dataclass
 from typing import Literal
 
+import anthropic
 import httpx
 from pydantic import BaseModel, Field, field_validator
 
@@ -28,14 +32,32 @@ logger = logging.getLogger("ai-service.chatbot")
 DEFAULT_MODELS: dict[str, str] = {
     "gemini": "gemini-2.0-flash",
     "openai": "gpt-4o-mini",
-    "anthropic": "claude-3-5-haiku-latest",
+    "anthropic": "claude-opus-5-5",
 }
 
 DEFAULT_BASE_URLS: dict[str, str] = {
     "gemini": "https://generativelanguage.googleapis.com/v1beta",
     "openai": "https://api.openai.com/v1",
-    "anthropic": "https://api.anthropic.com/v1",
+    "anthropic": "https://api.anthropic.com",
 }
+
+# Claude: du cho phan suy nghi (thinking) cua model va cau tra loi JSON ngan.
+ANTHROPIC_MAX_TOKENS = 4096
+# Chatbot chi tra loi ngan: effort "low" nhanh va re hon, chat luong van du cho viec goi y mon.
+ANTHROPIC_EFFORT = "low"
+# Model Claude cu khong nhan tham so effort (gui len se bi loi 400).
+ANTHROPIC_MODELS_WITHOUT_EFFORT = ("claude-haiku-4-5",)
+# Khi model tu choi vi ly do an toan, API tu chay lai yeu cau tren model du phong trong cung loi goi.
+# Chi cac model duoi day co tinh nang nay; Haiku thi khong, nen khong gui tham so fallbacks.
+ANTHROPIC_FALLBACK_BETA = "server-side-fallback-2026-07-01"
+ANTHROPIC_MODELS_WITH_FALLBACK = (
+    "claude-opus-5-5",
+    "claude-opus-5",
+    "claude-sonnet-5-5",
+    "claude-fable-5-2",
+    "claude-fable-5-1",
+    "claude-fable-5",
+)
 
 GREETING_WORDS = {
     "xin chao",
@@ -652,37 +674,87 @@ async def _call_openai(settings: LlmSettings, req: ChatEngineRequest) -> str:
     return ((choices[0].get("message") or {}).get("content") or "").strip()
 
 
+def _build_anthropic_messages(req: ChatEngineRequest) -> list[dict]:
+    """Claude yeu cau hoi thoai bat dau bang luot user va xen ke user/assistant."""
+    turns = [("assistant" if t.role == "ASSISTANT" else "user", t.content) for t in req.history[-8:]]
+    turns.append(("user", _build_user_payload_json(req)))
+
+    messages: list[dict] = []
+    for role, content in turns:
+        if not content.strip() or (not messages and role == "assistant"):
+            continue
+        if messages and messages[-1]["role"] == role:
+            messages[-1]["content"] += "\n\n" + content
+        else:
+            messages.append({"role": role, "content": content})
+    return messages
+
+
+def _anthropic_error_detail(exc: anthropic.APIStatusError, api_key: str) -> tuple[str, str]:
+    """Loai loi va thong bao Anthropic tra ve, de ghi log khi cau hinh sai (da che API key)."""
+    error = exc.body.get("error") if isinstance(exc.body, dict) else None
+    if not isinstance(error, dict):
+        return "unknown", ""
+    message = str(error.get("message") or "")[:200]
+    if api_key:
+        message = message.replace(api_key, "***")
+    return str(error.get("type") or "unknown"), message
+
+
 async def _call_anthropic(settings: LlmSettings, req: ChatEngineRequest) -> str:
-    url = f"{settings.base_url}/messages"
-    messages = []
-    for turn in req.history[-8:]:
-        messages.append(
-            {
-                "role": "assistant" if turn.role == "ASSISTANT" else "user",
-                "content": turn.content,
-            }
-        )
-    messages.append({"role": "user", "content": _build_user_payload_json(req)})
-
-    payload = {
+    # SDK tu them /v1, nhung van nhan LLM_BASE_URL kieu cu co duoi /v1.
+    base_url = settings.base_url.removesuffix("/v1")
+    params: dict = {
         "model": settings.model,
+        "max_tokens": ANTHROPIC_MAX_TOKENS,
         "system": _build_system_prompt(),
-        "messages": messages,
-        "temperature": 0.3,
-        "max_tokens": 600,
+        "messages": _build_anthropic_messages(req),
     }
-    headers = {
-        "Content-Type": "application/json",
-        "x-api-key": settings.api_key,
-        "anthropic-version": "2023-06-01",
-    }
-    async with httpx.AsyncClient(timeout=settings.timeout_seconds) as client:
-        resp = await client.post(url, json=payload, headers=headers)
-        resp.raise_for_status()
-        data = resp.json()
+    if settings.model in ANTHROPIC_MODELS_WITH_FALLBACK:
+        params["betas"] = [ANTHROPIC_FALLBACK_BETA]
+        params["fallbacks"] = "default"
+    if not settings.model.startswith(ANTHROPIC_MODELS_WITHOUT_EFFORT):
+        params["output_config"] = {"effort": ANTHROPIC_EFFORT}
 
-    blocks = data.get("content") or []
-    texts = [b.get("text", "") for b in blocks if isinstance(b, dict) and b.get("type") == "text"]
+    try:
+        async with anthropic.AsyncAnthropic(
+            api_key=settings.api_key,
+            base_url=base_url,
+            timeout=settings.timeout_seconds,
+        ) as client:
+            # Gioi han tong thoi gian, tinh ca cac lan SDK tu thu lai khi API qua tai,
+            # de backend (chi cho toi da 16 giay) nhan duoc loi ro rang thay vi bi treo.
+            response = await asyncio.wait_for(
+                client.beta.messages.create(**params),
+                timeout=settings.timeout_seconds,
+            )
+    except (asyncio.TimeoutError, anthropic.APITimeoutError) as exc:
+        logger.warning("LLM timeout provider=anthropic timeout=%.1fs", settings.timeout_seconds)
+        raise LlmUpstreamError(504, "Trợ lý AI phản hồi quá thời gian chờ, vui lòng thử lại sau.") from exc
+    except anthropic.APIStatusError as exc:
+        error_type, error_message = _anthropic_error_detail(exc, settings.api_key)
+        logger.warning(
+            "LLM upstream HTTP error provider=anthropic status=%d type=%s request_id=%s message=%s",
+            exc.status_code,
+            error_type,
+            exc.request_id,
+            error_message,
+        )
+        raise LlmUpstreamError(502, "Nhà cung cấp AI tạm thời không phản hồi hợp lệ, vui lòng thử lại sau.") from exc
+    except anthropic.APIConnectionError as exc:
+        logger.warning("LLM network error provider=anthropic type=%s", type(exc).__name__)
+        raise LlmUpstreamError(502, "Không thể kết nối tới nhà cung cấp AI, vui lòng thử lại sau.") from exc
+    except anthropic.APIError as exc:
+        logger.warning("LLM response error provider=anthropic type=%s", type(exc).__name__)
+        raise LlmUpstreamError(502, "Nhà cung cấp AI tạm thời không phản hồi hợp lệ, vui lòng thử lại sau.") from exc
+
+    # refusal: model tu choi tra loi; max_tokens: cau tra loi bi cat giua chung, JSON khong dung duoc.
+    if response.stop_reason in ("refusal", "max_tokens"):
+        logger.warning("LLM stopped provider=anthropic stop_reason=%s", response.stop_reason)
+        raise LlmUpstreamError(502, "Trợ lý AI chưa trả lời được câu này, bạn thử hỏi theo cách khác nhé.")
+
+    # Phan hoi co the bat dau bang khoi thinking; chi lay cac khoi text.
+    texts = [block.text for block in response.content if block.type == "text"]
     return "\n".join(texts).strip()
 
 
