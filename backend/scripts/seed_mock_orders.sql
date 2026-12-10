@@ -56,7 +56,10 @@ INSERT INTO users (full_name, email, phone, password_hash, role, status) VALUES
 ('Bùi Tấn Phát', 'mock.phat@demo.test', '0981000008', '$2a$10$fzWKyu8V19NEeord90ek9ueuFKnb57BFpPozpUUwYC/mgkSE0CHWu', 'CUSTOMER', 'ACTIVE'),
 ('Đỗ Hải Yến', 'mock.yen@demo.test', '0981000009', '$2a$10$fzWKyu8V19NEeord90ek9ueuFKnb57BFpPozpUUwYC/mgkSE0CHWu', 'CUSTOMER', 'ACTIVE'),
 ('Ngô Bảo Nam', 'mock.nam@demo.test', '0981000010', '$2a$10$fzWKyu8V19NEeord90ek9ueuFKnb57BFpPozpUUwYC/mgkSE0CHWu', 'CUSTOMER', 'ACTIVE')
-ON DUPLICATE KEY UPDATE status = 'ACTIVE';
+AS new_user
+ON DUPLICATE KEY UPDATE status = 'ACTIVE', full_name = new_user.full_name;
+-- Ghi lại full_name mỗi lần nạp: lần trước nạp thiếu --default-character-set=utf8mb4
+-- (tên tiếng Việt bị lỗi font) thì lần nạp đúng sẽ tự sửa lại.
 
 -- ---------------------------------------------------------------------
 -- 3. Tạo bảng tạm nạp orders (tránh xung đột auto_increment ID)
