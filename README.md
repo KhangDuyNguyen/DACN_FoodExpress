@@ -42,9 +42,12 @@ food-delivery/
 
 Cần cài: JDK 21, Node.js (22 trở lên), Docker Desktop, Python 3.12, Android Studio (cho An). Không cần cài Maven, backend đã có sẵn `mvnw` (tự tải Maven ở lần chạy đầu).
 
+> **Laptop Windows mới** (ví dụ mang máy khác đi demo): làm theo [docs/chay-tren-windows.md](docs/chay-tren-windows.md), gồm lệnh cho cmd, cách nạp đơn mẫu và cách xử lý các lỗi hay gặp.
+
 1. Tạo file biến môi trường (không commit file `.env`):
    ```bash
-   cp .env.example .env
+   cp .env.example .env        # macOS / Linux / Git Bash
+   copy .env.example .env      # Windows (cmd)
    ```
 2. Chạy MySQL:
    ```bash
