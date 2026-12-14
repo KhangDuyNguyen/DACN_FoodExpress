@@ -15,8 +15,8 @@ export default function ComboSection({
 }) {
   if (combos.length === 0) return null
   return (
-    <section className="mt-4" aria-label="Combo">
-      <h3 className="text-base font-semibold text-gray-900">🎁 Combo tiết kiệm</h3>
+    <section id="combos" className="mt-4 scroll-mt-28" aria-label="Combo">
+      <h3 className="text-base font-semibold text-gray-900">Combo</h3>
       <div className="mt-2 grid gap-3 sm:grid-cols-2">
         {combos.map((combo) => (
           <ComboCard key={combo.id} combo={combo} saving={comboSaving(combo, menu)} adding={adding} onAdd={() => onAdd(combo)} />
@@ -51,7 +51,7 @@ function ComboCard({ combo, saving, adding, onAdd }: { combo: ComboDTO; saving: 
           <p className="mt-0.5 text-xs text-gray-600">{comboItemsText(combo.items)}</p>
           {combo.description && <p className="mt-0.5 line-clamp-2 text-xs text-gray-500">{combo.description}</p>}
         </div>
-        <div className="mt-2 flex items-center justify-between gap-2">
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
           <span>
             <span className="font-semibold text-orange-600">{combo.price.toLocaleString('vi-VN')}đ</span>
             {saving > 0 && (

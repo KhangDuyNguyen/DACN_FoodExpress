@@ -1,0 +1,23 @@
+import { Link } from 'react-router-dom'
+import { ShopOutlined, PlusOutlined } from '@ant-design/icons'
+import type { RecommendedItemDTO } from '../../api/ai'
+
+export default function ProductCard({ item, open }: { item: RecommendedItemDTO; open: () => void }) {
+  const status = item.restaurantOpenStatus
+  const blocked = status !== 'OPEN' ? (status === 'TEMP_CLOSED' ? 'Tạm đóng cửa' : 'Quán đóng cửa') :
+    !item.isAvailable ? 'Hết hàng' : null
+  return <article className="fe-dish fe-card">
+    <button className="fe-dish-title" onClick={open}>
+      <span className="fe-photo">
+        {item.imageUrl && <img src={item.imageUrl} loading="lazy" className={blocked ? 'opacity-50' : ''} alt="" />}
+        {blocked && <span className="fe-status">{blocked}</span>}
+      </span>
+      <strong>{item.name}</strong>
+    </button>
+    <Link className="fe-shop" to={'/restaurants/' + item.restaurantId}><ShopOutlined /> {item.restaurantName}</Link>
+    {item.reason && <p className="fe-reason">{item.reason}</p>}
+    <div className="fe-price"><b>{item.price.toLocaleString('vi-VN')}đ</b>
+      <button className="fe-primary" onClick={open} disabled={!!blocked} aria-label={'Thêm ' + item.name}><PlusOutlined /> Thêm</button>
+    </div>
+  </article>
+}

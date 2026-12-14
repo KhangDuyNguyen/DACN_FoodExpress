@@ -141,8 +141,8 @@ export default function Checkout() {
   if (!cart || cart.items.length === 0) return <Navigate to="/cart" replace />
 
   return (
-    <div className="mx-auto grid max-w-5xl gap-6 md:grid-cols-5">
-      <div className="space-y-4 md:col-span-3">
+    <div className="mx-auto grid grid-cols-1 max-w-5xl gap-6 md:grid-cols-5">
+      <div className="min-w-0 space-y-4 md:col-span-3">
         <h1 className="text-2xl font-bold text-gray-900">Thanh toán</h1>
 
         <div className="rounded-xl border border-gray-200 bg-white p-4">
@@ -272,7 +272,7 @@ export default function Checkout() {
         </div>
       </div>
 
-      <div className="md:col-span-2">
+      <div className="min-w-0 md:col-span-2">
         <div className="rounded-xl border border-gray-200 bg-white p-4 md:sticky md:top-4">
           <p className="font-medium text-gray-800">{cart.restaurantName}</p>
           <ul className="mt-3 space-y-1 text-sm">
