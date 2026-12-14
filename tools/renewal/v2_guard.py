@@ -1,7 +1,9 @@
 """Offline-testable adapter for renew_certificate_04. Import only on approved hosts."""
+import hashlib
 import json
 import re
-from pathlib import Path
+from pathlib import PurePosixPath as Path
+from pathlib import Path as HostPath
 
 ROOT = Path("/srv/foodexpress-deploy")
 PRIVATE = Path("/srv/foodexpress-private")
@@ -21,14 +23,43 @@ def require(condition, reason):
         raise RuntimeError(reason)
 
 
+PREVIEW_ROOT = ROOT / "web-final-v2"
+OVERLAYS = ("compose.yml", "compose.vps-private.yml", "compose.vps-fcm.yml",
+            "compose.production.yml", "compose.vietmap.yml", "compose.haiku.yml",
+            "compose.full04g.yml", "compose.review.yml", "compose.team-preview.yml")
+
+
+def validate_release(containers, manifest_bytes, gate):
+    """The operator pins the reviewed manifest in a separate trusted gate, never from Docker."""
+    require(gate["releaseManifestSha256"] == hashlib.sha256(manifest_bytes).hexdigest(),
+            "Release manifest drift")
+    manifest = json.loads(manifest_bytes)
+    cutover = manifest["cutover"]
+    require(cutover["cutover"] is True and cutover["commit"] == manifest["commit"]
+            and re.fullmatch(r"[0-9a-f]{40}", manifest["commit"]), "Unverified cutover")
+    web = manifest["images"]["web"]
+    require(web == cutover["images"]["web"] and web["tag"].startswith("foodexpress-web:"),
+            "Unverified Web artifact")
+    require(len(containers) == 1, "Expected exactly one Web container")
+    config = containers[0]["Config"]
+    require(config["Image"] == web["tag"], "Unexpected Web tag")
+    files = config["Labels"][LABEL+"project.config_files"].split(",")
+    require(files == [str(PREVIEW_ROOT / name) for name in OVERLAYS], "Unexpected Compose overlays")
+    mounts = {**MOUNTS, "/etc/nginx/conf.d/default.conf": PREVIEW_ROOT / "deploy/nginx/https.conf"}
+    return _validate(containers, web["id"], gate, PREVIEW_ROOT, mounts)
+
+
 def validate(containers, manifest, gate):
+    return _validate(containers, manifest["verified"][WEB], gate, ROOT, MOUNTS)
+
+
+def _validate(containers, image, gate, root, mounts):
     require(len(containers) == 1, "Expected exactly one Web container")
     x = containers[0]
     labels = x["Config"]["Labels"]
     require(labels[LABEL+"project"] == PROJECT and labels[LABEL+"service"] == "web"
-            and labels[LABEL+"project.working_dir"] == str(ROOT), "Unexpected project")
+            and labels[LABEL+"project.working_dir"] == str(root), "Unexpected project")
     require(x["State"]["Running"] and x["State"]["Health"]["Status"] == "healthy", "Not healthy")
-    image = manifest["verified"][WEB]
     require(re.fullmatch(r"sha256:[0-9a-f]{64}", image) and image == x["Image"], "Wrong Web image")
     require(gate["userAuthorizedPublicCutover"] is True and gate["knownP0Count"] == 0, "Release blocked")
     bindings = {(k, b.get("HostIp", ""), b["HostPort"])
@@ -38,7 +69,7 @@ def validate(containers, manifest, gate):
             for k, values in x["NetworkSettings"]["Ports"].items() for b in values or []}
     require({(k, "" if ip in ("0.0.0.0", "::") else ip, port) for k, ip, port in live} == PORTS,
             "Unexpected published ports")
-    for dest, source in MOUNTS.items():
+    for dest, source in mounts.items():
         found = [m for m in x["Mounts"] if m["Destination"] == dest]
         require(len(found) == 1 and found[0]["Type"] == "bind" and found[0]["RW"] is False
                 and found[0]["Source"] == str(source), "Unexpected mount " + dest)
@@ -53,10 +84,12 @@ def guard(service):
     ids = command(["docker", "ps", "-q", "--filter", "label="+LABEL+"project="+PROJECT,
                    "--filter", "label="+LABEL+"service=web"]).decode().split()
     require(len(ids) == 1, "Ambiguous Web")
-    reports = ROOT / "reports"
-    return validate(json.loads(command(["docker", "inspect", ids[0]])),
-                    json.loads((reports / "v2-images.json").read_text()),
-                    json.loads((reports / "PUBLIC_SECURITY_GATE_04.json").read_text()))
+    reports = HostPath(ROOT / "reports")
+    gate = json.loads((reports / "PUBLIC_SECURITY_GATE_04.json").read_text())
+    containers = json.loads(command(["docker", "inspect", ids[0]]))
+    if "releaseManifestSha256" in gate:
+        return validate_release(containers, (reports / "TEAM_PREVIEW_MANIFEST.json").read_bytes(), gate)
+    return validate(containers, json.loads((reports / "v2-images.json").read_text()), gate)
 
 
 def verify_renewal(returncode, changed, dry_run):
