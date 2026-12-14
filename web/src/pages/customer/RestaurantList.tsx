@@ -1,3 +1,7 @@
+import { createPortal } from 'react-dom'
+import { useOutletContext } from 'react-router-dom'
+import { AppstoreFilled, CoffeeOutlined, EnvironmentFilled, CloseOutlined, SearchOutlined, LoadingOutlined } from '@ant-design/icons'
+import HomeBannerCarousel from '../../components/restaurant/HomeBannerCarousel'
 import { useState } from 'react'
 import { useDeviceLocation } from '../../hooks/useDeviceLocation'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
@@ -8,7 +12,20 @@ import RestaurantCard from '../../components/restaurant/RestaurantCard'
 // Số quán mỗi trang (backend cho tối đa 50)
 const PAGE_SIZE = 12
 
+function CuisineIcon({ name }: { name: string }) {
+  if (/nước|uống|trà|cà phê/i.test(name)) return <CoffeeOutlined />
+  const noodle = /bún|mì|phở|hủ tiếu/i.test(name)
+  const snack = /nhanh|vặt|burger|bánh/i.test(name)
+  return <svg viewBox="0 0 40 40" width="33" height="33" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    {snack ? <path d="M5 15a15 11 0 0 1 30 0H5Zm0 6 9-2 9 4 12-3M5 26h30q0 7-6 7H11q-6 0-6-7ZM14 10h1m6-2h1m4 3h1" /> :
+      <><path d="M4 17h32a16 15 0 0 1-32 0Zm10 15v2h12v-2M8 22h24"/>
+        {noodle ? <path d="M14 10 36 3M14 10l23-2M14 10v7m4-8v8m4-8v8" /> :
+          <path d="M7 17q0-7 6-6 1-5 7-3 5-3 8 3 6-1 6 6M15 6l6-3M6 11l12-8" />}</>}
+  </svg>
+}
+
 export default function RestaurantList() {
+  const host = useOutletContext<HTMLElement | null>()
   const [keyword, setKeyword] = useState('')
   const [selectedCuisine, setSelectedCuisine] = useState<number | undefined>()
   const [search, setSearch] = useState('')
@@ -23,7 +40,7 @@ export default function RestaurantList() {
   })
 
   // Lấy 1 trang quán với filter. keepPreviousData: khi sang trang mới vẫn hiện trang cũ cho đến khi tải xong
-  const { data, isLoading, isError } = useQuery({
+  const { data, isLoading, isError, isPlaceholderData, refetch } = useQuery({
     queryKey: ['restaurants', search, selectedCuisine, userLocation, page],
     queryFn: () => fetchRestaurants({
       keyword: search || undefined,
@@ -47,11 +64,9 @@ export default function RestaurantList() {
 
   // Xử lý tìm kiếm (nhấn Enter hoặc click Search)
   const handleSearch = () => {
-    setSearch(keyword)
+    setSearch(keyword.trim())
     setPage(0)
   }
-
-  // Lấy vị trí người dùng
 
   // Xóa filter vị trí
   const handleClearLocation = () => {
@@ -60,139 +75,56 @@ export default function RestaurantList() {
     setPage(0)
   }
 
-  return (
-    <div className="mx-auto max-w-6xl px-4 py-6">
-      {locationError && <p role="alert">{locationError}</p>}
-
-      {/* Tiêu đề */}
-      <h1 className="text-2xl font-bold text-gray-900">Đặt đồ ăn ngon</h1>
-      <p className="mt-1 text-gray-500">Tìm quán ngon gần bạn</p>
-
-      {/* Search bar + Quán gần tôi */}
-      <div className="mt-4 flex flex-wrap gap-2 sm:flex-nowrap">
-        <input
-          type="text"
-          value={keyword}
-          onChange={(e) => setKeyword(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
-          placeholder="Tìm tên quán..."
-          className="min-w-0 basis-full sm:flex-1 rounded-lg border border-gray-300 px-4 py-2 text-sm outline-none focus:border-orange-400 focus:ring-1 focus:ring-orange-400"
-        />
-        <button
-          onClick={handleSearch}
-          className="rounded-lg bg-orange-500 px-5 py-2 text-sm font-medium text-white hover:bg-orange-600"
-        >
-          Tìm kiếm
-        </button>
-        {!userLocation ? (
-          <button
-            onClick={handleNearMe}
-            disabled={gettingLocation}
-            className="flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:cursor-wait disabled:opacity-50"
-          >
-            {gettingLocation ? '⏳' : '📍'} {gettingLocation ? 'Đang lấy...' : 'Gần tôi'}
-          </button>
-        ) : (
-          <button
-            onClick={handleClearLocation}
-            className="flex items-center gap-1.5 rounded-lg border border-orange-500 bg-orange-50 px-4 py-2 text-sm font-medium text-orange-600 hover:bg-orange-100"
-          >
-            ✓ Đang xem gần đây ✕
-          </button>
-        )}
-      </div>
-
-      {/* Filter cuisines */}
-      <div className="mt-4 flex flex-wrap gap-2">
-        <button
-          onClick={() => changeCuisine(undefined)}
-          className={`rounded-full border px-4 py-1.5 text-sm font-medium transition ${
-            selectedCuisine === undefined
-              ? 'border-orange-500 bg-orange-500 text-white'
-              : 'border-gray-300 bg-white text-gray-700 hover:border-orange-400'
-          }`}
-        >
-          Tất cả
-        </button>
-        {cuisines.map((c) => (
-          <button
-            key={c.id}
-            onClick={() => changeCuisine(c.id)}
-            className={`rounded-full border px-4 py-1.5 text-sm font-medium transition ${
-              selectedCuisine === c.id
-                ? 'border-orange-500 bg-orange-500 text-white'
-                : 'border-gray-300 bg-white text-gray-700 hover:border-orange-400'
-            }`}
-          >
-            {c.name}
-          </button>
-        ))}
-      </div>
-
-      {/* Khu vực AI gợi ý món ăn */}
-      <RecommendedDishesSection limit={8} />
-
-      {/* Kết quả */}
-      <div className="mt-6">
-        {isLoading && (
-          <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
-            {Array.from({ length: 8 }).map((_, i) => (
-              <div key={i} className="h-64 animate-pulse rounded-xl bg-gray-200" />
-            ))}
-          </div>
-        )}
-
-        {isError && (
-          <div className="rounded-lg bg-red-50 p-4 text-center text-red-600">
-            Không thể tải danh sách quán. Vui lòng thử lại.
-          </div>
-        )}
-
-        {!isLoading && !isError && restaurants.length === 0 && (
-          <div className="py-16 text-center text-gray-500">
-            <p className="text-4xl">🍽️</p>
-            <p className="mt-2 font-medium">Không tìm thấy quán nào</p>
-            <p className="text-sm">Thử tìm kiếm với từ khóa khác</p>
-          </div>
-        )}
-
-        {!isLoading && restaurants.length > 0 && (
-          <>
-            <p className="mb-3 text-sm text-gray-500">
-              Tìm thấy <span className="font-semibold text-gray-800">{totalItems}</span> quán
-              {userLocation && ' (sắp xếp theo khoảng cách)'}
-            </p>
-            <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
-              {restaurants.map((r) => (
-                <RestaurantCard key={r.id} restaurant={r} />
-              ))}
-            </div>
-
-            {/* Phân trang: chỉ hiện khi có từ 2 trang trở lên */}
-            {totalPages > 1 && (
-              <div className="mt-6 flex items-center justify-center gap-3 text-sm">
-                <button
-                  onClick={() => setPage(page - 1)}
-                  disabled={page === 0}
-                  className="rounded-lg border border-gray-300 bg-white px-4 py-2 font-medium text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  ← Trang trước
-                </button>
-                <span className="text-gray-600">
-                  Trang {page + 1} / {totalPages}
-                </span>
-                <button
-                  onClick={() => setPage(page + 1)}
-                  disabled={page + 1 >= totalPages}
-                  className="rounded-lg border border-gray-300 bg-white px-4 py-2 font-medium text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  Trang sau →
-                </button>
-              </div>
-            )}
-          </>
-        )}
-      </div>
+  const filtered = !!search || selectedCuisine != null || !!userLocation || page > 0
+  const bar = <form role="search" className="fe-search" onSubmit={e => { e.preventDefault(); handleSearch() }}>
+    <div>
+      <SearchOutlined />
+      <input type="search" aria-label="Tìm món ăn, quán ăn" placeholder="Tìm món ăn, quán ăn…"
+        value={keyword} onChange={e => setKeyword(e.target.value)} />
+      <button aria-label="Tìm kiếm" className="fe-primary"><SearchOutlined /><span>Tìm kiếm</span></button>
     </div>
+    <button className="fe-near" type="button" onClick={userLocation ? handleClearLocation : handleNearMe}
+      disabled={gettingLocation} aria-pressed={!!userLocation}>
+      {userLocation ? <><CloseOutlined /> Bỏ vị trí</> : gettingLocation ? <><LoadingOutlined /> Đang lấy</> :
+        <><EnvironmentFilled /> Gần tôi</>}
+    </button>
+  </form>
+
+  return (
+    <>
+      {host ? createPortal(bar, host) : bar}
+      <h1 className="sr-only">Food Express · Đặt đồ ăn</h1>
+      {locationError && <p role="alert" className="mb-3 text-sm text-red-700">{locationError}</p>}
+      {!filtered && !isPlaceholderData && !isError && <HomeBannerCarousel restaurants={restaurants} />}
+      <div className="fe-cuisines" role="group" aria-label="Loại ẩm thực">
+        <button onClick={() => changeCuisine(undefined)} aria-pressed={selectedCuisine == null}>
+          <span><AppstoreFilled /></span>Tất cả
+        </button>
+        {cuisines.map(c => <button key={c.id} onClick={() => changeCuisine(c.id)} aria-pressed={selectedCuisine === c.id}>
+          <span><CuisineIcon name={c.name} /></span>{c.name}
+        </button>)}
+      </div>
+      <section aria-busy={isPlaceholderData}>
+        <div className="fe-section-heading">
+          <h2>{userLocation ? 'Quán gần bạn' : filtered ? 'Kết quả tìm kiếm' : 'Đề xuất quán ngon'}</h2>
+          {userLocation && <span role="status" className="text-sm">Đang sắp xếp gần bạn · đường chim bay</span>}
+          {filtered && <button className="ml-auto text-sm font-semibold text-orange-700" onClick={() => {
+            setKeyword(''); setSearch(''); changeCuisine(undefined); handleClearLocation()
+          }}>Xem tất cả quán →</button>}
+        </div>
+        {isLoading ? <p role="status">Đang tải quán…</p> : isError ?
+          <p role="alert">Không tải được quán. <button onClick={() => void refetch()} className="underline">Thử lại</button></p> :
+          !totalItems ? <p>Không tìm thấy quán phù hợp. Hãy thử từ khóa hoặc danh mục khác.</p> :
+          <div className={'fe-restaurants' + (isPlaceholderData ? ' opacity-50' : '')}>
+            {restaurants.map(r => <RestaurantCard key={r.id} restaurant={r} />)}
+          </div>}
+        {!isError && totalPages > 1 && <div className="fe-pagination">
+          <button disabled={isPlaceholderData || page === 0} onClick={() => setPage(page - 1)}>← Trang trước</button>
+          <span>{page + 1} / {totalPages}</span>
+          <button disabled={isPlaceholderData || page + 1 >= totalPages} onClick={() => setPage(page + 1)}>Trang sau →</button>
+        </div>}
+      </section>
+      <RecommendedDishesSection limit={8} />
+    </>
   )
 }

@@ -1,3 +1,4 @@
+import { CommentOutlined } from '@ant-design/icons'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { getApiError } from '../../api/apiError'
@@ -154,12 +155,12 @@ export default function CustomerChatWidget({ customerName, isCustomer }: Custome
   }
 
   return (
-    <div className="flex flex-col items-end px-4 pt-3 lg:fixed lg:bottom-6 lg:right-6 lg:z-40 lg:p-0">
+    <div className="fe-chat">
       {open && (
         <section
           ref={panel}
           aria-label="Trợ lý Food Express"
-          className="fixed inset-x-0 top-[var(--chat-top,0px)] z-50 flex h-[var(--chat-height,100dvh)] flex-col overflow-hidden border border-orange-200 bg-white shadow-2xl lg:static lg:mb-3 lg:h-[74vh] lg:max-h-[580px] lg:w-[390px] lg:rounded-2xl"
+          className="fixed inset-x-0 top-[var(--chat-top,0px)] z-50 flex h-[var(--chat-height,100dvh)] flex-col overflow-hidden border border-orange-200 bg-white shadow-2xl lg:!top-20 lg:!left-auto lg:right-5 lg:h-[min(74vh,calc(100dvh-6rem))] lg:max-h-[580px] lg:w-[390px] lg:rounded-2xl"
         >
           {/* Header */}
           <div className="flex shrink-0 items-center justify-between bg-gradient-to-r from-orange-600 to-amber-500 px-4 py-3 text-white">
@@ -375,18 +376,16 @@ export default function CustomerChatWidget({ customerName, isCustomer }: Custome
         </section>
       )}
 
-      {/* Nút mở chatbot nổi */}
+
       <button
         type="button"
         onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
         aria-label={open ? 'Đóng Trợ lý Food Express' : 'Mở Trợ lý Food Express'}
-        className="flex items-center gap-2 rounded-full bg-orange-600 px-4 py-3 text-sm font-semibold text-white shadow-lg transition hover:bg-orange-700 focus:outline-none focus:ring-2 focus:ring-orange-400 focus:ring-offset-2"
+        title="Trợ lý chọn món"
+        className="fe-chat-toggle"
       >
-        <span aria-hidden="true" className="text-lg leading-none">
-          {open ? '💬' : '🤖'}
-        </span>
-        <span className="inline">{open ? 'Thu gọn trợ lý' : 'Trợ lý chọn món'}</span>
+        <CommentOutlined />
       </button>
     </div>
   )

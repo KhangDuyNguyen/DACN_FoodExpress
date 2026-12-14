@@ -1,13 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { useParams, Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useParams, Link, useLocation, useSearchParams } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
 import { trackInteraction } from '../../api/ai'
 import { fetchRestaurantById, fetchRestaurantMenu } from '../../api/restaurants'
-import type { ComboDTO, MenuItemDTO, OptionGroupDTO } from '../../api/restaurants'
-import { addCartItem, addComboToCart, cartQueryKey, fetchCart } from '../../api/cart'
-import { getApiError } from '../../api/apiError'
+import type { MenuItemDTO } from '../../api/restaurants'
+import { useAddToCart } from '../../hooks/useAddToCart'
+import ProductDetailModal from '../../components/cart/ProductDetailModal'
 import { useAuth } from '../../auth/useAuth'
-import OptionPicker from '../../components/cart/OptionPicker'
 import ComboSection from '../../components/restaurant/ComboSection'
 
 // Tên ngày trong tuần (1=Thứ 2 ... 7=Chủ nhật)
@@ -34,19 +33,20 @@ export default function RestaurantDetail() {
     enabled: !!restaurantId,
   })
 
-  const { data: menu, isLoading: loadingMenu } = useQuery({
+  const { data: menu, isLoading: loadingMenu, isError: menuError, refetch: reloadMenu } = useQuery({
     queryKey: ['menu', restaurantId],
     queryFn: () => fetchRestaurantMenu(restaurantId),
     enabled: !!restaurantId,
   })
 
-  // ── Thêm vào giỏ (Khang, Module C) ──
   const { user } = useAuth()
-  const navigate = useNavigate()
   const location = useLocation()
-  const queryClient = useQueryClient()
-  const [cartError, setCartError] = useState<string | null>(null)
-  const isCustomer = user?.role === 'CUSTOMER'
+  const [selection, setSelection] = useState<{ restaurantId: number; itemId: number } | null>(null)
+  const { cart, submit, busy, error: cartError } = useAddToCart(restaurantId)
+
+  useEffect(() => {
+    if (menu && location.hash === '#combos') document.getElementById('combos')?.scrollIntoView({ block: 'start' })
+  }, [location.hash, menu])
 
   function recordItemView(menuItemId: number) {
     if (!user || viewedItemsRef.current.has(menuItemId)) return
@@ -73,87 +73,9 @@ export default function RestaurantDetail() {
     }
   }, [menu, highlightItemId, user])
 
-  const { data: cart } = useQuery({ queryKey: cartQueryKey, queryFn: fetchCart, enabled: isCustomer })
-
-  const addMutation = useMutation({
-    mutationFn: addCartItem,
-    onSuccess: (newCart, variables) => {
-      queryClient.setQueryData(cartQueryKey, newCart)
-      setCartError(null)
-      if (isCustomer) {
-        void trackInteraction({
-          menuItemId: variables.menuItemId,
-          type: 'ADD_TO_CART',
-          quantity: variables.quantity,
-        })
-        void queryClient.invalidateQueries({ queryKey: ['ai-recommendations'] })
-      }
-    },
-    onError: (error) => setCartError(getApiError(error).message),
-  })
-
-  // Combo (tuần 8): thêm thẳng vào giỏ, combo không có tùy chọn
-  const comboMutation = useMutation({
-    mutationFn: addComboToCart,
-    onSuccess: (newCart) => {
-      queryClient.setQueryData(cartQueryKey, newCart)
-      setCartError(null)
-    },
-    onError: (error) => setCartError(getApiError(error).message),
-  })
-
-  // Món có tùy chọn (size, topping...) thì mở hộp chọn trước khi thêm (Khang, tuần 7)
-  const [pickingItem, setPickingItem] = useState<MenuItemDTO | null>(null)
-
-  // Chưa đăng nhập thì sang trang đăng nhập rồi quay lại; chỉ khách hàng mới đặt món được
-  function ensureCustomer(): boolean {
-    if (!user) {
-      navigate(`/login?redirect=${encodeURIComponent(location.pathname)}`)
-      return false
-    }
-    if (!isCustomer) {
-      setCartError('Chỉ tài khoản khách hàng mới đặt món được')
-      return false
-    }
-    return true
-  }
-
-  // Giỏ chỉ chứa món của 1 quán: đang có món quán khác thì hỏi trước khi thay giỏ.
-  // Trả về giá trị replaceCart, hoặc null khi khách không đồng ý thay giỏ.
-  function askReplaceCart(): boolean | null {
-    if (cart?.restaurantId && cart.restaurantId !== restaurantId && cart.itemCount > 0) {
-      if (!window.confirm(`Giỏ hàng đang có món của "${cart.restaurantName}". Xóa giỏ cũ để thêm món của quán này?`)) {
-        return null
-      }
-      return true
-    }
-    return false
-  }
-
-  function handleAdd(item: MenuItemDTO) {
-    if (!ensureCustomer()) return
-    if (item.optionGroups.length > 0) {
-      setCartError(null)
-      setPickingItem(item)
-      return
-    }
-    addToCart(item, [])
-  }
-
-  function addToCart(item: MenuItemDTO, optionIds: number[]) {
-    const replaceCart = askReplaceCart()
-    if (replaceCart === null) return
-    addMutation.mutate(
-      { menuItemId: item.id, quantity: 1, replaceCart, optionIds },
-      { onSuccess: () => setPickingItem(null) },
-    )
-  }
-
-  function handleAddCombo(combo: ComboDTO) {
-    if (!ensureCustomer()) return
-    const replaceCart = askReplaceCart()
-    if (replaceCart === null) return
-    comboMutation.mutate({ comboId: combo.id, quantity: 1, replaceCart })
+  function openItem(itemId: number) {
+    recordItemView(itemId)
+    setSelection({ restaurantId, itemId })
   }
 
   if (loadingInfo) return <LoadingSkeleton />
@@ -176,7 +98,7 @@ export default function RestaurantDetail() {
     : (highlightedCatId ?? menu?.categories[0]?.id ?? null)
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-6">
+    <div className={isOpen ? "mx-auto max-w-4xl" : "fe-closed mx-auto max-w-4xl"}>
 
       {/* Back */}
       <Link to="/restaurants" className="mb-4 inline-flex items-center gap-1 text-sm text-gray-500 hover:text-orange-500">
@@ -203,10 +125,10 @@ export default function RestaurantDetail() {
           />
         )}
         <div className="flex-1">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-xl font-bold text-gray-900">{restaurant.name}</h1>
             <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${isOpen ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600'}`}>
-              {isOpen ? 'Đang mở' : 'Đã đóng'}
+              {isOpen ? 'Đang mở' : restaurant.openStatus === 'TEMP_CLOSED' ? 'Tạm đóng cửa' : 'Quán đóng cửa'}
             </span>
           </div>
 
@@ -272,6 +194,7 @@ export default function RestaurantDetail() {
       <div className="mt-6">
         <h2 className="text-lg font-bold text-gray-900">Thực đơn</h2>
 
+        {menuError && <p role="alert">Không tải được thực đơn. <button className="underline" onClick={() => void reloadMenu()}>Thử lại</button></p>}
         {loadingMenu && (
           <div className="mt-4 space-y-3">
             {Array.from({ length: 4 }).map((_, i) => (
@@ -284,8 +207,8 @@ export default function RestaurantDetail() {
           <ComboSection
             combos={menu.combos ?? []}
             menu={menu}
-            adding={comboMutation.isPending || addMutation.isPending}
-            onAdd={handleAddCombo}
+            adding={!isOpen || busy}
+            onAdd={combo => submit({ comboId: combo.id, quantity: 1 })}
           />
         )}
 
@@ -321,10 +244,9 @@ export default function RestaurantDetail() {
                     <MenuItemCard
                       key={item.id}
                       item={item}
-                      adding={addMutation.isPending || comboMutation.isPending}
+                      adding={!isOpen || busy}
                       highlighted={item.id === highlightItemId}
-                      onView={() => recordItemView(item.id)}
-                      onAdd={() => handleAdd(item)}
+                      onView={() => openItem(item.id)}
                     />
                   ))}
                 </div>
@@ -334,21 +256,13 @@ export default function RestaurantDetail() {
       </div>
 
       {/* Lỗi khi thêm món (món hết, quán đóng...) và thanh giỏ hàng của quán này */}
-      {cartError && !pickingItem && <p className="mt-4 rounded bg-red-50 p-2 text-sm text-red-700">{cartError}</p>}
-      {pickingItem && (
-        <OptionPicker
-          item={pickingItem}
-          busy={addMutation.isPending}
-          error={cartError}
-          onCancel={() => {
-            setPickingItem(null)
-            setCartError(null)
-          }}
-          onConfirm={(optionIds) => addToCart(pickingItem, optionIds)}
-        />
+      {cartError && <p role="alert" className="mt-4 rounded bg-red-50 p-2 text-sm text-red-700">{cartError}</p>}
+      {selection?.restaurantId === restaurantId && (
+        <ProductDetailModal restaurantId={restaurantId} itemId={selection.itemId}
+          onClose={() => setSelection(null)} onAdded={() => setSelection(null)} />
       )}
       {cart && cart.restaurantId === restaurantId && cart.itemCount > 0 && (
-        <div className="sticky bottom-20 2xl:bottom-4 mt-6 flex items-center justify-between rounded-xl bg-orange-600 px-4 py-3 text-white shadow-lg">
+        <div className="mt-6 flex flex-wrap gap-2 items-center justify-between rounded-xl bg-orange-600 px-4 py-3 text-white shadow-lg">
           <span>
             🛒 {cart.itemCount} phần · {cart.subtotal.toLocaleString('vi-VN')}đ
           </span>
@@ -368,28 +282,15 @@ function MenuItemCard({
   adding,
   highlighted,
   onView,
-  onAdd,
 }: {
   item: MenuItemDTO
   adding: boolean
   highlighted: boolean
   onView: () => void
-  onAdd: () => void
 }) {
-  const [expanded, setExpanded] = useState(highlighted)
-  const hasOptions = item.optionGroups.length > 0
-
-  function toggleDetail() {
-    const next = !expanded
-    setExpanded(next)
-    if (next) {
-      onView()
-    }
-  }
-
   return (
     <div
-      className={`flex gap-3 rounded-xl border p-3 ${
+      className={`flex gap-3 rounded-xl border p-3 min-w-0 ${
         !item.isAvailable
           ? 'border-gray-100 bg-gray-50 opacity-60'
           : highlighted
@@ -400,7 +301,7 @@ function MenuItemCard({
       {/* Ảnh món */}
       <button
         type="button"
-        onClick={toggleDetail}
+        onClick={onView}
         className="h-20 w-20 flex-shrink-0 overflow-hidden rounded-lg bg-gray-100 text-left"
       >
         {item.imageUrl ? (
@@ -416,7 +317,7 @@ function MenuItemCard({
           <div className="flex items-start justify-between gap-2">
             <button
               type="button"
-              onClick={toggleDetail}
+              onClick={onView}
               className="text-left font-medium text-gray-900 hover:text-orange-600"
             >
               {item.name}
@@ -426,61 +327,26 @@ function MenuItemCard({
             )}
           </div>
           {item.description && (
-            <p className={`mt-0.5 text-xs text-gray-500 ${expanded ? '' : 'line-clamp-2'}`}>{item.description}</p>
+            <p className="mt-0.5 text-xs text-gray-500 line-clamp-2">{item.description}</p>
           )}
-          {/* Chi tiết / Tùy chọn */}
-          {(hasOptions || item.description) && (
-            <button
-              type="button"
-              onClick={toggleDetail}
-              className="mt-1 text-xs text-orange-500 hover:underline"
-            >
-              {expanded ? '▲ Thu gọn' : hasOptions ? '▼ Xem tùy chọn' : '▼ Xem chi tiết'}
-            </button>
-          )}
-          {expanded && hasOptions && (
-            <div className="mt-2 space-y-2">
-              {item.optionGroups.map(og => (
-                <OptionGroupView key={og.id} group={og} />
-              ))}
-            </div>
-          )}
+          <button type="button" onClick={onView} className="text-xs text-orange-700 hover:underline">
+            {item.optionGroups.length ? 'Xem tùy chọn' : 'Xem chi tiết'}
+          </button>
         </div>
 
         {/* Giá + nút thêm */}
-        <div className="mt-2 flex items-center justify-between">
+        <div className="mt-2 flex flex-wrap gap-1 items-center justify-between">
           <span className="font-semibold text-orange-600">
             {item.price.toLocaleString('vi-VN')}đ
           </span>
           <button
-            onClick={onAdd}
+            onClick={onView}
             disabled={!item.isAvailable || adding}
             className="rounded-full bg-orange-500 px-3 py-1 text-sm font-medium text-white hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-40"
           >
             + Thêm
           </button>
         </div>
-      </div>
-    </div>
-  )
-}
-
-// ── OptionGroupView ───────────────────────────────────────────────────────
-
-function OptionGroupView({ group }: { group: OptionGroupDTO }) {
-  return (
-    <div className="rounded-lg bg-gray-50 p-2">
-      <p className="text-xs font-medium text-gray-700">
-        {group.name}
-        {group.isRequired && <span className="ml-1 text-red-500">*</span>}
-      </p>
-      <div className="mt-1 flex flex-wrap gap-1">
-        {group.options.map(opt => (
-          <span key={opt.id} className={`rounded-full border px-2 py-0.5 text-xs ${opt.isAvailable ? 'border-gray-300 text-gray-600' : 'border-gray-200 text-gray-400 line-through'}`}>
-            {opt.name}
-            {opt.extraPrice > 0 && ` +${opt.extraPrice.toLocaleString('vi-VN')}đ`}
-          </span>
-        ))}
       </div>
     </div>
   )
