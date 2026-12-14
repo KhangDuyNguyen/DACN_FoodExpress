@@ -1,13 +1,13 @@
 # Food Express • Chạy nhánh tích hợp V2
 
-Candidate Goal 2 dùng feature/an-product-completion, phát triển từ feature/an-production-v2 tại 189444a. Các hướng dẫn tuần trước và docker-compose.yml ở root vẫn được giữ để đối chiếu. Không dùng cấu hình VPS cho môi trường cá nhân.
+Candidate Goal 3 dùng feature/an-final-release, từ Goal 2 b66dc2e. Các hướng dẫn tuần trước và docker-compose.yml ở root vẫn được giữ để đối chiếu. Không dùng cấu hình VPS cho môi trường cá nhân.
 
 ## 1. Kiểm tra nguồn
 
 Dùng PowerShell 5.1 trở lên, Git, Docker Desktop Linux containers, JDK 21 với JAVA_HOME, Python 3.12, Node 22.14+ hoặc 24 và npm. Android cần SDK 36 và emulator API 26 trở lên. Dùng máy cá nhân, terminal mới, không nạp ENV dự án khác. Các lệnh tải thư viện từ registry cần Internet trong lần đầu. Khi đã có cache dùng Maven và Gradle offline, npm ci --offline.
 
 ```powershell
-git clone --branch feature/an-product-completion --single-branch https://github.com/KhangDuyNguyen/DACN_FoodExpress.git FoodExpress-Team
+git clone --branch feature/an-final-release --single-branch https://github.com/KhangDuyNguyen/DACN_FoodExpress.git FoodExpress-Team
 Set-Location FoodExpress-Team
 git config core.hooksPath .githooks
 git rev-parse HEAD
@@ -30,7 +30,7 @@ $env:MYSQL_DATABASE='fooddelivery'
 $env:MYSQL_USER='team_app'
 $env:MYSQL_ROOT_PASSWORD=New-FoodExpressTestSecret
 $env:MYSQL_PASSWORD=New-FoodExpressTestSecret
-docker run --rm -d --name $testDb --tmpfs /var/lib/mysql:rw,size=600m -p 127.0.0.1:13326:3306 -e MYSQL_DATABASE -e MYSQL_USER -e MYSQL_ROOT_PASSWORD -e MYSQL_PASSWORD mysql:8.4 --event-scheduler=OFF
+docker run --rm -d --name $testDb --tmpfs /var/lib/mysql:rw,size=600m -p 127.0.0.1:13326:3306 -e MYSQL_DATABASE -e MYSQL_USER -e MYSQL_ROOT_PASSWORD -e MYSQL_PASSWORD mysql:8.4 --event-scheduler=OFF --default-time-zone=+07:00
 if ($LASTEXITCODE -ne 0) { throw 'Không mở Backend nếu DB test chưa chạy' }
 $ready=$false
 for ($i=0; $i -lt 90; $i++) {
@@ -93,7 +93,7 @@ $env:NODE_OPTIONS='--dns-result-order=ipv4first'
 npm run dev -- --host 127.0.0.1 --strictPort
 ```
 
-Mở http://127.0.0.1:5173. Vite chuyển /api và /ws tới localhost:8080. Kiểm tra /health tại 8000, /api/health tại 8080 và 5173, rồi /api/restaurants. Không bật thanh toán hay bản đồ thật. Bộ ảnh nằm tại web/public/catalog. Seed mặc định không chứa mapping catalog của DB website. Không restore DB website để lấy mapping.
+Mở http://127.0.0.1:5173 hoặc http://localhost:5173. Chọn một origin cho cả phiên vì bộ nhớ đăng nhập của hai origin tách biệt. Nếu máy có APP_CORS_ALLOWED_ORIGINS, cấu hình local cần có cả hai giá trị phân tách bằng dấu phẩy. Production vẫn chỉ cho phép domain đã duyệt. Vite chuyển /api và /ws tới localhost:8080. Kiểm tra /health tại 8000, /api/health tại 8080 và 5173, rồi /api/restaurants. Không bật thanh toán hay bản đồ thật. Bộ ảnh nằm tại web/public/catalog. Seed mặc định không chứa mapping catalog của DB website. Không restore DB website để lấy mapping.
 
 ```powershell
 # Terminal mới tại root
@@ -133,3 +133,10 @@ Stub nhận POST /reverse gồm lat, lng và trả JSON có addressLine từ d�
 Banner phụ thuộc menu và quán hiện có. Ảnh mặt tiền tạm dùng ảnh cover của catalog theo tên file logo. Clone mới có 32 ảnh nhưng dữ liệu seed không tương đương catalog trên VPS. Không nhập dump để tạo dữ liệu minh họa. Không đặt khóa client thật khi kiểm thử offline. Khi thử màn hình chọn điểm bằng trình duyệt, chặn request đi ngoài loopback hoặc dùng tài nguyên bản đồ nội bộ.
 
 Kiểm thử guard TLS offline từ root bằng `python -B -m unittest discover -s tools/renewal`. Đây là bản adapter dành cho đợt vận hành đã duyệt riêng, chưa nối cron. Không chạy Certbot khi dựng môi trường nhóm.
+
+## 9. Candidate Goal 3
+
+- Không dùng MySQL 13326 đang phục vụ test thủ công để seed. Làm theo [hướng dẫn catalog](../../tools/catalog/README.md) cho DB mới 13327. Cần JAR Backend tương ứng, JDK 21 và Docker Desktop. Chạy backend riêng trên 18083 nếu dùng trực tiếp, hoặc proxy /api và /ws qua cùng origin Web. Không để Vite của candidate trỏ nhầm 8080 nếu đang dùng hai bộ cùng lúc.
+- DB mới dùng +07:00. Không đổi múi giờ trên DB cũ có DATETIME hoặc cộng thêm giờ bằng SQL. Timestamp đơn hàng và ETA không offset trong JSON mang giờ Việt Nam. Giá trị có offset được chuyển đúng một lần tại client.
+- Driver Debug có thể dùng -PfoodexpressApiBaseUrl=http://10.0.2.2:15173/api/ nếu staging Web 15173 đã proxy cả API và ảnh. Với cặp port 8080 và 5173 trên emulator, riêng ảnh /catalog/ tải từ 5173. Không dùng HTTP cho Release.
+- Không đưa tài khoản test, private ENV, APK, báo cáo chứa dữ liệu cá nhân hoặc DB vào Git. Không gửi provider thật. Giữ Reverse OFF. Khởi tạo 9 quán chỉ là fixture local, không phải gói thay đổi dữ liệu production.

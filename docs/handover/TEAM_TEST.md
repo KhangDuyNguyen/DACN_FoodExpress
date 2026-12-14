@@ -71,3 +71,11 @@ Dùng đúng MySQL mới từ 15 migration, Backend profile local và AI local m
 - [ ] Dispatch Lab chỉ mô phỏng. Thử kéo điểm, đổi trạng thái, chỉnh sai tổng trọng số, reset, đồng điểm và cooldown. Không tạo đơn hay gọi provider. Chạy DispatchParityTest và web/src/pages/admin/dispatchSimulation.spec.ts với cùng fixture.
 - [ ] Driver nhận/từ chối/hết hạn, GPS giả lập mới/cũ, reconnect. Đo riêng điện thoại thật, FCM, chạy nền và chuyển 4G trong Goal 3.
 - [ ] Dùng 320, 360, 390, 414, 768 và 1440 px. Kiểm tra cuộn, popup, focus, giảm chuyển động, header và bàn phím. Không tính stub là kết quả provider thật.
+
+## Master Goal 3 • Nghiệm thu candidate cách ly
+
+1. Customer thử đăng nhập riêng từ cả hai host local cổng 5173. Đối chiếu session, ngày, giờ đặt và ETA qua 00:00 theo Việt Nam. Thử cả trình duyệt khác múi giờ. Banner giữ nguyên khi lọc, reduced motion dừng tự chuyển. Kiểm tra 9 quán, 8 cuisine, 66 món và 4 combo khi dùng fixture Goal 3. Khám phá tải theo yêu cầu. Số gợi ý có thể dưới 8 và phải khớp API.
+2. Merchant kiểm tra chỉ quán mình quản lý, ảnh, trạng thái, topping, lịch sử và doanh thu. Cơm thịt kho + rau + trứng = 52.000đ, hai phần 104.000đ chưa phí. Khác quán cần xác nhận. Đóng quán hoặc hết hàng phải chặn đặt.
+3. Driver dùng ba tài khoản thử riêng. Kiểm tra quyền, offline, GPS cũ, lời mời từ chối, chờ hết hạn, nhận, lấy món, giao COD, trở về sẵn sàng và thu nhập 80% phí gốc. Đối chiếu ảnh trong chi tiết. Trước giao lấy vị trí 5s/gửi 20s, DELIVERING 2s/2s. Không chỉnh tần suất.
+4. Admin xem ba tab Giám sát. Kiểm tra GPS thiếu, cũ, camera, polling, dữ liệu quyết định và kết quả mời. Lab không ghi đơn hoặc gọi provider. So sánh MESSAGE trên topic vị trí với đơn và bản tin Driver thật hoặc mô phỏng có nhãn.
+5. Chạy regression và profile mạng như CI, giữ lý do skip. Ghi riêng emulator, thiết bị thật, API staging và production. Chưa có duyệt thiết bị, provider, cutover hoặc signing thì đánh dấu BLOCKED/NOT RUN cho phần tương ứng. Bảo toàn Customer Android.
