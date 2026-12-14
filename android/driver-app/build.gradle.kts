@@ -31,8 +31,8 @@ android {
         applicationId = "vn.hutech.foodexpress.driver"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1.0"
         testInstrumentationRunner = "vn.hutech.foodexpress.driver.offer.OfferUiInstrumentation"
         if (driverFirebase.values.all { it.isNotEmpty() }) {
             driverFirebase.forEach { (resource, value) -> resValue("string", resource, value) }
@@ -44,7 +44,20 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    buildTypes {
+        debug {
+            // Optional development port when catalog assets are served by Vite.
+            val port = providers.gradleProperty("driverCatalogPort").orNull
+            require(port == null || port.toIntOrNull() in 1..65535) { "Invalid driverCatalogPort" }
+            buildConfigField("int", "CATALOG_PORT", port?.toInt()?.toString() ?: "-1")
+        }
+        release {
+            buildConfigField("int", "CATALOG_PORT", "-1")
+        }
+    }
+
     buildFeatures {
+        buildConfig = true
         compose = true
     }
 }
