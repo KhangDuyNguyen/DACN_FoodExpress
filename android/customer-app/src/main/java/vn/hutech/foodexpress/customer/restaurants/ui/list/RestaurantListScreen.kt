@@ -115,10 +115,11 @@ fun RestaurantListScreen(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.White),
             )
         },
-        floatingActionButton = {
+        bottomBar = {
             if (onAssistantClick != null) {
                 androidx.compose.material3.ExtendedFloatingActionButton(
                     onClick = onAssistantClick,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                     containerColor = Orange,
                     contentColor = Color.White,
                 ) { Text("🤖 Trợ lý chọn món", fontWeight = FontWeight.SemiBold) }
@@ -141,7 +142,7 @@ fun RestaurantListScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 12.dp),
-                    placeholder = { Text("Tìm tên quán...") },
+                    placeholder = { Text("Tìm quán hoặc món...") },
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
