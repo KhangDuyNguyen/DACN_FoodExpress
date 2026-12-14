@@ -1,12 +1,15 @@
 import {displayTime as time, gpsAge} from './monitorTime'
 import "./DriverPins.css"
 import { useLayoutEffect, useEffect, useRef, useState } from 'react'
-import { Alert, Card, Empty, Select, Tag, Typography } from 'antd'
+import { Alert, Empty, Select, Tag } from 'antd'
+import DispatchLab from './DispatchLab'
+import { ScoreTable } from './ScoreTable'
+import type { Entry } from './dispatchSimulation'
+import './Dispatch.css'
 import { api } from '../../api/client'
 import type { Map as StreetMap, Marker } from '@vietmap/vietmap-gl-js'
 
 type Driver = { id:number; online:boolean; state:string; stale:boolean; lat:number|null; lng:number|null; updated:string|null; orderId:number|null; code:string|null }
-type Entry = { driverId:number; reason:string; invited:boolean; rank:number|null; km:number|null; total:number|null; neutral:boolean; points:{distance:number;completion:number;acceptance:number;rating:number}|null }
 type Round = { offerId:number|null; orderId:number; at:string; winner:number|null; entries:Entry[] }
 type View = { now:string; drivers:Driver[]; decisions:Round[]; outcomes:{id:number;status:string;respondedAt:string|null;expiresAt:string|null}[] }
 const labels:Record<string,string> = {
@@ -92,10 +95,10 @@ function FleetMap({drivers, select, focus,selected,now}:{selected?:number;now:st
    if(!map)return
    let cancelled=false
    const valid=drivers.filter(located)
-   setHover(id=>valid.some(d=>d.id===id)?id:undefined)
    pins.current.forEach((pin,id)=>{if(!valid.some(d=>d.id===id)){pin.remove();pins.current.delete(id)}})
    sdk().then(({default:gl})=>{
      if(cancelled)return
+     setHover(id=>valid.some(d=>d.id===id)?id:undefined)
      const bounds=new gl.LngLatBounds()
      for(const d of valid){
        const position:[number,number]=[d.lng!,d.lat!]
@@ -126,84 +129,182 @@ function FleetMap({drivers, select, focus,selected,now}:{selected?:number;now:st
    <div ref={container} style={{height:400}}/>
    {map&&detail&&<PinCard driver={detail} now={now} map={map} close={()=>select(undefined)}/>}
    {map&&hint&&!detail&&<PinCard driver={hint} now={now} map={map}/>}
- </div><button disabled={!map} onClick={()=>{fitted.current=false;requestFit(n=>n+1)}}>Xem tất cả vị trí</button></>
+ </div><button disabled={!map||!drivers.some(located)} onClick={()=>{fitted.current=false;requestFit(n=>n+1)}}>Xem tất cả vị trí</button></>
+}
+
+const tabs = [
+  { id:'live', name:'Trực tuyến' },
+  { id:'explain', name:'Giải thích gán đơn' },
+  { id:'lab', name:'Dispatch Lab' },
+] as const
+type Tab = typeof tabs[number]['id']
+const filters = {
+  ALL:'Tất cả', ONLINE:'Trực tuyến', READY:'Sẵn sàng', OFFER:'Chờ phản hồi', BUSY:'Đang giao',
+  STALE:'GPS cũ', MISSING:'Thiếu vị trí',
+}
+type Filter = keyof typeof filters
+
+function matches(d:Driver, filter:Filter) {
+  switch(filter){
+    case 'ALL': return true
+    case 'ONLINE': return d.online
+    case 'STALE': return located(d) && d.stale
+    case 'MISSING': return !located(d)
+    default: return d.state === filter
+  }
+}
+
+function Live({view,explain}:{view?:View;explain:(orderId:number)=>void}) {
+  const [filter,setFilter]=useState<Filter>('ALL')
+  const [query,setQuery]=useState('')
+  const [selected,select]=useState<number>()
+  const [focus,setFocus]=useState<Focus>()
+  const all=view?.drivers??[]
+  const drivers=all.filter(d=>matches(d,filter) && String(d.id).includes(query.trim().replace(/^#/u,'')))
+  const current=drivers.find(d=>d.id===selected)
+  function changeFilter(k:Filter){
+    setFilter(k)
+    select(undefined)
+    setFocus(undefined)
+  }
+  return <>
+    <div className="dispatch-stats">
+      {(Object.keys(filters) as Filter[]).filter(k=>k!=='ALL').map(k=>
+        <button key={k} aria-pressed={k===filter} onClick={()=>changeFilter(k===filter?'ALL':k)}>
+          <span>{filters[k]}</span><b style={{color:colors[k]??'#475569'}}>{view?all.filter(d=>matches(d,k)).length:'—'}</b>
+        </button>)}
+    </div>
+    <div className="dispatch-panel">
+      <div className="dispatch-tools">
+        <label>Lọc tài xế<select value={filter} onChange={e=>changeFilter(e.target.value as Filter)}>
+          {Object.entries(filters).map(([k,label])=><option key={k} value={k}>{label}</option>)}
+        </select></label>
+        <label>Tìm mã tài xế<input type="search" placeholder="VD: #15" value={query}
+          onChange={e=>{setQuery(e.target.value);select(undefined);setFocus(undefined)}}/></label>
+        <button className="dispatch-button" onClick={()=>{setQuery('');changeFilter('ALL')}}>Bỏ lọc</button>
+      </div>
+      <ul className="fe-driver-legend" aria-label="Chú thích màu tài xế">
+        {['READY','OFFER','BUSY','STALE'].map(k=><li key={k}><i style={{background:colors[k]??'#64748b'}}/>{filters[k as Filter]}</li>)}
+      </ul>
+      <FleetMap selected={selected} now={view?.now??''} focus={focus} drivers={drivers} select={select}/>
+      {view&&!drivers.some(located)&&<p>Không có vị trí hợp lệ để hiển thị trong danh sách này.</p>}
+      {current&&(!key||!located(current))&&<Alert type="info" message={'Tài xế #'+current.id+' · '+job(current)+' · '+(located(current)?gpsAge(current.updated,view!.now):'Chưa có vị trí hiển thị')+' · '+(current.code??'Không có đơn')}/>}
+    </div>
+    <div className="dispatch-panel">
+      <h3>Danh sách tài xế {view&&'('+drivers.length+')'}</h3>
+      <p>Tài xế ngoại tuyến chỉ xuất hiện khi còn đơn. Vị trí có thể bị ẩn do trạng thái tài khoản.</p>
+      {!drivers.length&&<Empty description={!view?'Chưa có dữ liệu':!all.length?'Chưa có tài xế trực tuyến hoặc đang giao':'Không có tài xế phù hợp'}/>}
+      {drivers.map(d=><div key={d.id} className="dispatch-driver">
+        <button aria-pressed={selected===d.id} onClick={()=>{select(d.id);setFocus(located(d)?{lat:d.lat!,lng:d.lng!}:undefined)}}>Tài xế #{d.id}</button>
+        <Tag color={color(d)}>{job(d)}</Tag>
+        {!d.online&&'Ngoại tuyến'}
+        <span>{!located(d)?'Chưa có vị trí hiển thị':(d.stale?'GPS cũ · ':'GPS · ')+gpsAge(d.updated,view!.now)}</span>
+        {d.orderId&&view?.decisions.some(x=>x.orderId===d.orderId)
+          ?<button onClick={()=>explain(d.orderId!)}>{d.code??'Đơn #'+d.orderId} · Xem lý do</button>:d.code}
+      </div>)}
+    </div>
+  </>
+}
+
+const roundId = (round:Round) => round.at + '/' + (round.offerId ?? 'none')
+function Explain({view,order,setOrder}:{view?:View;order?:number;setOrder:(id?:number)=>void}){
+  const [picked,setPicked]=useState<string>()
+  const rounds=view?.decisions??[]
+  const orders=[...new Set(rounds.map(x=>x.orderId))]
+  const selectedOrder=order??orders[0]
+  const history=rounds.filter(x=>x.orderId===selectedOrder)
+  const round=picked?history.find(r=>roundId(r)===picked):history[0]
+  const outcomes=new Map(view?.outcomes.map(o=>[o.id,o]))
+  const outcome=round?.offerId!=null?outcomes.get(round.offerId):undefined
+  const previous=round?history[history.indexOf(round)+1]:undefined
+  const last=previous?.offerId!=null?outcomes.get(previous.offerId):undefined
+  return <section className="dispatch-panel">
+    <h3>Quyết định gán đơn</h3>
+    <p>Hiển thị 20 lượt gần nhất trên toàn hệ thống. Máy chủ giữ tối đa 100 lượt trong bộ nhớ và mất lịch sử khi khởi động lại. Điểm là dữ liệu tại lúc xét, trạng thái lời mời được cập nhật riêng.</p>
+    {!rounds.length?<Empty description="Chưa có quyết định trong bộ nhớ"/>:<>
+      <div className="dispatch-tools">
+        <label>Tìm đơn<Select showSearch optionFilterProp="label" value={selectedOrder} style={{width:180,maxWidth:'100%'}}
+          aria-label="Tìm đơn" onChange={id=>{setOrder(id);setPicked(undefined)}}
+          options={orders.map(value=>({value,label:'Đơn #'+value}))}/></label>
+        <label>Lượt xét<select disabled={!history.length} value={picked??''}
+          onChange={e=>{setPicked(e.target.value||undefined);setOrder(selectedOrder)}}>
+          <option value="">Mới nhất</option>
+          {history.map(r=><option key={roundId(r)} value={roundId(r)}>{time(r.at)} · {r.offerId?'Mời #'+r.offerId:'Không mời'}</option>)}
+        </select></label>
+      </div>
+      {!round?<Alert showIcon type="warning" message="Lượt xét đã ra khỏi 20 lượt gần nhất. Hãy chọn lại đơn hoặc lượt xét."/>:<>
+        <div className="dispatch-summary">
+          <p>{time(round.at)} · Đơn #{round.orderId}</p>
+          <h3>{round.winner!=null?'Mời tài xế #'+round.winner:'Không phát lời mời'}</h3>
+          {round.winner!=null && <p>Ứng viên đầu tiên qua kiểm tra lại. {outcome?.status==='ACCEPTED'
+            ? 'Tài xế #'+round.winner+' đã nhận đơn.'
+            : 'Chưa có xác nhận nhận đơn ở lượt này.'}</p>}
+          {last&&(last.status==='EXPIRED'||last.status==='REJECTED')&&
+            <p>Lời mời trước #{last.id} · {labels[last.status]}. Xét lại các ứng viên ở lượt này.</p>}
+        </div>
+        <p>Ưu tiên người chưa được mời, sau đó điểm cao hơn, khoảng cách ngắn hơn và mã tài xế nhỏ hơn. Dưới 10 đơn dùng điểm mặc định cho ba chỉ số ngoài khoảng cách.</p>
+        <ScoreTable entries={round.entries}/>
+      </>}
+      <h3>Lịch sử lời mời</h3>
+      {history.map(r=>{
+        const o=r.offerId!=null?outcomes.get(r.offerId):undefined
+        const at=o?.status==='EXPIRED'?o.expiresAt:o?.respondedAt
+        return <button type="button" className="dispatch-timeline" key={roundId(r)} aria-pressed={round===r}
+          onClick={()=>{setOrder(selectedOrder);setPicked(roundId(r))}}>
+          <span>{time(r.at)}</span><b>{r.offerId?'Lời mời #'+r.offerId+' → Tài xế #'+r.winner:'Không có lời mời'}</b>
+          {o?<Tag color={o.status==='ACCEPTED'?'green':'default'}>{labels[o.status]??o.status}{at?' · '+time(at):''}</Tag>:r.offerId?'Chưa có kết quả':null}
+        </button>
+      })}
+    </>}
+  </section>
+}
+
+function MonitorData({tab,changeTab}:{tab:'live'|'explain';changeTab:(tab:Tab)=>void}){
+  const [view,setView]=useState<View>()
+  const [lost,setLost]=useState(false)
+  const [order,setOrder]=useState<number>()
+  useEffect(()=>{
+    let disposed=false, pending=false
+    let timer:number|undefined, controller:AbortController|undefined
+    async function poll(){
+      if(disposed||document.hidden||pending)return
+      pending=true
+      const request=new AbortController()
+      controller=request
+      try{
+        const res=await api.get<View>('/admin/driver-monitoring',{signal:request.signal,timeout:4500})
+        if(!disposed&&!request.signal.aborted){setView(res.data);setLost(false)}
+      }catch{if(!disposed&&!request.signal.aborted){setLost(true);setView(undefined)}}
+      finally{
+        pending=false
+        if(!disposed&&!document.hidden)timer=window.setTimeout(poll,request.signal.aborted?0:5000)
+      }
+    }
+    function visibility(){clearTimeout(timer);if(document.hidden){controller?.abort();setView(undefined)}else void poll()}
+    document.addEventListener('visibilitychange',visibility)
+    void poll()
+    return ()=>{disposed=true;controller?.abort();clearTimeout(timer);document.removeEventListener('visibilitychange',visibility)}
+  },[])
+  return <>
+    <div role="status">{view?'Cập nhật '+time(view.now)+' · Tự làm mới sau 5 giây':lost?'Chưa có dữ liệu mới':'Đang kết nối…'}</div>
+    {lost&&<Alert type="warning" showIcon message="Mất kết nối. Đã ẩn vị trí và đang thử lại."/>}
+    {tab==='live'?<Live view={view} explain={id=>{setOrder(id);changeTab('explain')}}/>:
+      <Explain view={view} order={order} setOrder={setOrder}/>}
+  </>
 }
 
 export default function DriverMonitor(){
- const [view,setView]=useState<View>()
- const [lost,setLost]=useState(false)
- const [filter,setFilter]=useState('ALL')
- const [selected,select]=useState<number>()
- const [focus,setFocus]=useState<Focus>()
- const [order,setOrder]=useState<number>()
- useEffect(()=>{
-   let disposed=false, pending=false
-   let timer:number|undefined, controller:AbortController|undefined
-   async function poll(){
-     if(disposed||document.hidden||pending)return
-     pending=true
-     controller=new AbortController()
-     try{
-       const res=await api.get<View>('/admin/driver-monitoring',{signal:controller.signal,timeout:4500})
-       if(!disposed&&!controller.signal.aborted){setView(res.data);setLost(false)
-         select(id=>res.data.drivers.some(d=>d.id===id)?id:undefined)}
-     }catch{if(!disposed&&!controller.signal.aborted){setLost(true);setView(undefined);select(undefined)}}
-     finally{pending=false;if(!disposed&&!document.hidden)timer=window.setTimeout(poll,5000)}
-   }
-   function visibility(){clearTimeout(timer);if(document.hidden){controller?.abort();setView(undefined)}else void poll()}
-   document.addEventListener('visibilitychange',visibility)
-   void poll()
-   return ()=>{disposed=true;controller?.abort();clearTimeout(timer);document.removeEventListener('visibilitychange',visibility)}
- },[])
- const all=view?.drivers??[]
- const filters=[['ALL','Tất cả'],['ONLINE','Trực tuyến'],...['READY','OFFER','BUSY','GPS'].map(k=>[k,labels[k]])]
- const match=(d:Driver,k:string)=>k==='ALL'||(k==='ONLINE'?d.online:k==='GPS'?d.stale:k===d.state)
- const drivers=all.filter(d=>match(d,filter))
- const current=drivers.find(d=>d.id===selected)
- const rounds=view?.decisions??[]
- const selectedOrder=rounds.some(x=>x.orderId===order)?order:rounds[0]?.orderId
- const history=rounds.filter(x=>x.orderId===selectedOrder)
- function transition(i:number){
-   const previous=history[i+1]
-   if(!previous?.offerId)return null
-   const status=view?.outcomes.find(o=>o.id===previous.offerId)?.status
-   if(status!=='EXPIRED' && status!=='REJECTED')return null
-   return <p>Lời mời trước #{previous.offerId} · {labels[status]}. Xét lại các ứng viên ở lượt này.</p>
- }
- function outcome(round:Round){
-   const result=view?.outcomes.find(o=>o.id===round.offerId)
-   if(!result)return null
-   const at=result.status==='EXPIRED'?result.expiresAt:result.respondedAt
-   return <Tag style={{marginLeft:8}}>{labels[result.status]??result.status}{at?' · '+time(at):''}</Tag>
- }
- return <section style={{display:'grid',gridTemplateColumns:'minmax(0,1fr)',gap:16}}>
-   <header><Typography.Title level={3}>Giám sát tài xế</Typography.Title>
-   <Typography.Text type="secondary">{view?'Cập nhật '+time(view.now)+' · Tự làm mới sau 5 giây':lost?'Chưa có dữ liệu mới':'Đang kết nối…'}</Typography.Text></header>
-   {lost&&<Alert type="warning" showIcon message="Mất kết nối. Đã ẩn vị trí và đang thử lại."/>}
-   <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(140px,1fr))',gap:12}}>
-   {filters.slice(1).map(([k,label])=><Card key={k} size="small"><span>{label}</span><div style={{color:colors[k]??'#475569',fontSize:28,fontWeight:700}}>{view?all.filter(d=>match(d,k)).length:'—'}</div></Card>)}</div>
-   <ul className="fe-driver-legend" aria-label="Chú thích màu tài xế">
-     {['READY','OFFER','BUSY','GPS'].map(k=><li key={k}><i style={{background:colors[k]??'#64748b'}}/>{labels[k]}</li>)}
-   </ul>
-   <FleetMap selected={selected} now={view?.now??''} focus={focus} drivers={drivers} select={select}/>
-   {current&&(!key||!located(current))&&<Alert type="info" message={'Tài xế #'+current.id+' · '+labels[current.state]+(current.stale?' · GPS cũ hoặc thiếu':'')+' · GPS '+time(current.updated)+' · '+(current.code??'Không có đơn')}/>}
-   <Card title="Danh sách tài xế">
-   <Select aria-label="Lọc tài xế" value={filter} style={{width:220,maxWidth:"100%"}} onChange={k=>{setFilter(k);select(undefined)}} options={filters.map(([value,label])=>({value,label}))}/>
-   {!drivers.length&&<Empty description={view?'Không có tài xế phù hợp':'Chưa có dữ liệu'}/>}
-   {drivers.map(d=><div key={d.id} style={{padding:'12px 0',borderBottom:'1px solid #eee',display:'flex',gap:12,flexWrap:'wrap'}}>
-     <button onClick={()=>{select(d.id);setFocus(located(d)?{lat:d.lat!,lng:d.lng!}:undefined)}}>Tài xế #{d.id}</button>
-     <Tag color={color(d)}>{labels[d.state]}</Tag>{!d.online&&'Ngoại tuyến'}{d.stale&&d.state!=='GPS'&&'GPS cũ hoặc thiếu'}
-     <span>GPS {time(d.updated)}</span>
-     {d.orderId&&rounds.some(x=>x.orderId===d.orderId)?<a href="#decisions" onClick={()=>setOrder(d.orderId!)}>{d.code} · Xem lý do</a>:d.code}
-   </div>)}</Card>
-   <Card id="decisions" title="Quyết định gán đơn">
-   {!rounds.length?<Empty description="Chưa có quyết định trong bộ nhớ"/>:<>
-   <Select style={{width:210}} value={selectedOrder} onChange={setOrder} options={[...new Set(rounds.map(x=>x.orderId))].map(value=>({value,label:'Đơn #'+value}))}/>
-   <p>Ưu tiên người chưa được mời, sau đó điểm cao hơn, khoảng cách ngắn hơn và mã tài xế nhỏ hơn.</p>
-   {history.map((x,i)=><div key={i} style={{marginTop:18}}><strong>{time(x.at)} · {x.winner?'Mời tài xế #'+x.winner:'Không phát lời mời'}</strong>{outcome(x)}{transition(i)}
-   {x.entries.some(e=>e.driverId===x.winner && e.reason==='SELECTED')&&<p>Ứng viên đầu tiên qua kiểm tra lại theo thứ tự ưu tiên của lượt này.</p>}
-   {x.entries.map(e=><p key={e.driverId}>{e.rank?'Hạng '+e.rank+' · ':''}Tài xế #{e.driverId} · {e.points?'Đủ điều kiện khi chấm điểm':'Không được chấm điểm'} · {labels[e.reason]??e.reason} · {e.invited?'Đã mời':'Chưa mời'}
-   {e.points&&<> · {e.km?.toFixed(3)} km · {e.total?.toFixed(2)} điểm (gần {e.points.distance.toFixed(2)}, hoàn thành {e.points.completion}, nhận {e.points.acceptance.toFixed(2)}, sao {e.points.rating.toFixed(2)}) · {e.neutral?'Dưới 10 đơn, điểm mặc định':'Đủ lịch sử giao'}</>}</p>)}</div>)}</>}
-   </Card>
- </section>
+  const [tab,setTab]=useState<Tab>('live')
+  return <section className="dispatch-page">
+    <header>
+      <h2>Giám sát tài xế</h2>
+      <div className="dispatch-tabs" role="group" aria-label="Chế độ giám sát">
+        {tabs.map(t=><button key={t.id} aria-pressed={t.id===tab} onClick={()=>setTab(t.id)}>{t.name}</button>)}
+      </div>
+    </header>
+    {tab==='lab'?<>
+      <div className="dispatch-warning" role="status"><b>MÔ PHỎNG</b> · Thử quy tắc gán đơn trên dữ liệu giả lập. Không gửi lời mời hoặc thay đổi hệ thống thật.</div>
+      <DispatchLab/>
+    </>:<MonitorData tab={tab} changeTab={setTab}/>}
+  </section>
 }
