@@ -17,6 +17,9 @@ import okhttp3.RequestBody
 import okio.BufferedSink
 
 interface DriverOrderApi {
+    @GET("driver/orders/{id}/details")
+    suspend fun details(@Header("Authorization") authorization: String, @Path("id") orderId: Long): Response<DriverOrderDetailsDto>
+
     // Preserve presence: missing currentOrder is not a confirmed null.
     @GET("driver/orders/current")
     suspend fun current(@Header("Authorization") authorization: String): Response<DriverCurrentOrderDto>
@@ -27,6 +30,19 @@ interface DriverOrderApi {
 }
 
 data class DriverDeliveryRequest(val status: String)
+data class DriverOrderDetailsDto(val orderId: Long? = null, val orderStatus: String? = null,
+    val updatedAt: String? = null, val serverTime: String? = null, val payment: DriverOrderPaymentDto? = null,
+    val items: List<DriverOrderItemDto>? = null)
+data class DriverOrderPaymentDto(val currency: String? = null, val method: String? = null,
+    val status: String? = MISSING_NULLABLE_FIELD, val refundStatus: String? = MISSING_NULLABLE_FIELD,
+    val subtotal: java.math.BigDecimal? = null, val deliveryFee: java.math.BigDecimal? = null,
+    val discountAmount: java.math.BigDecimal? = null, val totalAmount: java.math.BigDecimal? = null,
+    val collectionStatus: String? = null, val amountToCollect: java.math.BigDecimal? = null)
+data class DriverOrderItemDto(val orderItemId: Long? = null, val menuItemId: Long? = null,
+    val name: String? = null, val quantity: Int? = null, val unitPrice: java.math.BigDecimal? = null,
+    val lineTotal: java.math.BigDecimal? = null, val imageUrl: String? = null, val note: String? = null,
+    val options: List<DriverOrderOptionDto>? = null)
+data class DriverOrderOptionDto(val name: String? = null, val extraPrice: java.math.BigDecimal? = null)
 data class DriverDeliveryDto(val id: Long? = null, val status: String? = null,
     val deliveredAt: String? = null)
 
@@ -61,7 +77,7 @@ object DriverOrderModule {
             .retryOnConnectionFailure(false).followRedirects(false).followSslRedirects(false)
             .addInterceptor { chain ->
                 val request = chain.request()
-                val body = requireNotNull(request.body())
+                val body = requireNotNull(request.body)
                 // Also prevent Retry-After follow-ups (408/503); explicit user replay creates a new Call/body.
                 val once = object : RequestBody() {
                     override fun contentType() = body.contentType()
@@ -69,10 +85,11 @@ object DriverOrderModule {
                     override fun isOneShot() = true
                     override fun writeTo(sink: BufferedSink) = body.writeTo(sink)
                 }
-                chain.proceed(request.newBuilder().method(request.method(), once).build())
+                chain.proceed(request.newBuilder().method(request.method, once).build())
             }.build())
             .build().create(DriverOrderApi::class.java)
         return object : DriverOrderApi {
+            override suspend fun details(authorization: String, orderId: Long) = reads.details(authorization, orderId)
             override suspend fun current(authorization: String) = reads.current(authorization)
             override suspend fun changeStatus(authorization: String, orderId: Long, request: DriverDeliveryRequest) =
                 writes.changeStatus(authorization, orderId, request)

@@ -79,6 +79,8 @@ fun DriverDashboardScreen(
     onEarnings: (() -> Unit)? = null,
     unreadNotifications: Int? = null,
     onNotifications: (() -> Unit)? = null,
+    avatarState: vn.hutech.foodexpress.driver.ui.profile.DriverAvatarState = vn.hutech.foodexpress.driver.ui.profile.DriverAvatarState(),
+    orderReadNotice: vn.hutech.foodexpress.driver.ui.order.DriverOrderNotice? = null,
 ) {
     val context = LocalContext.current
     var permissionRequested by rememberSaveable { mutableStateOf(false) }
@@ -175,8 +177,8 @@ fun DriverDashboardScreen(
                                 lineHeight = 19.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
-                    Image(painterResource(R.drawable.driver_profile_illustration), contentDescription = "Minh họa tài xế mặc định",
-                        modifier = Modifier.size(56.dp).clip(CircleShape), contentScale = ContentScale.Crop)
+                    vn.hutech.foodexpress.driver.ui.profile.DriverAvatar(
+                        vn.hutech.foodexpress.driver.ui.profile.rememberDriverAvatar(avatarState), Modifier.size(56.dp))
                 }
                 when {
                     state.sessionExpired || (profile == null && (state.loading || state.message == null)) -> {
@@ -196,7 +198,7 @@ fun DriverDashboardScreen(
                 }
                 Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     PositionCard(state, gpsAction, Modifier.weight(1f))
-                    ConnectionCard(state, showRefreshIndicator, refresh, Modifier.weight(1f))
+                    ConnectionCard(state, showRefreshIndicator, refresh, Modifier.weight(1f), orderReadNotice)
                 }
                 // This policy reminder is not a failure. Keep all real errors and unverified states visible.
                 val hideRoutineActiveNotice = state.messageFromDeliveryPolicy &&
@@ -353,16 +355,18 @@ private fun PositionCard(state: DriverDashboardUiState, onGpsAction: () -> Unit,
 }
 
 @Composable
-private fun ConnectionCard(state: DriverDashboardUiState, updating: Boolean, onRetry: () -> Unit, modifier: Modifier) {
+private fun ConnectionCard(state: DriverDashboardUiState, updating: Boolean, onRetry: () -> Unit, modifier: Modifier,
+    orderReadNotice: vn.hutech.foodexpress.driver.ui.order.DriverOrderNotice?) {
     // These are request results, not an Internet/presence detector.
     val failed = state.networkReconnecting || state.statusUnknown || (state.messageIsError && !state.messageFromDeliveryPolicy)
     val title = when {
         updating -> "Đang cập nhật"
         failed -> "Không thể cập nhật"
+        orderReadNotice != null -> orderReadNotice.title
         state.profile == null || state.sessionExpired || state.orderKnowledge == DriverOrderKnowledge.UNKNOWN -> "Chưa xác nhận"
         else -> "Đã cập nhật"
     }
-    val confirmed = !updating && !failed && state.profile != null && !state.sessionExpired &&
+    val confirmed = !updating && !failed && orderReadNotice == null && state.profile != null && !state.sessionExpired &&
         state.orderKnowledge != DriverOrderKnowledge.UNKNOWN
     val accent = when { failed -> DashboardRed; confirmed -> DashboardGreen; else -> DashboardWarning }
     Surface(modifier.fillMaxHeight(), color = Color.White, shape = RoundedCornerShape(16.dp), shadowElevation = 2.dp,
@@ -374,7 +378,7 @@ private fun ConnectionCard(state: DriverDashboardUiState, updating: Boolean, onR
                 Text("Kết nối", color = DashboardInk, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold)
             }
             Text(title, color = accent, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold)
-            Text(if (failed) "Kiểm tra kết nối và thử lại." else "Lần tải dữ liệu gần nhất.",
+            Text(if (failed) "Chưa cập nhật được dữ liệu. Vui lòng thử lại." else orderReadNotice?.message ?: "Lần tải dữ liệu gần nhất.",
                 color = DashboardMuted, fontSize = 13.sp, lineHeight = 18.sp)
             if (state.statusUnknown && !state.saving) TextButton(onClick = onRetry, contentPadding = PaddingValues(horizontal = 0.dp)) {
                 Text("Thử lại", color = DashboardRed, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)

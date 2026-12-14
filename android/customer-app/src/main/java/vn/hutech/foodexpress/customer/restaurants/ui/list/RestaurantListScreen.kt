@@ -57,7 +57,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
-import coil3.compose.AsyncImage
+import vn.hutech.foodexpress.customer.CatalogImage
 import vn.hutech.foodexpress.customer.restaurants.data.model.RestaurantSummaryDto
 
 private val Orange = Color(0xFFFF6B35)
@@ -267,7 +267,7 @@ private fun RestaurantCard(
                 contentAlignment = Alignment.Center,
             ) {
                 if (restaurant.logoUrl != null) {
-                    AsyncImage(
+                    CatalogImage(
                         model = restaurant.logoUrl,
                         contentDescription = restaurant.name,
                         contentScale = ContentScale.Crop,

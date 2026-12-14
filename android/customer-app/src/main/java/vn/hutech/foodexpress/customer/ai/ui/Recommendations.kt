@@ -30,7 +30,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
-import coil3.compose.AsyncImage
+import vn.hutech.foodexpress.customer.CatalogImage
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -112,7 +112,7 @@ private fun RecommendedCard(item: RecommendedItem, onClick: () -> Unit) {
     ) {
         Box(Modifier.fillMaxWidth().height(96.dp).background(Color(0xFFFFE0D3)), contentAlignment = Alignment.Center) {
             if (item.imageUrl != null) {
-                AsyncImage(item.imageUrl, contentDescription = item.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().height(96.dp))
+                CatalogImage(item.imageUrl, contentDescription = item.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().height(96.dp))
             } else {
                 Text("🍲", fontSize = 32.sp)
             }

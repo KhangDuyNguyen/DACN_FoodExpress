@@ -77,6 +77,7 @@ internal fun VietmapTrackingMap(
     var cameraUpdate by remember(mapView) { mutableIntStateOf(0) }
 
     DisposableEffect(mapView, lifecycle) {
+        var disposed = false
         if (runCatching { mapView.onCreate(null) }.isFailure) {
             latestOnStatus(TrackingMapStatus.Unavailable)
             return@DisposableEffect onDispose { runCatching { mapView.onDestroy() } }
@@ -94,10 +95,10 @@ internal fun VietmapTrackingMap(
 
         val failure = MapView.OnDidFailLoadingMapListener {
             Log.w(VietmapTrackingResources.LogTag, "VIETMAP style or tiles could not load")
-            latestOnStatus(TrackingMapStatus.Unavailable)
+            if (!disposed) latestOnStatus(TrackingMapStatus.Unavailable)
         }
         val frame = MapView.OnDidFinishRenderingFrameListener { fullyRendered ->
-            if (fullyRendered && styleLoaded && initialCameraSet && !ready) {
+            if (!disposed && fullyRendered && styleLoaded && initialCameraSet && !ready) {
                 // Require vector features before revealing the city map and its markers.
                 val vietMap = map ?: return@OnDidFinishRenderingFrameListener
                 val viewport = RectF(0f, 0f, mapView.width.toFloat(), mapView.height.toFloat())
@@ -107,22 +108,24 @@ internal fun VietmapTrackingMap(
                 }
             }
         }
-        val cameraMove = VietMapGL.OnCameraMoveListener { cameraUpdate++ }
+        val cameraMove = VietMapGL.OnCameraMoveListener { if (!disposed) cameraUpdate++ }
         mapView.addOnDidFailLoadingMapListener(failure)
         mapView.addOnDidFinishRenderingFrameListener(frame)
         mapView.getMapAsync { vietMap ->
+            if (disposed) return@getMapAsync
             map = vietMap
             vietMap.addOnCameraMoveListener(cameraMove)
             runCatching {
                 vietMap.setStyle(Style.Builder().fromUri(VietmapTrackingResources.streetStyleUri())) {
-                    styleLoaded = true
+                    if (!disposed) styleLoaded = true
                 }
             }.onFailure {
-                latestOnStatus(TrackingMapStatus.Unavailable)
+                if (!disposed) latestOnStatus(TrackingMapStatus.Unavailable)
             }
         }
 
         onDispose {
+            disposed = true
             map?.removeOnCameraMoveListener(cameraMove)
             mapView.removeOnDidFailLoadingMapListener(failure)
             mapView.removeOnDidFinishRenderingFrameListener(frame)

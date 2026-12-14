@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -46,6 +48,31 @@ class DriverProfileViewModel @Inject constructor(private val repository: DriverP
     val state = mutableState.asStateFlow()
     private var request: Job? = null
     private var accountRevision = 0L
+    private val avatarHolder = DriverAvatarStateHolder(viewModelScope) { account.avatar() }
+    val avatar = avatarHolder.state
+    private var avatarRead: Job? = null
+
+    fun activateAvatarSession(owner: Long) {
+        if (avatar.value.ownerId != owner) { avatarRead?.cancel(); avatarRead = null }
+        avatarHolder.activate(owner)
+        if (avatarRead?.isActive == true) return
+        avatarRead = viewModelScope.launch {
+            try { readAvatar() }
+            catch (e: CancellationException) { throw e }
+            catch (_: AccountFailure) { /* Fallback; Profile load retains its existing error/permission policy. */ }
+        }
+    }
+    fun pauseAvatarVerification() { avatarRead?.cancel(); avatarRead = null; avatarHolder.pauseVerification() }
+    fun endAvatarSession() { avatarRead?.cancel(); avatarRead = null; avatarHolder.endSession(); clear() }
+    private suspend fun readAvatar(): ByteArray? = try { avatarHolder.read() }
+        catch (e: CancellationException) { throw e }
+        catch (e: AccountFailure) { throw e }
+        catch (e: IllegalArgumentException) { throw AccountFailure("Ảnh phản hồi quá lớn") }
+        // Reading ResponseBody bytes happens after the repository's HTTP call. Keep stream/decode
+        // failures at this UI read boundary; they must not crash the new Dashboard background read.
+        catch (_: Exception) { throw AccountFailure("Chưa tải được ảnh đại diện. Vui lòng thử tải lại hồ sơ.") }
+    override fun onCleared() { avatarHolder.endSession(); super.onCleared() }
+
 
     fun clear() {
         request?.cancel()
@@ -57,7 +84,9 @@ class DriverProfileViewModel @Inject constructor(private val repository: DriverP
         if (request?.isActive == true) return
         mutableState.value = DriverProfileUiState(loading = true)
         request = viewModelScope.launch {
-            applyLoad(repository.getProfile())
+            val result = repository.getProfile()
+            coroutineContext.ensureActive()
+            applyLoad(result)
             refreshAccountDetails()
         }
     }
@@ -66,7 +95,7 @@ class DriverProfileViewModel @Inject constructor(private val repository: DriverP
         if(state.value.profile!=null) {
                 try { account.permission(); mutableState.value=state.value.copy(editAllowed=true,permissionRecoveryRequired=false,editReason="") }
                 catch(e:AccountFailure){mutableState.value=state.value.copy(editAllowed=false,permissionRecoveryRequired=e.code!=409,editReason=e.message.orEmpty(),sessionExpired=e.code==401)}
-                try { mutableState.value=state.value.copy(performance=account.performance(),avatar=account.avatar()) }
+                try { mutableState.value=state.value.copy(performance=account.performance(),avatar=readAvatar()) }
                 catch(e:AccountFailure){mutableState.value=state.value.copy(message=e.message,editAllowed=if(e.code==0)false else state.value.editAllowed,editReason=if(e.code==0)e.message.orEmpty() else state.value.editReason)}
         }
     }
@@ -130,13 +159,14 @@ class DriverProfileViewModel @Inject constructor(private val repository: DriverP
 
     fun personal(name:String,email:String)=mutate { account.personal(name,email) }
     fun password(old:String,new:String)=mutate(password=true) { account.password(old,new) }
-    fun upload(file:java.io.File)=mutate { account.upload(file) }
-    fun deleteAvatar()=mutate { account.delete() }
+    fun upload(file:java.io.File)=mutate(avatarMutation=true) { account.upload(file) }
+    fun deleteAvatar()=mutate(avatarMutation=true) { account.delete() }
     fun clearAccountFieldError(field:String) {
         mutableState.value=state.value.copy(fieldErrors=state.value.fieldErrors-field,message=null,saved=false)
     }
-    private fun mutate(password:Boolean=false, action:suspend ()->Unit) {
+    private fun mutate(password:Boolean=false, avatarMutation:Boolean=false, action:suspend ()->Unit) {
         if(request?.isActive==true || !state.value.editAllowed)return
+        if(avatarMutation) avatarHolder.invalidateForMutation()
         mutableState.value=state.value.copy(saving=true,message=null,saved=false,fieldErrors=emptyMap())
         request=viewModelScope.launch {
             try {
@@ -146,7 +176,7 @@ class DriverProfileViewModel @Inject constructor(private val repository: DriverP
                     applyLoad(repository.getProfile(),afterUpdate=true)
                     if(state.value.profile!=null) {
                         mutableState.value=state.value.copy(accountRevision=++accountRevision,message="Đã lưu thay đổi.")
-                        try {account.permission();mutableState.value=state.value.copy(editAllowed=true,permissionRecoveryRequired=false,editReason="",performance=account.performance(),avatar=account.avatar())}
+                        try {account.permission();mutableState.value=state.value.copy(editAllowed=true,permissionRecoveryRequired=false,editReason="",performance=account.performance(),avatar=readAvatar())}
                         catch(e:AccountFailure){mutableState.value=state.value.copy(editAllowed=false,permissionRecoveryRequired=e.code!=409,editReason=e.message.orEmpty())}
                     }
                 }

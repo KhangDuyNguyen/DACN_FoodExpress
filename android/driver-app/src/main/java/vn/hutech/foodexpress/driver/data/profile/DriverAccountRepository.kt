@@ -4,7 +4,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import okhttp3.MultipartBody
 import okhttp3.RequestBody
-import okhttp3.MediaType
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.ResponseBody
 import retrofit2.*
 import retrofit2.http.*
@@ -54,7 +54,7 @@ class DriverAccountRepository @Inject constructor(retrofit:Retrofit,private val 
   return call{api.image(it,path)}?.use{body->if(body.contentLength()>2*1024*1024)throw AccountFailure("Ảnh phản hồi quá lớn");body.bytes()}
  }
  suspend fun upload(file:File){
-  try {call{api.upload(it,MultipartBody.Part.createFormData("file","avatar.jpg",RequestBody.create(MediaType.parse("image/jpeg"),file)))}}
+  try {call{api.upload(it,MultipartBody.Part.createFormData("file","avatar.jpg",RequestBody.create("image/jpeg".toMediaType(),file)))}}
   finally {file.delete()}
  }
  suspend fun delete(){call{api.delete(it)}}

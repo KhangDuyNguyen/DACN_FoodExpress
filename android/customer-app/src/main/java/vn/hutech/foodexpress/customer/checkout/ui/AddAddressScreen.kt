@@ -6,6 +6,10 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationManager
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.os.CancellationSignal
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -36,6 +40,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -136,21 +144,55 @@ class AddAddressViewModel @Inject constructor(
     }
 }
 
+/** One deadline across GPS/network. Cancellation never publishes a late fix. */
 @SuppressLint("MissingPermission")
-private fun requestCurrentLocation(context: Context, onResult: (Location?) -> Unit) {
+private fun requestCurrentLocation(context: Context, onResult: (Location?) -> Unit): () -> Unit {
     val manager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
-    val provider = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
-        .firstOrNull { runCatching { manager.isProviderEnabled(it) }.getOrDefault(false) }
-    if (provider == null) {
-        onResult(null)
-        return
+    val handler = Handler(Looper.getMainLooper())
+    val signals = mutableListOf<CancellationSignal>()
+    var finished = false
+    var pending = 0
+    lateinit var deadline: Runnable
+    fun finish(location: Location?) {
+        if (finished) return
+        finished = true
+        handler.removeCallbacks(deadline)
+        signals.forEach { it.cancel() }
+        onResult(location)
     }
-    val callback = androidx.core.util.Consumer<Location?> { location ->
-        onResult(location ?: runCatching { manager.getLastKnownLocation(provider) }.getOrNull())
+    fun acceptable(location: Location?): Boolean = location != null &&
+        customerFixUsable(location.latitude, location.longitude, location.accuracy.toDouble(),
+            (SystemClock.elapsedRealtimeNanos() - location.elapsedRealtimeNanos) / 1_000_000L)
+    deadline = Runnable { finish(null) }
+    val providers = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
+        .filter { runCatching { manager.isProviderEnabled(it) }.getOrDefault(false) }
+    if (providers.isEmpty()) { finish(null); return {} }
+    handler.postDelayed(deadline, 15_000L)
+    pending = providers.size
+    // All callbacks use the main executor, sharing one completion/cancellation guard.
+    providers.forEach { provider ->
+        if (!finished) {
+            val signal = CancellationSignal()
+            signals.add(signal)
+            try {
+                LocationManagerCompat.getCurrentLocation(manager, provider, signal,
+                    ContextCompat.getMainExecutor(context)) { location ->
+                    if (!finished) {
+                        val candidate = location?.takeIf { acceptable(it) }
+                            ?: runCatching { manager.getLastKnownLocation(provider) }.getOrNull()?.takeIf { acceptable(it) }
+                        pending--
+                        if (candidate != null) finish(candidate) else if (pending == 0) finish(null)
+                    }
+                }
+            } catch (_: SecurityException) { pending--; if (pending == 0) finish(null) }
+              catch (_: IllegalArgumentException) { pending--; if (pending == 0) finish(null) }
+        }
     }
-    LocationManagerCompat.getCurrentLocation(
-        manager, provider, android.os.CancellationSignal(), ContextCompat.getMainExecutor(context), callback,
-    )
+    return {
+        finished = true
+        handler.removeCallbacks(deadline)
+        signals.forEach { it.cancel() }
+    }
 }
 
 private fun Context.hasLocationPermission() =
@@ -166,9 +208,14 @@ fun AddAddressScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    var cancelLocation by remember { mutableStateOf<(() -> Unit)?>(null) }
+    DisposableEffect(viewModel) {
+        onDispose { cancelLocation?.invoke(); viewModel.update { copy(locating = false) } }
+    }
     val locate = {
+        cancelLocation?.invoke()
         viewModel.startLocating()
-        requestCurrentLocation(context, viewModel::onLocation)
+        cancelLocation = requestCurrentLocation(context, viewModel::onLocation)
     }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
         if (granted.values.any { it }) locate() else viewModel.onPermissionDenied()

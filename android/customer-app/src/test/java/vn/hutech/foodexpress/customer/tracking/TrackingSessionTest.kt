@@ -165,6 +165,18 @@ class TrackingSessionTest {
         assertEquals("https://example.test:8443/ws", trackingSocketEndpoint(apiUrl).toString())
     }
 
+    @Test
+    fun orderNotificationRefreshesServerStateWithoutGuessingTheStatus() = exercise {
+        val (socket, refresh) = connect()
+        refresh.respond(firstPoint)
+        state.first { it.status == "DELIVERING" }
+        socket.events.send(TrackingSocketEvent.OrderChanged)
+        val next = transport.requests.receive()
+        assertEquals("DELIVERING", state.value.status)
+        next.result.complete(TrackingSnapshot(17L, "ORDER-17", "DELIVERED", firstPoint, destination))
+        assertEquals("DELIVERED", state.first { it.status == "DELIVERED" }.status)
+    }
+
     private fun exercise(test: suspend Scenario.() -> Unit) = runBlocking {
         withTimeout(5_000) {
             val scenario = Scenario(this)

@@ -36,10 +36,10 @@ data class PageResponse<T>(
 
 // Concrete pagination response cho danh sách quán (tránh KAPT issue với generics)
 data class RestaurantPageResponse(
-    val data: List<RestaurantSummaryDto> = emptyList(),
+    @field:SerializedName(value = "items", alternate = ["data"]) val data: List<RestaurantSummaryDto> = emptyList(),
     val page: Int = 0,
     val size: Int = 0,
-    val total: Long = 0,
+    @field:SerializedName(value = "totalItems", alternate = ["total"]) val total: Long = 0,
     @field:SerializedName("totalPages") val totalPages: Int = 0,
 )
 

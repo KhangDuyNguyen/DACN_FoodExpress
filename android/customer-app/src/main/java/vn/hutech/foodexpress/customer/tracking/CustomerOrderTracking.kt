@@ -3,6 +3,7 @@ package vn.hutech.foodexpress.customer.tracking
 import android.graphics.Rect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -25,7 +26,11 @@ internal fun CustomerOrderTracking(
     viewModel: OrderTrackingViewModel = hiltViewModel(),
 ) {
     val token by accessTokens.collectAsStateWithLifecycle()
+    val currentTracking by viewModel.state.collectAsStateWithLifecycle()
+    val loadedDetails = if (details == null) rememberTrackingOrderDetails(orderId, accessTokens, currentTracking?.forSelection(orderId, token)?.status) else null
+    val plannedRoute by viewModel.route.collectAsStateWithLifecycle()
     val configured = VietmapTrackingResources.isConfigured
+    var mapRetries by remember(orderId, token) { mutableIntStateOf(0) }
     var mapStatus by remember(orderId, token) {
         mutableStateOf(if (configured) TrackingMapStatus.Loading else TrackingMapStatus.Unavailable)
     }
@@ -34,10 +39,10 @@ internal fun CustomerOrderTracking(
         accessTokens = accessTokens,
         onBack = onBack,
         onSignIn = onSignIn,
-        details = details,
-        route = route,
+        details = details ?: loadedDetails,
+        route = route ?: plannedRoute.route,
         mapStatus = mapStatus,
-        onRetryMap = if (configured) ({ mapStatus = TrackingMapStatus.Loading }) else null,
+        onRetryMap = if (configured && mapRetries < 1) ({ mapRetries++; mapStatus = TrackingMapStatus.Loading }) else null,
         mapContent = if (configured) ({ layers ->
             VietmapTrackingMap(layers, { mapStatus = it }, onDriverMarkerPosition)
         }) else null,

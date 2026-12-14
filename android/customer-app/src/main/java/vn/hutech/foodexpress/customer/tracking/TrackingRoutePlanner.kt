@@ -34,6 +34,12 @@ internal class TrackingRoutePlanner(private val nowMillis: () -> Long) {
     private var nextTicketId = 0L
     private var inFlight: Request? = null
     private var lastStartedAt: Long? = null
+    private val attemptsByOrder = mutableMapOf<Long, Int>()
+    private var retryNotBefore = 0L
+    private var temporaryRetries = 0
+    private var distanceMeters: Double? = null
+    private var durationMs: Long? = null
+    private val rateLimitedOrders = mutableSetOf<Long>()
 
     fun clear() = update(OrderTrackingState())
 
@@ -46,6 +52,9 @@ internal class TrackingRoutePlanner(private val nowMillis: () -> Long) {
         if (activeTrip != trip) {
             trip = activeTrip
             latestFix = null
+            distanceMeters = null
+            durationMs = null
+            temporaryRetries = 0
             recentPoints.clear()
             remaining = emptyList()
             misses = 0
@@ -53,6 +62,10 @@ internal class TrackingRoutePlanner(private val nowMillis: () -> Long) {
             _display.value = Display()
         }
         if (activeTrip == null || fix == null || fix == latestFix) return
+        if (activeTrip.orderId in rateLimitedOrders) {
+            _display.value = Display(failed = true)
+            return
+        }
 
         latestFix = fix
         val point = fix.point()
@@ -72,7 +85,7 @@ internal class TrackingRoutePlanner(private val nowMillis: () -> Long) {
             misses = 0
             if (match.distanceMeters <= TrimMeters) {
                 remaining = remaining.after(match)
-                _display.value = Display(route = TrackingRouteUpdate.Ready(activeTrip.orderId, remaining))
+                _display.value = Display(route = TrackingRouteUpdate.Ready(activeTrip.orderId, remaining, distanceMeters, durationMs))
             }
         }
     }
@@ -84,13 +97,27 @@ internal class TrackingRoutePlanner(private val nowMillis: () -> Long) {
         val request = Request(ticket, origin, activeTrip.destination)
         inFlight = request
         lastStartedAt = nowMillis()
+        attemptsByOrder[activeTrip.orderId] = attemptsByOrder.getOrDefault(activeTrip.orderId, 0) + 1
         return request
     }
 
-    fun finish(request: Request, points: List<TrackingMapPoint>?) {
+    fun finish(request: Request, points: List<TrackingMapPoint>?, rateLimited: Boolean = false, retryAfterMs: Long? = null,
+        distanceMeters: Double? = null, durationMs: Long? = null) {
         val activeTrip = trip ?: return
         if (request != inFlight || _display.value.ticket != request.ticket) return
         inFlight = null
+        if (rateLimited) rateLimitedOrders.add(activeTrip.orderId)
+        if (retryAfterMs != null && !rateLimited && temporaryRetries < 2) {
+            temporaryRetries++
+            retryNotBefore = nowMillis() + retryAfterMs.coerceIn(15_000L, 60_000L)
+            schedule(activeTrip)
+            return
+        }
+        if (retryAfterMs != null) {
+            rateLimitedOrders.add(activeTrip.orderId)
+            _display.value = Display(failed = true)
+            return
+        }
         if (points == null || points.size < 2 || points.any { !it.isValid } ||
             points.all { it == points.first() } || distanceMeters(points.first(), request.from) > EndpointMeters ||
             distanceMeters(points.last(), request.to) > EndpointMeters
@@ -99,6 +126,9 @@ internal class TrackingRoutePlanner(private val nowMillis: () -> Long) {
             return
         }
 
+        temporaryRetries = 0
+        this.distanceMeters = distanceMeters?.takeIf { it.isFinite() && it > 0 }
+        this.durationMs = durationMs?.takeIf { it > 0 }
         // A response may take long enough for several new fixes to arrive. Check those fixes
         // against its own geometry before ever showing it.
         val current = requireNotNull(latestFix).point()
@@ -109,14 +139,18 @@ internal class TrackingRoutePlanner(private val nowMillis: () -> Long) {
             schedule(activeTrip)
         } else {
             remaining = if (latestMatch.distanceMeters <= TrimMeters) points.after(latestMatch) else points
-            _display.value = Display(route = TrackingRouteUpdate.Ready(activeTrip.orderId, remaining))
+            _display.value = Display(route = TrackingRouteUpdate.Ready(activeTrip.orderId, remaining, this.distanceMeters, this.durationMs))
         }
     }
 
     private fun schedule(activeTrip: Trip) {
+        if (attemptsByOrder.getOrDefault(activeTrip.orderId, 0) >= MaxAttemptsPerOrder) {
+            _display.value = Display(failed = true)
+            return
+        }
         remaining = emptyList()
         misses = 0
-        val startAt = maxOf(nowMillis(), (lastStartedAt ?: -RequestIntervalMs) + RequestIntervalMs)
+        val startAt = maxOf(nowMillis(), retryNotBefore, (lastStartedAt ?: -RequestIntervalMs) + RequestIntervalMs)
         _display.value = Display(
             route = TrackingRouteUpdate.Updating(activeTrip.orderId),
             ticket = Ticket(++nextTicketId, startAt),
@@ -128,7 +162,8 @@ private const val OffRouteFixes = 3
 private const val OffRouteMeters = 45.0
 private const val TrimMeters = 30.0
 private const val EndpointMeters = 100.0
-private const val RequestIntervalMs = 8_000L
+private const val RequestIntervalMs = 15_000L
+private const val MaxAttemptsPerOrder = 10
 private const val MetersPerDegree = 111_195.0
 
 private fun TrackingLocation.point() = TrackingMapPoint(lat, lng)
