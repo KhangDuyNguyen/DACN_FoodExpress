@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useDeviceLocation } from '../../hooks/useDeviceLocation'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { fetchRestaurants, fetchCuisines } from '../../api/restaurants'
 import RecommendedDishesSection from '../../components/restaurant/RecommendedDishesSection'
@@ -12,8 +13,8 @@ export default function RestaurantList() {
   const [selectedCuisine, setSelectedCuisine] = useState<number | undefined>()
   const [search, setSearch] = useState('')
   const [userLocation, setUserLocation] = useState<{ lat: number; lng: number } | null>(null)
-  const [gettingLocation, setGettingLocation] = useState(false)
   const [page, setPage] = useState(0)
+  const { locating: gettingLocation, error: locationError, locate: handleNearMe, cancel: cancelLocation } = useDeviceLocation(point => { setUserLocation(point); setPage(0) })
 
   // Lấy danh sách cuisines cho filter
   const { data: cuisines = [] } = useQuery({
@@ -51,53 +52,31 @@ export default function RestaurantList() {
   }
 
   // Lấy vị trí người dùng
-  const handleNearMe = () => {
-    setGettingLocation(true)
-    if (!navigator.geolocation) {
-      alert('Trình duyệt không hỗ trợ định vị')
-      setGettingLocation(false)
-      return
-    }
-
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        setUserLocation({
-          lat: position.coords.latitude,
-          lng: position.coords.longitude
-        })
-        setPage(0)
-        setGettingLocation(false)
-      },
-      (error) => {
-        console.error('Lỗi lấy vị trí:', error)
-        alert('Không thể lấy vị trí của bạn. Vui lòng cho phép truy cập vị trí.')
-        setGettingLocation(false)
-      }
-    )
-  }
 
   // Xóa filter vị trí
   const handleClearLocation = () => {
+    cancelLocation()
     setUserLocation(null)
     setPage(0)
   }
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6">
+      {locationError && <p role="alert">{locationError}</p>}
 
       {/* Tiêu đề */}
       <h1 className="text-2xl font-bold text-gray-900">Đặt đồ ăn ngon</h1>
       <p className="mt-1 text-gray-500">Tìm quán ngon gần bạn</p>
 
       {/* Search bar + Quán gần tôi */}
-      <div className="mt-4 flex gap-2">
+      <div className="mt-4 flex flex-wrap gap-2 sm:flex-nowrap">
         <input
           type="text"
           value={keyword}
           onChange={(e) => setKeyword(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
           placeholder="Tìm tên quán..."
-          className="flex-1 rounded-lg border border-gray-300 px-4 py-2 text-sm outline-none focus:border-orange-400 focus:ring-1 focus:ring-orange-400"
+          className="min-w-0 basis-full sm:flex-1 rounded-lg border border-gray-300 px-4 py-2 text-sm outline-none focus:border-orange-400 focus:ring-1 focus:ring-orange-400"
         />
         <button
           onClick={handleSearch}

@@ -10,7 +10,7 @@ export const MerchantSupportPage: React.FC = () => {
       assignee="Sầm Xuân Điệp"
       backPath="/merchant"
       plannedFeatures={[
-        'Gửi ticket khiếu nại tới Ban quản trị hệ thống FoodExpress',
+        'Gửi ticket khiếu nại tới Ban quản trị hệ thống Food Express',
         'Báo cáo sự cố khẩn cấp: Tài xế không nhận món, khách hủy đơn khi đã chế biến xong',
         'Theo dõi tiến độ bồi hoàn thiệt hại đơn hàng',
         'Hướng dẫn vận hành và quy chuẩn đóng gói thực phẩm an toàn',

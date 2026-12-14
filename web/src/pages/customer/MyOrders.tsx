@@ -50,7 +50,7 @@ function ReviewModal({
 }) {
   const qc = useQueryClient()
   const [restaurantRating, setRestaurantRating] = useState(5)
-  const [driverRating, setDriverRating] = useState(5)
+  const [driverRating, setDriverRating] = useState(0)
   const [comment, setComment] = useState('')
 
   // Kiểm tra đã review chưa

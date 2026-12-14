@@ -572,3 +572,44 @@ test('upstream 502 gets one retry and a successful replacement restores normal p
   h.fix(point(40, 60))
   assert.equal(h.ticket().startAtMs, 31_000)
 })
+
+
+test('explicit temporary 429 waits and recovers without resetting budget', () => {
+  const h = setup()
+  h.fix(point(0))
+  h.planner.fail(h.begin(), {status: 429, retryAfterMs: 20_000})
+  assert.equal(h.ticket().startAtMs, 21_000)
+  h.advance(19_999)
+  assert.equal(h.planner.begin(h.ticket()), null)
+  h.advance(1)
+  h.planner.complete(h.begin(), response())
+  assert.equal(h.ready().status, 'ready')
+})
+
+test('temporary 429 automatic recovery is bounded to two retries', () => {
+  const h = setup()
+  h.fix(point(0))
+  for (let i=0;i<3;i++) {
+    h.planner.fail(h.begin(), {status:429, retryAfterMs:15_000})
+    h.advance(15_000)
+  }
+  assert.deepEqual(h.planner.getState(), {status:'unavailable', reason:'ROUTE_RATE_LIMITED'})
+  h.fix(point(30))
+  assert.equal(h.planner.getState().status, 'unavailable')
+})
+
+
+test('a successful recovery resets only the transient retry burst, not per-order budget', () => {
+  const h = setup()
+  h.fix(point(0))
+  for (let i=0;i<2;i++) {
+    h.planner.fail(h.begin(), {status:429,retryAfterMs:15_000})
+    h.advance(15_000)
+  }
+  h.planner.complete(h.begin(),response())
+  assert.equal(h.ready().status,'ready')
+  h.fix(point(20,60));h.fix(point(30,60));h.fix(point(40,60))
+  h.advance(15_000)
+  h.planner.fail(h.begin(),{status:429,retryAfterMs:15_000})
+  assert.equal(h.planner.getState().status,'updating')
+})
