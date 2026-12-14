@@ -48,3 +48,56 @@ class Renewal(unittest.TestCase):
         self.web["Config"]["Labels"][LABEL+"project.working_dir"] = "/tmp"
         with self.assertRaises(RuntimeError):
             validate([self.web], self.manifest, self.gate)
+
+
+class PreviewGuard(unittest.TestCase):
+    def setUp(self):
+        import hashlib
+        import json
+        from v2_guard import PREVIEW_ROOT, OVERLAYS
+        legacy = Renewal()
+        legacy.setUp()
+        self.gate = legacy.gate
+        self.web = legacy.web
+        labels = self.web["Config"]["Labels"]
+        labels[LABEL+"project.working_dir"] = str(PREVIEW_ROOT)
+        labels[LABEL+"project.config_files"] = ",".join(str(PREVIEW_ROOT / f) for f in OVERLAYS)
+        self.web["Mounts"][-1]["Source"] = str(PREVIEW_ROOT / "deploy/nginx/https.conf")
+        self.web["Config"]["Image"] = "foodexpress-web:team-preview-demo"
+        images = {"web": {"tag": self.web["Config"]["Image"], "id": self.web["Image"]}}
+        commit = "c" * 40
+        self.raw = json.dumps(dict(commit=commit, images=images,
+                                   cutover=dict(cutover=True, commit=commit, images=images))).encode()
+        self.gate["releaseManifestSha256"] = hashlib.sha256(self.raw).hexdigest()
+
+    def check(self):
+        from v2_guard import validate_release
+        return validate_release([self.web], self.raw, self.gate)
+
+    def test_reviewed_preview(self):
+        self.assertIs(self.check(), self.web)
+
+    def test_manifest_drift(self):
+        self.raw += b" "
+        with self.assertRaises(RuntimeError):
+            self.check()
+
+    def test_wrong_final_overlay(self):
+        self.web["Config"]["Labels"][LABEL+"project.config_files"] += ",extra.yml"
+        with self.assertRaises(RuntimeError):
+            self.check()
+
+    def test_stale_web(self):
+        self.web["Image"] = "sha256:" + "b" * 64
+        with self.assertRaises(RuntimeError):
+            self.check()
+
+    def test_mount_from_old_working_directory(self):
+        self.web["Mounts"][-1]["Source"] = str(MOUNTS["/etc/nginx/conf.d/default.conf"])
+        with self.assertRaises(RuntimeError):
+            self.check()
+
+    def test_release_not_approved(self):
+        self.gate["userAuthorizedPublicCutover"] = False
+        with self.assertRaises(RuntimeError):
+            self.check()
