@@ -3,13 +3,11 @@ package vn.hutech.foodexpress.customer.restaurants.ui.list
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.debounce
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.launchIn
-import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import vn.hutech.foodexpress.customer.restaurants.data.api.RestaurantApiService
 import vn.hutech.foodexpress.customer.restaurants.data.model.CuisineDto
@@ -35,29 +33,17 @@ class RestaurantListViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(RestaurantListUiState())
     val uiState: StateFlow<RestaurantListUiState> = _uiState
 
-    private val _searchQuery = MutableStateFlow("")
+    private var restaurantRequest: Job? = null
 
     init {
         loadCuisines()
         loadRestaurants(reset = true, keyword = "", cuisineId = null)
-        observeSearch()
-    }
-
-    @OptIn(FlowPreview::class)
-    private fun observeSearch() {
-        _searchQuery
-            .debounce(400)
-            .distinctUntilChanged()
-            .onEach { kw ->
-                // Fix 3: truyền keyword trực tiếp vào hàm, không đọc từ stale state
-                loadRestaurants(reset = true, keyword = kw, cuisineId = _uiState.value.selectedCuisineId)
-            }
-            .launchIn(viewModelScope)
     }
 
     fun onKeywordChange(kw: String) {
-        _searchQuery.value = kw
+        if (kw == _uiState.value.keyword) return
         _uiState.value = _uiState.value.copy(keyword = kw)
+        loadRestaurants(reset = true, keyword = kw, cuisineId = _uiState.value.selectedCuisineId, typing = true)
     }
 
     fun onCuisineSelected(cuisineId: Int?) {
@@ -75,6 +61,7 @@ class RestaurantListViewModel @Inject constructor(
 
     fun retry() {
         val state = _uiState.value
+        if (state.cuisines.isEmpty()) loadCuisines()
         loadRestaurants(reset = true, keyword = state.keyword, cuisineId = state.selectedCuisineId)
     }
 
@@ -86,13 +73,15 @@ class RestaurantListViewModel @Inject constructor(
     }
 
     // Fix 3: keyword và cuisineId truyền trực tiếp — không đọc từ stale state snapshot
-    private fun loadRestaurants(reset: Boolean, keyword: String, cuisineId: Int?) {
+    private fun loadRestaurants(reset: Boolean, keyword: String, cuisineId: Int?, typing: Boolean = false) {
+        restaurantRequest?.cancel()
         val currentPage = if (reset) 0 else _uiState.value.page
         val currentList = if (reset) emptyList() else _uiState.value.restaurants
 
         _uiState.value = _uiState.value.copy(isLoading = true, error = null)
 
-        viewModelScope.launch {
+        restaurantRequest = viewModelScope.launch {
+            if (typing) delay(400)
             runCatching {
                 api.searchRestaurants(
                     keyword = keyword.takeIf { it.isNotBlank() },
@@ -101,6 +90,7 @@ class RestaurantListViewModel @Inject constructor(
                     size = 20,
                 )
             }.onSuccess { resp ->
+                ensureActive()
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
                     restaurants = currentList + resp.data,
@@ -109,11 +99,18 @@ class RestaurantListViewModel @Inject constructor(
                     hasMore = (currentPage + 1) < resp.totalPages,
                 )
             }.onFailure { err ->
+                ensureActive()
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
-                    error = err.message ?: "Lỗi không xác định",
+                    error = restaurantLoadError(err),
                 )
             }
         }
     }
+}
+
+internal fun restaurantLoadError(error: Throwable): String = when (error) {
+    is java.net.SocketTimeoutException -> "Tải danh sách quán quá lâu. Vui lòng thử lại."
+    is java.io.IOException -> "Không thể kết nối. Hãy kiểm tra mạng và thử lại."
+    else -> "Chưa tải được danh sách quán. Vui lòng thử lại."
 }
