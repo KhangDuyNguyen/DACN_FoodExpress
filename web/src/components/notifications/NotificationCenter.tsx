@@ -1,3 +1,4 @@
+import { vietnamShort } from '../../utils/vietnamTime.ts'
 import {
   BellOutlined, CarOutlined, CheckCircleFilled, CheckCircleOutlined, ClockCircleOutlined, CloseCircleOutlined,
   CloseOutlined, CoffeeOutlined, InboxOutlined, LoadingOutlined, ShoppingOutlined, WarningOutlined, WifiOutlined,
@@ -103,7 +104,7 @@ export function NotificationList() {
           <strong className="block break-words text-sm leading-snug">{item.title}</strong>
           <span className="mt-0.5 block break-words text-xs leading-snug text-gray-700">{item.body}</span>
           <time className="mt-1 block text-xs text-gray-600" dateTime={item.createdAt}>{
-            new Date(item.createdAt).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })
+            vietnamShort(item.createdAt)
           }</time>
         </span>
         {!item.isRead && <span className="mt-1.5 size-2 shrink-0 rounded-full bg-orange-600"><span className="sr-only">Chưa đọc</span></span>}

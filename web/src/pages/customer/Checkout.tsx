@@ -322,9 +322,7 @@ export default function Checkout() {
                       <span className="text-gray-700">Dự kiến giao</span>
                       <span className="font-semibold text-orange-800">{etaText}</span>
                     </div>
-                    {preview.data.etaMethodLabel && (
-                      <p className="mt-0.5 text-xs text-gray-600">{preview.data.etaMethodLabel}</p>
-                    )}
+                    <p className="mt-0.5 text-xs text-gray-600">Bao gồm thời gian chuẩn bị món và giao hàng.</p>
                   </div>
                 )}
               </>

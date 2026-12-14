@@ -1,6 +1,8 @@
 import { createPortal } from 'react-dom'
 import { useOutletContext } from 'react-router-dom'
-import { AppstoreFilled, CoffeeOutlined, EnvironmentFilled, CloseOutlined, SearchOutlined, LoadingOutlined } from '@ant-design/icons'
+import { EnvironmentFilled, CloseOutlined, SearchOutlined, LoadingOutlined } from '@ant-design/icons'
+import CuisineIcon from '../../components/restaurant/CuisineIcon'
+import DiscoverDishesSection from '../../components/restaurant/DiscoverDishesSection'
 import HomeBannerCarousel from '../../components/restaurant/HomeBannerCarousel'
 import { useState } from 'react'
 import { useDeviceLocation } from '../../hooks/useDeviceLocation'
@@ -11,18 +13,6 @@ import RestaurantCard from '../../components/restaurant/RestaurantCard'
 
 // Số quán mỗi trang (backend cho tối đa 50)
 const PAGE_SIZE = 12
-
-function CuisineIcon({ name }: { name: string }) {
-  if (/nước|uống|trà|cà phê/i.test(name)) return <CoffeeOutlined />
-  const noodle = /bún|mì|phở|hủ tiếu/i.test(name)
-  const snack = /nhanh|vặt|burger|bánh/i.test(name)
-  return <svg viewBox="0 0 40 40" width="33" height="33" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    {snack ? <path d="M5 15a15 11 0 0 1 30 0H5Zm0 6 9-2 9 4 12-3M5 26h30q0 7-6 7H11q-6 0-6-7ZM14 10h1m6-2h1m4 3h1" /> :
-      <><path d="M4 17h32a16 15 0 0 1-32 0Zm10 15v2h12v-2M8 22h24"/>
-        {noodle ? <path d="M14 10 36 3M14 10l23-2M14 10v7m4-8v8m4-8v8" /> :
-          <path d="M7 17q0-7 6-6 1-5 7-3 5-3 8 3 6-1 6 6M15 6l6-3M6 11l12-8" />}</>}
-  </svg>
-}
 
 export default function RestaurantList() {
   const host = useOutletContext<HTMLElement | null>()
@@ -40,7 +30,7 @@ export default function RestaurantList() {
   })
 
   // Lấy 1 trang quán với filter. keepPreviousData: khi sang trang mới vẫn hiện trang cũ cho đến khi tải xong
-  const { data, isLoading, isError, isPlaceholderData, refetch } = useQuery({
+  const { data, isLoading, isError, isFetching, isPlaceholderData, refetch } = useQuery({
     queryKey: ['restaurants', search, selectedCuisine, userLocation, page],
     queryFn: () => fetchRestaurants({
       keyword: search || undefined,
@@ -51,6 +41,12 @@ export default function RestaurantList() {
       size: PAGE_SIZE,
     }),
     placeholderData: keepPreviousData,
+  })
+  // The default catalogue stays active while search, cuisine and location change.
+  const home = useQuery({
+    queryKey: ['restaurants', '', undefined, null, 0],
+    queryFn: () => fetchRestaurants({ page: 0, size: PAGE_SIZE }),
+    staleTime: 60_000,
   })
   const restaurants = data?.items ?? []
   const totalItems = data?.totalItems ?? 0
@@ -95,10 +91,10 @@ export default function RestaurantList() {
       {host ? createPortal(bar, host) : bar}
       <h1 className="sr-only">Food Express · Đặt đồ ăn</h1>
       {locationError && <p role="alert" className="mb-3 text-sm text-red-700">{locationError}</p>}
-      {!filtered && !isPlaceholderData && !isError && <HomeBannerCarousel restaurants={restaurants} />}
+      <HomeBannerCarousel restaurants={home.data?.items ?? []} />
       <div className="fe-cuisines" role="group" aria-label="Loại ẩm thực">
         <button onClick={() => changeCuisine(undefined)} aria-pressed={selectedCuisine == null}>
-          <span><AppstoreFilled /></span>Tất cả
+          <span><CuisineIcon name="Tất cả" /></span>Tất cả
         </button>
         {cuisines.map(c => <button key={c.id} onClick={() => changeCuisine(c.id)} aria-pressed={selectedCuisine === c.id}>
           <span><CuisineIcon name={c.name} /></span>{c.name}
@@ -107,7 +103,9 @@ export default function RestaurantList() {
       <section aria-busy={isPlaceholderData}>
         <div className="fe-section-heading">
           <h2>{userLocation ? 'Quán gần bạn' : filtered ? 'Kết quả tìm kiếm' : 'Đề xuất quán ngon'}</h2>
-          {userLocation && <span role="status" className="text-sm">Đang sắp xếp gần bạn · đường chim bay</span>}
+          {userLocation && !isError && <span role="status" className="text-sm">
+            {isFetching ? 'Đang sắp xếp gần bạn…' : totalItems > 0 ? 'Đã sắp xếp theo khoảng cách đường chim bay' : null}
+          </span>}
           {filtered && <button className="ml-auto text-sm font-semibold text-orange-700" onClick={() => {
             setKeyword(''); setSearch(''); changeCuisine(undefined); handleClearLocation()
           }}>Xem tất cả quán →</button>}
@@ -125,6 +123,7 @@ export default function RestaurantList() {
         </div>}
       </section>
       <RecommendedDishesSection limit={8} />
+      {home.data && <DiscoverDishesSection restaurants={home.data.items} />}
     </>
   )
 }

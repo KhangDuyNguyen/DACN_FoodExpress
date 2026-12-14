@@ -57,11 +57,11 @@
 /* Banner text is live HTML; fade only the left edge of the food image. */
 .fe-carousel { position: relative; border-radius: 20px; overflow: hidden; touch-action: pan-y pinch-zoom; background: #ffdfbc }
 .fe-slides { display: flex; transition: transform .34s ease }
-.fe-slide { flex: 0 0 100%; position: relative; min-width: 0; display: flex; align-items: center; min-height: clamp(200px,14.8vw,236px); padding: 22px 0 28px 9%; background: radial-gradient(ellipse at 27% 12%,#fff7ed 0%,#ffe0bc 43%,#ffaf56 69%,#f96808 92%) }
+.fe-slide { flex: 0 0 100%; position: relative; min-width: 0; display: flex; align-items: center; min-height: clamp(240px,24vw,360px); padding: 22px 0 28px 9%; background: radial-gradient(ellipse at 27% 12%,#fff7ed 0%,#ffe0bc 43%,#ffaf56 69%,#f96808 92%) }
 .fe-slide:before { content: ""; position: absolute; inset: -65% 40% 9% -25%; border-radius: 50%; border-bottom: 20px solid #ffffff72; transform: rotate(-10deg) }
 .fe-slide img { position: absolute; inset: 0 0 0 auto; height: 100%; width: 56%; object-fit: cover; mask-image: linear-gradient(to right,transparent,#000 26%) }
 .fe-slide > div { position: relative; width: 46% }
-.fe-slide h2 { font-size: clamp(28px,2.7vw,42px); font-weight: 900; line-height: 1.07; letter-spacing: -.035em; color: #90350e; background: linear-gradient(105deg,#f45200,#652108 75%); background-clip: text; -webkit-text-fill-color: transparent }
+.fe-slide h2 { font-size: clamp(28px,2.7vw,42px); font-weight: 800; line-height: 1.1; overflow-wrap:anywhere; letter-spacing: -.035em; color: #90350e; background: linear-gradient(105deg,#f45200,#652108 75%); background-clip: text; -webkit-text-fill-color: transparent }
 .fe-slide p { color: #9f3e12; font-size: clamp(14px,1.15vw,18px); margin: 6px 0 12px; font-weight: 600 }
 .fe-slide .fe-primary { font-size: 16px; padding: 9px 22px }
 .fe-prev,.fe-next { position: absolute; top: 50%; transform: translateY(-50%); width: 38px; aspect-ratio: 1; display: grid; place-items:center; border-radius: 50%; background: #fffffff2; box-shadow: 0 2px 10px #4b261431 }
@@ -72,12 +72,12 @@
 .fe-dots button[aria-current]:before { content: ''; border-radius: 10px; width: 10px; height: 10px; background: #c5bfbd }
 .fe-dots button[aria-current=true]:before { background: #fc5b00 }
 .fe-cuisines { margin: 14px auto 6px; display:flex; gap: clamp(8px,1.35vw,24px); align-items: stretch; justify-content: safe center; overflow-x: auto; padding: 4px; scrollbar-width: thin }
-.fe-cuisines button { flex: 1 0 110px; max-width: 160px; display:flex; align-items:center; flex-direction:column; padding: 4px; gap: 5px; font-size: 15px; font-weight: 700; border: 1px solid transparent; border-radius: 16px }
+.fe-cuisines button { flex: 1 0 110px; scroll-snap-align:center; max-width: 160px; display:flex; align-items:center; flex-direction:column; padding: 4px; gap: 5px; font-size: 15px; font-weight: 700; border: 1px solid transparent; border-radius: 16px }
 .fe-cuisines button span:not(.anticon) { background: var(--warm); border-radius: 13px; height: 50px; width: min(100%,116px); display:grid; place-items:center; font-size: 28px; color: #fa5500 }
 .fe-cuisines button[aria-pressed=true],.fe-cuisines button:hover { border-color: var(--accent); background: linear-gradient(#fff6ef,#ffebd2) }
 .fe-cuisines button[aria-pressed=true] span { background: transparent }
 .fe-section-heading { display: flex; align-items:center; flex-wrap: wrap; gap: 10px 16px; margin: 18px 0 14px }
-.fe-section-heading h2,.fe-profile h2 { position: relative; padding-left: 16px; font-size: clamp(21px,1.75vw,27px); letter-spacing: -.035em; font-weight: 800 }
+.fe-section-heading h2,.fe-profile h2 { position: relative; padding-left: 16px; font-size: clamp(21px,1.75vw,27px); letter-spacing: -.03em; font-weight: 700 }
 .fe-section-heading h2:before,.fe-profile h2:before { content: ''; position:absolute; left: 0; top: 15%; bottom: 15%; width: 6px; border-radius: 5px; background: var(--accent) }
 .fe-section-heading small { font-size: 13px; margin-left: auto; color: var(--muted) }
 .fe-strategy { display: inline-flex; align-items:center; gap: 4px; background: #fff0df; color: #b44000; padding: 5px 11px; font-weight: 700; border-radius: 20px; font-size: 13px }
@@ -178,7 +178,7 @@
   .fe-customer { --gutter:16px }
   .fe-dishes { grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px }
   .fe-home { padding-top: 12px }
-  .fe-slide { padding:18px 0 40px 6%; min-height:180px }
+  .fe-slide { padding:18px 0 40px 6%; min-height:clamp(180px,52vw,230px) }
   .fe-slide > div { width:54% }
   .fe-slide h2 { font-size:22px }
   .fe-slide img { width:50% }
@@ -187,8 +187,8 @@
   .fe-prev,.fe-next { width:28px; top:auto; bottom:7px; transform:none; font-size:12px }
   .fe-prev { left:5% }
   .fe-next { right:5% }
-  .fe-cuisines { margin:10px -4px 0; gap:4px }
-  .fe-cuisines button { flex-basis:82px; font-size:12px }
+  .fe-cuisines { margin:10px -16px 0; gap:4px; padding:4px 16px 8px; scroll-snap-type:x proximity; overscroll-behavior-x:contain; scrollbar-color:#ffbb86 transparent }
+  .fe-cuisines button { flex-basis:92px; font-size:12px }
   .fe-cuisines button span:not(.anticon) { height:42px; font-size:24px }
   .fe-info-shop { gap:6px }
   .fe-price b { font-size:18px }
