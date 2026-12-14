@@ -31,26 +31,12 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "1.0"
+        // Enable separately only after the matching Sandbox provider is configured/tested.
+        buildConfigField("boolean", "VNPAY_SANDBOX_ENABLED", providers.gradleProperty("VNPAY_SANDBOX_ENABLED").orElse("false").get().toBoolean().toString())
+        buildConfigField("boolean", "MOMO_SANDBOX_ENABLED", providers.gradleProperty("MOMO_SANDBOX_ENABLED").orElse("false").get().toBoolean().toString())
         buildConfigField("String", "VIETMAP_TILEMAP_KEY", JsonOutput.toJson(environmentVietmapTilemapKey.orElse("").get()))
         if (firebaseResources.values.all { it.isNotEmpty() }) {
             firebaseResources.forEach { (name, value) -> resValue("string", name, value) }
-        }
-    }
-
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
-    }
-
-    buildFeatures {
-        compose = true
-        buildConfig = true
-    }
-
-    buildTypes {
-        debug {
-            buildConfigField("String", "VIETMAP_TILEMAP_KEY",
-                JsonOutput.toJson(environmentVietmapTilemapKey.orElse(localVietmapTilemapKey).get()))
         }
     }
 
@@ -68,6 +54,23 @@ android {
                 // LiveApiFlowTest goi backend that, chi chay khi truyen -PliveApi=http://localhost:8080/api/
                 project.findProperty("liveApi")?.let { test.systemProperty("live.api", it.toString()) }
             }
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+
+    buildTypes {
+        debug {
+            buildConfigField("String", "VIETMAP_TILEMAP_KEY",
+                JsonOutput.toJson(environmentVietmapTilemapKey.orElse(localVietmapTilemapKey).get()))
         }
     }
 }
@@ -104,4 +107,5 @@ dependencies {
     testImplementation("io.github.takahirom.roborazzi:roborazzi:1.81.0")
     testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.81.0")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
+
 }

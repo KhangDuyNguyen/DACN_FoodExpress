@@ -53,6 +53,7 @@ import vn.hutech.foodexpress.driver.ui.order.DriverCurrentOrderUiState
 import vn.hutech.foodexpress.driver.ui.order.DriverOrderDetailScreen
 import vn.hutech.foodexpress.driver.ui.order.GoogleMapsDirections
 import vn.hutech.foodexpress.driver.ui.order.forDriver
+import vn.hutech.foodexpress.driver.ui.order.presentation
 import vn.hutech.foodexpress.driver.ui.report.*
 import vn.hutech.foodexpress.driver.ui.dashboard.DriverDashboardNavigation
 import vn.hutech.foodexpress.driver.data.offer.OfferAction
@@ -120,11 +121,14 @@ fun DriverAppNavigation(notificationClick: StateFlow<Long?>? = null, onConsumeCl
     val registration by register.state.collectAsStateWithLifecycle()
     val profile: DriverProfileViewModel = viewModel()
     val profileState by profile.state.collectAsStateWithLifecycle()
+    val avatarState by profile.avatar.collectAsStateWithLifecycle()
+    val visibleAvatar = avatarState.visibleFor(state.user?.id, state.phase == DriverAuthPhase.AUTHENTICATED)
     val dashboard: DriverDashboardViewModel = viewModel()
     val dashboardState by dashboard.state.collectAsStateWithLifecycle()
     val offers: DriverOffersViewModel = viewModel()
     val offerState by offers.state.collectAsStateWithLifecycle()
     val orders: DriverCurrentOrderViewModel = viewModel()
+    val details: vn.hutech.foodexpress.driver.ui.order.DriverOrderDetailsViewModel = viewModel()
     val orderState by orders.state.collectAsStateWithLifecycle()
     val reports: DriverReportsViewModel = viewModel()
     val reportState by reports.state.collectAsStateWithLifecycle()
@@ -158,6 +162,7 @@ fun DriverAppNavigation(notificationClick: StateFlow<Long?>? = null, onConsumeCl
         DriverDeliveryLocationService.stop(context)
         syncDeliveryKnowledge()
         dashboard.clear() // Capture the old owner's policy/JWT before clearing other state.
+        profile.endAvatarSession()
         reports.clear(); orders.clear(); offers.clear(); auth.logout()
     }
 
@@ -215,9 +220,9 @@ fun DriverAppNavigation(notificationClick: StateFlow<Long?>? = null, onConsumeCl
 
     LaunchedEffect(state.phase, state.user?.id) {
         when (state.phase) {
-            DriverAuthPhase.AUTHENTICATED -> state.user?.id?.let { offers.activateSession(it); orders.activateSession(it); dashboard.activateSession(it); reports.activateSession(it); syncDeliveryKnowledge() }
-            DriverAuthPhase.SIGNED_OUT -> { dashboard.clear(); orders.clear(); offers.clear(); reports.clear() }
-            else -> { dashboard.pauseSessionVerification(); orders.pauseSessionVerification(); offers.pauseSessionVerification(); reports.pauseSessionVerification() }
+            DriverAuthPhase.AUTHENTICATED -> state.user?.id?.let { profile.activateAvatarSession(it); offers.activateSession(it); orders.activateSession(it); dashboard.activateSession(it); reports.activateSession(it); syncDeliveryKnowledge() }
+            DriverAuthPhase.SIGNED_OUT -> { profile.endAvatarSession(); dashboard.clear(); orders.clear(); offers.clear(); reports.clear() }
+            else -> { profile.pauseAvatarVerification(); dashboard.pauseSessionVerification(); orders.pauseSessionVerification(); offers.pauseSessionVerification(); reports.pauseSessionVerification() }
         }
     }
 
@@ -396,6 +401,8 @@ fun DriverAppNavigation(notificationClick: StateFlow<Long?>? = null, onConsumeCl
         ) {
             DriverSessionScreen(state = state, onRetry = auth::checkSession, onLogout = logout,
                 onProfile = { navController.navigate(PROFILE_ROUTE) { launchSingleTop = true } },
+                avatarState = visibleAvatar,
+                orderReadNotice = orderState.forDriver(state.user?.id?.takeIf { state.phase == DriverAuthPhase.AUTHENTICATED }).presentation(),
                 dashboardState = dashboardState, onDashboardRetry = { dashboard.load(); orders.refresh() },
                 onReceivingOrders = dashboard::changeReceivingOrders, onGpsRetry = dashboard::refreshGps,
                 offerContent = { if (offerState.acceptedOrderId == null) DriverOfferStatusCard(offerState, offers::retryPending, offers::refresh) },
@@ -431,11 +438,27 @@ fun DriverAppNavigation(notificationClick: StateFlow<Long?>? = null, onConsumeCl
                     !InboxSystemNotifications.canPost(context)) ({ pushPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }) else null)
         }
         composable(ORDER_DETAIL_ROUTE) {
+            val detailsState by details.state.collectAsStateWithLifecycle()
             val detailOwner = state.user?.id?.takeIf { state.phase == DriverAuthPhase.AUTHENTICATED }
             val detailOrderId = orderState.forDriver(detailOwner).order?.orderId
             val detailPending = orderState.forDriver(detailOwner).deliveryPending
+            val verifiedOrder = orderState.forDriver(detailOwner).let { s -> s.order.takeIf {
+                s.verified && s.error == null && !s.sessionExpired && s.deliveryPending == null && !s.deliverySending
+            } }
+            val detailContext = if (foreground && detailOwner != null && verifiedOrder != null)
+                vn.hutech.foodexpress.driver.ui.order.OrderDetailsContext(detailOwner, verifiedOrder.orderId,
+                    verifiedOrder.status, verifiedOrder.updatedAt.toString()) else null
+            LaunchedEffect(detailContext) { details.bind(detailContext) }
+            DisposableEffect(details) { onDispose { details.bind(null) } }
+            LaunchedEffect(detailsState.blockedCode) {
+                when (detailsState.blockedCode) {
+                    401 -> auth.checkSession()
+                    403, 404, 409 -> orders.refresh()
+                }
+            }
             BackHandler { orders.dismissCompletion(); navController.popBackStack() }
             DriverOrderDetailScreen(orderState,
+                details = details,
                 authenticatedUserId = detailOwner,
                 onBack = {
                     val completed = orders.state.value.completion != null
@@ -512,7 +535,7 @@ fun DriverAppNavigation(notificationClick: StateFlow<Long?>? = null, onConsumeCl
             // Writes remain disabled until authentication, orders and permission are verified.
             if (state.phase == DriverAuthPhase.AUTHENTICATED || state.phase == DriverAuthPhase.CHECKING) {
                 DriverProfileScreen(
-                    state = profileState,
+                    state = profileState, avatarState = visibleAvatar,
                     bottomBar = { DriverDashboardNavigation(onProfile = {}, selectedTab = 3, enabled = !profileState.saving, onHome = { navController.popBackStack(SESSION_ROUTE, false) }, onOrders = { navController.openDriverTab(ORDERS_ROUTE) }, onEarnings = { navController.openDriverTab(EARNINGS_ROUTE) }) },
                     onRetry = { dashboard.load(); orders.refresh(); offers.refresh(); profile.load() },
                     onEdit = profile::startEditing,

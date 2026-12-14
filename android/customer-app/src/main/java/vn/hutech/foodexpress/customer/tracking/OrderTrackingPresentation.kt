@@ -15,7 +15,8 @@ internal sealed interface TrackingRouteUpdate {
     val orderId: Long
 
     data class Updating(override val orderId: Long) : TrackingRouteUpdate
-    data class Ready(override val orderId: Long, val points: List<TrackingMapPoint>) : TrackingRouteUpdate
+    data class Ready(override val orderId: Long, val points: List<TrackingMapPoint>,
+        val distanceMeters: Double? = null, val durationMs: Long? = null) : TrackingRouteUpdate
 }
 
 internal enum class TrackingMapStatus { Loading, Ready, Unavailable }

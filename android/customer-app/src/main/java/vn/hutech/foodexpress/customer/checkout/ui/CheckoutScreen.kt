@@ -164,7 +164,10 @@ fun CheckoutContent(state: CheckoutUiState, actions: CheckoutActions) {
                     }
                     Section("🎟️ Mã giảm giá") { VoucherBox(state, actions) }
                     Section("💳 Thanh toán") {
-                        PaymentMethod.entries.forEach { method ->
+                        PaymentMethod.entries.filter { it == PaymentMethod.COD ||
+                            (it == PaymentMethod.VNPAY && vn.hutech.foodexpress.customer.BuildConfig.VNPAY_SANDBOX_ENABLED) ||
+                            (it == PaymentMethod.MOMO && vn.hutech.foodexpress.customer.BuildConfig.MOMO_SANDBOX_ENABLED)
+                        }.forEach { method ->
                             Row(
                                 Modifier.fillMaxWidth().clickable { actions.onPayment(method) }.padding(vertical = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically,

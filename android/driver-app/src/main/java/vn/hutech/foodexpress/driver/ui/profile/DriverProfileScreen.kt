@@ -74,6 +74,7 @@ fun DriverProfileScreen(
  onVehicle:(String)->Unit,onPlate:(String)->Unit,onSave:()->Unit,onHome:()->Unit,onLogout:()->Unit,
  onPersonal:(String,String)->Unit,onPassword:(String,String)->Unit,onUpload:(File)->Unit,onDeleteAvatar:()->Unit,
  bottomBar:@Composable ()->Unit={},editBlockReason:String?=null,verificationRequired:Boolean=true,viewOnly:Boolean=false,onAccountUpdated:()->Unit={},onFieldEdited:(String)->Unit={},
+ avatarState:DriverAvatarState=DriverAvatarState(bytes=state.avatar),
 ){
  MaterialTheme(typography=MaterialTheme.typography.copy(
   bodyLarge=MaterialTheme.typography.bodyLarge.copy(fontFamily=FontFamily.SansSerif,fontSize=16.sp,lineHeight=24.sp,fontWeight=FontWeight.Medium),
@@ -92,7 +93,7 @@ fun DriverProfileScreen(
  val refreshing=state.loading || (state.profile!=null && state.performance==null && state.message==null)
  val editable=state.editAllowed&&reason==null&&!state.saving&&!refreshing
  val profile=state.profile
- val bitmap=remember(state.avatar){state.avatar?.let{BitmapFactory.decodeByteArray(it,0,it.size)}}
+ val bitmap=rememberDriverAvatar(avatarState)
  BackHandler(mode.isNotEmpty()&&!state.saving){mode="";old="";password="";confirm="";localError=null;onCancel()}
  LaunchedEffect(state.passwordChanged){if(state.passwordChanged){old="";password="";confirm="";Toast.makeText(context,"Đổi mật khẩu thành công. Vui lòng đăng nhập lại.",Toast.LENGTH_LONG).show();onLogout()}}
  LaunchedEffect(state.accountRevision){if(state.accountRevision>0)onAccountUpdated()}
@@ -115,8 +116,7 @@ fun DriverProfileScreen(
    Icon(painterResource(R.drawable.ic_profile_motorbike),null,tint=Brand.copy(alpha=.1f),modifier=Modifier.align(Alignment.BottomEnd).padding(12.dp).size(64.dp))
    Row(Modifier.fillMaxWidth().padding(16.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(18.dp)){
     Box(Modifier.size(96.dp)){
-     if(bitmap!=null)Image(bitmap.asImageBitmap(),"Ảnh đại diện",Modifier.fillMaxSize().clip(CircleShape).border(2.dp,Brand,CircleShape),contentScale=ContentScale.Crop)
-     else Image(painterResource(R.drawable.driver_profile_illustration),"Ảnh đại diện mặc định",Modifier.fillMaxSize().clip(CircleShape).border(2.dp,Brand,CircleShape),contentScale=ContentScale.Crop)
+     DriverAvatar(bitmap,Modifier.fillMaxSize().border(2.dp,Brand,CircleShape))
      FilledIconButton(onClick={avatarSheet=true},enabled=editable,modifier=Modifier.align(Alignment.BottomEnd).size(48.dp),colors=IconButtonDefaults.filledIconButtonColors(containerColor=Color.White)){ProfileIcon(R.drawable.ic_profile_camera,"Đổi ảnh đại diện")}
     }
     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(6.dp)){
@@ -138,6 +138,10 @@ fun DriverProfileScreen(
     Primary("Đăng nhập lại để xác minh",!state.saving,onLogout)
    }
    if(profile==null&&!state.loading)Primary("Tải lại hồ sơ",!state.saving,onRetry)
+   // A failed profile read must not trap the existing session on this screen.
+   if(mode.isEmpty()&&profile==null){
+    OutlinedButton(onClick=onLogout,enabled=!state.saving,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=RoundedCornerShape(12.dp)){ProfileIcon(R.drawable.ic_profile_logout,"Đăng nhập tài khoản khác");Spacer(Modifier.width(10.dp));Text("Đăng nhập tài khoản khác",color=Brand,fontSize=16.sp,fontWeight=FontWeight.Bold)}
+   }
    if(mode.isEmpty()&&profile!=null){
     Group("Hiệu suất hoạt động"){
      val stats=state.performance

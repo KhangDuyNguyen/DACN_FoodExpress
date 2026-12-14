@@ -205,6 +205,15 @@ internal fun OrderTrackingScreen(
                     is OrderTrackingContent.Order -> {
                         OrderHeader(content)
                         if (eta != null) OrderEtaCard(eta)
+                        val metrics = (route as? TrackingRouteUpdate.Ready)?.takeIf {
+                            it.orderId == state.orderId && state.status == "DELIVERING" &&
+                                state.connection == TrackingConnection.Connected && it.distanceMeters != null && it.durationMs != null
+                        }
+                        if (metrics != null) Text(
+                            "Tuyến đường lúc tính: %.2f km · %.1f phút".format(java.util.Locale.forLanguageTag("vi-VN"),
+                                metrics.distanceMeters!! / 1000.0, metrics.durationMs!! / 60_000.0),
+                            color = TrackingColors.Secondary,
+                        )
                         OrderTrackingMap(content, mapHeight, mapStatus, onRetryMap, mapContent)
                         OrderDetailsCard(content.details)
                     }

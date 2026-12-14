@@ -43,7 +43,7 @@ class TrackingRoutePlannerTest {
         planner.update(state(detour[2]))
         val ticket = requireNotNull(planner.display.value.ticket)
         assertTrue(planner.display.value.route is TrackingRouteUpdate.Updating)
-        assertEquals(8_000L, ticket.startAt)
+        assertEquals(15_000L, ticket.startAt)
         assertNull(planner.begin(ticket))
         planner.update(state(detour[3]))
         now = ticket.startAt
@@ -92,6 +92,54 @@ class TrackingRoutePlannerTest {
         planner.finish(begin(), listOf(mid, mid))
         assertTrue(planner.display.value.failed)
         assertNull(planner.display.value.route)
+    }
+
+    @Test
+    fun serverRateLimitStopsRouteRequestsAcrossReconnectButKeepsGpsStateIndependent() {
+        planner.update(state(start))
+        planner.finish(begin(), null, rateLimited = true)
+        planner.update(state(mid))
+        assertTrue(planner.display.value.failed)
+        assertNull(planner.display.value.ticket)
+        planner.update(state(mid).copy(connection = TrackingConnection.Disconnected))
+        planner.update(state(destination))
+        assertNull(planner.display.value.ticket)
+        assertTrue(planner.display.value.failed)
+        planner.update(state(start).copy(orderId = 2))
+        assertTrue(planner.display.value.ticket != null)
+    }
+
+    @Test
+    fun unsuccessfulRequestsStopAtTenPerOrderWithoutResetOnClear() {
+        repeat(10) { index ->
+            planner.update(state(TrackingMapPoint(start.lat + index * 0.00001, start.lng)))
+            planner.finish(begin(), null)
+        }
+        planner.clear()
+        planner.update(state(destination))
+        assertTrue(planner.display.value.failed)
+        assertNull(planner.display.value.ticket)
+    }
+
+    @Test fun temporaryCooldownRecoversButExhaustedStillStops() {
+        planner.update(state(start))
+        planner.finish(begin(), null, retryAfterMs = 20_000L)
+        val ticket = requireNotNull(planner.display.value.ticket)
+        assertEquals(20_000L, ticket.startAt)
+        assertNull(planner.begin(ticket))
+        now = ticket.startAt
+        planner.finish(requireNotNull(planner.begin(ticket)), route, distanceMeters = 1000.0, durationMs = 120_000L)
+        val ready = planner.display.value.route as TrackingRouteUpdate.Ready
+        assertEquals(1000.0, ready.distanceMeters!!, 0.0)
+        assertEquals(120_000L, ready.durationMs)
+    }
+
+    @Test fun temporary429RetriesAreBoundedWithoutGpsLoop() {
+        planner.update(state(start))
+        repeat(3) { planner.finish(begin(), null, retryAfterMs = 15_000L) }
+        planner.update(state(mid))
+        assertNull(planner.display.value.ticket)
+        assertTrue(planner.display.value.failed)
     }
 
     private fun loadInitialRoute() {

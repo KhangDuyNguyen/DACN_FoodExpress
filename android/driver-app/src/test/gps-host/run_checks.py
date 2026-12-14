@@ -111,8 +111,8 @@ def main():
     def kotlin(name):
         return jar("org.jetbrains.kotlin", name, "2.2.21")
     runtime = [kotlin("kotlin-stdlib"), jar("org.jetbrains.kotlinx", "kotlinx-coroutines-core-jvm", "1.10.2"),
-               jar("com.squareup.retrofit2", "retrofit", "2.11.0"), jar("com.squareup.okhttp3", "okhttp", "3.14.9"),
-               jar("com.squareup.okio", "okio", "1.17.2")]
+               jar("com.squareup.retrofit2", "retrofit", "2.11.0"), jar("com.squareup.okhttp3", "okhttp", "4.12.0"),
+               jar("com.squareup.okio", "okio-jvm", "3.15.0")]
     compiler = [kotlin(n) for n in ("kotlin-compiler-embeddable", "kotlin-stdlib", "kotlin-script-runtime", "kotlin-daemon-embeddable")]
     compiler += [jar("org.jetbrains.kotlin", "kotlin-reflect", "1.6.10"), runtime[1], jar("org.jetbrains", "annotations", "23.0.0")]
     inputs = [base / p for p in (

@@ -60,7 +60,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
-import coil3.compose.AsyncImage
+import vn.hutech.foodexpress.customer.CatalogImage
 import vn.hutech.foodexpress.customer.cart.comboItemsText
 import vn.hutech.foodexpress.customer.cart.comboSaving
 import vn.hutech.foodexpress.customer.restaurants.data.model.ComboDto
@@ -178,7 +178,7 @@ fun RestaurantDetailScreen(
                                 .background(Color(0xFFE0E0E0)),
                         ) {
                             if (restaurant.coverUrl != null) {
-                                AsyncImage(
+                                CatalogImage(
                                     model = restaurant.coverUrl,
                                     contentDescription = null,
                                     contentScale = ContentScale.Crop,
@@ -340,7 +340,7 @@ private fun MenuItemCard(
                 contentAlignment = Alignment.Center,
             ) {
                 if (item.imageUrl != null) {
-                    AsyncImage(
+                    CatalogImage(
                         model = item.imageUrl,
                         contentDescription = item.name,
                         contentScale = ContentScale.Crop,
@@ -454,7 +454,7 @@ internal fun ComboCard(
                 contentAlignment = Alignment.Center,
             ) {
                 if (combo.imageUrl != null) {
-                    AsyncImage(
+                    CatalogImage(
                         model = combo.imageUrl,
                         contentDescription = combo.name,
                         contentScale = ContentScale.Crop,

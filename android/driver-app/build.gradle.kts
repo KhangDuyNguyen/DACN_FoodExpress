@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.hilt.android)
@@ -6,12 +8,20 @@ plugins {
     alias(libs.plugins.kotlin.kapt)
 }
 
+val localFirebaseProperties = Properties().apply {
+    val localFile = rootProject.file("local.properties")
+    if (localFile.isFile) localFile.inputStream().use { load(it) }
+}
+
 val driverFirebase = mapOf(
     "google_app_id" to "FIREBASE_DRIVER_APP_ID",
     "google_api_key" to "FIREBASE_DRIVER_API_KEY",
     "project_id" to "FIREBASE_DRIVER_PROJECT_ID",
     "gcm_defaultSenderId" to "FIREBASE_DRIVER_SENDER_ID",
-).mapValues { (_, name) -> providers.environmentVariable(name).orElse("").get().trim() }
+).mapValues { (_, name) ->
+    providers.environmentVariable(name)
+        .orElse(localFirebaseProperties.getProperty(name).orEmpty()).get().trim()
+}
 
 android {
     namespace = "vn.hutech.foodexpress.driver"
@@ -57,6 +67,7 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.coil.compose)
+    implementation(libs.coil.network.okhttp)
     implementation(libs.hilt.android)
     kapt(libs.hilt.compiler)
     implementation("com.google.firebase:firebase-messaging:25.0.2")

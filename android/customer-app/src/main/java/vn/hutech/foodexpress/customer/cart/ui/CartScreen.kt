@@ -45,7 +45,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
-import coil3.compose.AsyncImage
+import vn.hutech.foodexpress.customer.CatalogImage
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -200,7 +200,7 @@ private fun CartLineCard(line: CartLine, busy: Boolean, onQuantity: (Int) -> Uni
     ) {
         Box(Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFFF0F0F0)), contentAlignment = Alignment.Center) {
             if (line.imageUrl != null) {
-                AsyncImage(line.imageUrl, contentDescription = line.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                CatalogImage(line.imageUrl, contentDescription = line.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             } else {
                 Text(if (line.isCombo) "🎁" else "🍱", fontSize = 24.sp)
             }

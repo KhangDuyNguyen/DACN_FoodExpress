@@ -58,6 +58,7 @@ internal class TrackingSessionUpdate(private val token: String?, private val sta
 }
 
 internal sealed interface TrackingSocketEvent {
+    data object OrderChanged : TrackingSocketEvent
     data object Connected : TrackingSocketEvent
     data class Position(val location: TrackingLocation) : TrackingSocketEvent
 }
@@ -148,6 +149,7 @@ internal class TrackingSession(
             while (true) {
                 when (val update = updates.receive()) {
                     is Update.Socket -> when (val event = update.event) {
+                        TrackingSocketEvent.OrderChanged -> refreshSnapshot()
                         TrackingSocketEvent.Connected -> {
                             state = state.copy(connection = TrackingConnection.Connected)
                             // Subscribe before refreshing, including on reconnect.

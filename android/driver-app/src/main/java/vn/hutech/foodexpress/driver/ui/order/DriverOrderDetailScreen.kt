@@ -23,8 +23,11 @@ import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
+import vn.hutech.foodexpress.driver.R
 import java.time.format.DateTimeFormatter
 
 // Filtering at render/action boundaries also protects the frame before session-clear effects run.
@@ -52,13 +55,18 @@ fun DriverDeliveryRecoveryAction(state: DriverCurrentOrderUiState, authenticated
 @Composable
 fun DriverOrderDetailScreen(state: DriverCurrentOrderUiState, authenticatedUserId: Long?,
     onBack: () -> Unit, onRetry: () -> Unit, onDirections: (OrderDirectionsTarget) -> MapsOpenResult,
-    onDelivery: ((String) -> Unit)? = null, onRetryDelivery: (() -> Unit)? = null) {
+    onDelivery: ((String) -> Unit)? = null, onRetryDelivery: (() -> Unit)? = null,
+    details: DriverOrderDetailsViewModel? = null) {
     DetailStatusBar()
     val visible = state.forDriver(authenticatedUserId)
     // A cached, unverified order is not a fresh authorization to display recipient details or navigate.
     val order = visible.order.takeIf { visible.verified && visible.error == null }
     val completion = visible.completion
+    val readNotice = visible.presentation()
     val target = order?.let { nextDeliveryStatus(it.status) }
+    val detailState by (details?.state ?: remember { kotlinx.coroutines.flow.MutableStateFlow(DriverOrderDetailsUiState()) }).collectAsState()
+    val matchingDetails = detailState.takeIf { it.context?.ownerId == authenticatedUserId && it.context?.orderId == order?.orderId &&
+        it.context?.status == order?.status && it.context?.updatedAt == order?.updatedAt?.toString() }
     var confirm by remember(authenticatedUserId, order?.orderId) { mutableStateOf<String?>(null) }
     LaunchedEffect(order?.status, confirm) {
         if (confirm != null && order?.let { nextDeliveryStatus(it.status) } != confirm) confirm = null
@@ -87,7 +95,7 @@ fun DriverOrderDetailScreen(state: DriverCurrentOrderUiState, authenticatedUserI
                             Text(if (checkingHistory) "Kiểm tra lịch sử" else "Gửi lại xác nhận lấy món")
                         }
                     } else if (target != null) {
-                        Button(onClick = { confirm = target }, modifier = Modifier.fillMaxWidth(), enabled = !visible.deliverySending && onDelivery != null,
+                        Button(onClick = { confirm = target; if (target == "DELIVERED") details?.openPaymentCheck() }, modifier = Modifier.fillMaxWidth(), enabled = !visible.deliverySending && onDelivery != null,
                             shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = DetailRed)) {
                             Text(deliveryActionLabel(target), fontWeight = FontWeight.Bold)
                         }
@@ -105,7 +113,9 @@ fun DriverOrderDetailScreen(state: DriverCurrentOrderUiState, authenticatedUserI
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(scroll).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (visible.loading) LinearProgressIndicator(Modifier.fillMaxWidth(), color = DetailRed)
-            visible.deliveryMessage?.let { Text(it, color = DetailMuted) }
+            // A successful read does not prove the earlier write. Explain the pending result once.
+            if (readNotice?.kind != DriverOrderNoticeKind.PENDING_WRITE)
+                visible.deliveryMessage?.let { Text(it, color = DetailMuted) }
             when {
                 completion != null -> {
                     DetailCard {
@@ -172,12 +182,18 @@ fun DriverOrderDetailScreen(state: DriverCurrentOrderUiState, authenticatedUserI
                     if (order.status == "DELIVERING") { destination(); pickup() }
                     else { pickup(); destination() }
                     DetailCard {
-                        DetailTitle("Thanh toán đơn hàng")
-                        Text("Thông tin thanh toán chưa khả dụng.", color = DetailMuted)
+                        OrderDetailsHeader(stringResource(R.string.order_payment_title), R.drawable.ic_order_payment,
+                            onRefresh = { details?.refresh() }, refreshing = matchingDetails?.loading == true,
+                            refreshEnabled = details != null)
+                        if (matchingDetails?.loading == true) LinearProgressIndicator(Modifier.fillMaxWidth())
+                        PaymentDetails(matchingDetails?.details?.payment, matchingDetails?.loading != true)
+                        if (matchingDetails?.unavailable == true || matchingDetails?.blockedCode != null)
+                            Text("Chưa tải được chi tiết. Vui lòng đồng bộ lại trước khi thu tiền.")
                     }
                     DetailCard {
-                        DetailTitle("Danh sách món ăn")
-                        Text("Thông tin món ăn chưa khả dụng.", color = DetailMuted)
+                        OrderDetailsHeader(stringResource(R.string.order_food_title), R.drawable.ic_order_food,
+                            hint = foodCountLabel(matchingDetails?.details?.items))
+                        FoodDetails(matchingDetails?.details?.items, matchingDetails?.details?.payment?.subtotal)
                     }
                     Text("Thông tin đơn hàng được đồng bộ từ hệ thống Food Express.", color = DetailMuted,
                         style = MaterialTheme.typography.bodySmall)
@@ -187,8 +203,8 @@ fun DriverOrderDetailScreen(state: DriverCurrentOrderUiState, authenticatedUserI
                     Text("Vui lòng trở về Trang chủ để xem trạng thái hiện tại.", color = DetailMuted)
                 }
                 else -> DetailCard {
-                    DetailTitle("Chưa xác minh được đơn hiện tại")
-                    Text(visible.error ?: "Vui lòng chờ đồng bộ hoặc thử lại trước khi xem chi tiết và chỉ đường.", color = DetailMuted)
+                    DetailTitle(readNotice?.title ?: "Chưa xác minh được đơn hiện tại")
+                    Text(readNotice?.message ?: "Vui lòng chờ đồng bộ hoặc thử lại trước khi xem chi tiết và chỉ đường.", color = DetailMuted)
                     if (!visible.loading) Button(onClick = onRetry, colors = ButtonDefaults.buttonColors(containerColor = DetailRed)) {
                         Text("Thử đồng bộ lại")
                     }
@@ -198,22 +214,46 @@ fun DriverOrderDetailScreen(state: DriverCurrentOrderUiState, authenticatedUserI
         }
     }
     confirm?.let { action ->
-        AlertDialog(onDismissRequest = { confirm = null }, title = {
+        AlertDialog(onDismissRequest = { confirm = null; details?.closePaymentCheck() }, title = {
             DetailStatusBar()
             Text(if (action == "DELIVERING") "Bạn đã thực sự nhận món từ nhà hàng chưa?" else "Xác nhận giao hàng thành công?")
         }, text = {
-            Text(if (action == "DELIVERING") "Chỉ xác nhận sau khi bạn đã nhận món thực tế từ nhà hàng."
-                else "Chỉ xác nhận sau khi bạn đã bàn giao đơn hàng cho người nhận.")
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(if (action == "DELIVERING") "Chỉ xác nhận sau khi bạn đã nhận món thực tế từ nhà hàng."
+                    else "Chỉ xác nhận sau khi bạn đã bàn giao đơn hàng cho người nhận.")
+                if (action == "DELIVERED") {
+                    when (matchingDetails?.check) {
+                        PaymentCheck.LOADING -> { LinearProgressIndicator(); Text("Đang xác minh thanh toán…") }
+                        PaymentCheck.READY -> {
+                            if (matchingDetails.changed) Text("Thông tin thanh toán đã thay đổi. Hãy kiểm tra và xác nhận lại.", color = DetailRed)
+                            PaymentDetails(matchingDetails.checkedPayment)
+                        }
+                        PaymentCheck.WARNING -> Text("Chưa xác định số tiền cần thu: —. Hãy thử lại hoặc chỉ tiếp tục sau khi đã tự kiểm tra với bên liên quan.", color = DetailRed)
+                        else -> Text("Chưa xác minh được quyền hoặc trạng thái đơn. Vui lòng đóng và đồng bộ lại; không thể xác nhận giao.", color = DetailRed)
+                    }
+                }
+            }
         }, confirmButton = {
             // Fixed, shared action order at every font scale; no automatic row/column reversal.
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = {
-                    confirm = null
-                    if (!visible.deliverySending && order != null && nextDeliveryStatus(order.status) == action) onDelivery?.invoke(action)
-                }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = DetailRed)) {
+                    val deliver = {
+                        confirm = null
+                        if (!visible.deliverySending && visible.deliveryPending == null && order != null && nextDeliveryStatus(order.status) == action) onDelivery?.invoke(action)
+                    }
+                    if (action == "DELIVERED") details?.confirmDelivery(deliver) else deliver()
+                }, enabled = !visible.deliverySending && (action != "DELIVERED" || matchingDetails?.check == PaymentCheck.READY),
+                    modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = DetailRed)) {
                     Text(if (action == "DELIVERING") "Xác nhận đã lấy món" else "Xác nhận giao thành công")
                 }
-                OutlinedButton(onClick = { confirm = null }, modifier = Modifier.fillMaxWidth()) { Text("Hủy", color = DetailRed) }
+                if (action == "DELIVERED" && matchingDetails?.check == PaymentCheck.WARNING) {
+                    OutlinedButton(onClick = { details?.openPaymentCheck() }, modifier = Modifier.fillMaxWidth()) { Text("Thử xác minh lại") }
+                    OutlinedButton(onClick = { details?.continueAfterWarning {
+                        confirm = null
+                        if (!visible.deliverySending && visible.deliveryPending == null && order != null && nextDeliveryStatus(order.status) == action) onDelivery?.invoke(action)
+                    } }, modifier = Modifier.fillMaxWidth()) { Text("Tôi đã đọc cảnh báo và vẫn tiếp tục") }
+                }
+                OutlinedButton(onClick = { confirm = null; details?.closePaymentCheck() }, modifier = Modifier.fillMaxWidth()) { Text("Hủy", color = DetailRed) }
             }
         })
     }
@@ -254,12 +294,21 @@ private fun DeliveryProgress(status: String) {
         else -> -1
     }
     DetailCard {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            listOf("Chuẩn bị", "Sẵn sàng", "Đang giao", "Hoàn thành").forEachIndexed { index, label ->
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val labels = listOf("Chuẩn bị", "Sẵn sàng", "Đang giao", "Hoàn thành")
+            val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            val style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
+            val columnWidth = with(density) { maxWidth.toPx() } / labels.size
+            val vertical = labels.any {
+                measurer.measure(androidx.compose.ui.text.AnnotatedString(it), style = style,
+                    softWrap = false).size.width > columnWidth
+            }
+            val entries: @Composable (Boolean) -> Unit = { stacked ->
+            labels.forEachIndexed { index, label ->
                 val done = index < step || status == "DELIVERED"
                 val color = if (done) Color(0xFF14853D) else if (index == step) deliveryStatusColor(status) else Color(0xFF697586)
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                val marker: @Composable () -> Unit = {
                     Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) {
                         Canvas(Modifier.fillMaxSize()) {
                             drawCircle(color)
@@ -270,10 +319,24 @@ private fun DeliveryProgress(status: String) {
                         }
                         if (!done) Text("${index + 1}", color = Color.White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                     }
-                    Text(label, color = color, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                }
+                val caption: @Composable () -> Unit = {
+                    Text(label, color = color, style = style,
+                        textAlign = if (stacked) androidx.compose.ui.text.style.TextAlign.Start else androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.semantics {
+                            stateDescription = when { done -> "Đã hoàn thành"; index == step -> "Hiện tại"; else -> "Chưa hoàn thành" }
+                        })
+                }
+                if (stacked) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically) { marker(); Box(Modifier.weight(1f)) { caption() } }
+                else Box(Modifier.width(maxWidth / labels.size)) {
+                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)) { marker(); caption() }
                 }
             }
+            }
+            if (vertical) Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) { entries(true) }
+            else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) { entries(false) }
         }
     }
 }

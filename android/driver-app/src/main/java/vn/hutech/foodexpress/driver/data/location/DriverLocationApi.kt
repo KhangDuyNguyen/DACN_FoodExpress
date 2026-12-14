@@ -35,14 +35,14 @@ object DriverLocationModule {
         val client = requireNotNull(retrofit.callFactory() as? OkHttpClient)
         val writes = client.newBuilder().retryOnConnectionFailure(false).followRedirects(false).followSslRedirects(false)
             .addInterceptor { chain ->
-                val request = chain.request(); val body = requireNotNull(request.body())
+                val request = chain.request(); val body = requireNotNull(request.body)
                 val once = object : RequestBody() {
                     override fun contentType() = body.contentType()
                     override fun contentLength() = body.contentLength()
                     override fun isOneShot() = true
                     override fun writeTo(sink: BufferedSink) = body.writeTo(sink)
                 }
-                chain.proceed(request.newBuilder().method(request.method(), once).build())
+                chain.proceed(request.newBuilder().method(request.method, once).build())
             }.build()
         return retrofit.newBuilder().client(writes).build().create(DriverLocationApi::class.java)
     }
