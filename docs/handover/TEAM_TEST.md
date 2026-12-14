@@ -1,0 +1,62 @@
+# Checklist nhóm • Chỉ dùng DB thử nghiệm
+
+Ghi commit, thời gian, môi trường, vai trò, thao tác, mong đợi, kết quả thực tế, mã lỗi và bằng chứng đã che thông tin nhạy cảm. Đây là checklist kiểm tra của từng người trên clone riêng. Không dùng kết quả CI thay cho kiểm thử vai trò. Không dùng tài khoản thật. Không tạo đơn trên VPS. Không dùng định danh hoặc GPS cá nhân, không mở khóa provider. Dùng dữ liệu giả lập có nhãn rõ.
+
+## Chuẩn bị
+
+- [ ] Đúng SHA được nhóm duyệt, 15 migration thành công, 43 bảng, có chat_daily_quota. Không có địa chỉ DB production hoặc credential thật.
+- [ ] Tạo tài khoản thử nghiệm riêng theo quy trình nghiệp vụ. Cần hai quán, hai Merchant, một Admin nội bộ, ba Driver được duyệt và một Customer. Nếu thiếu fixture, ghi BLOCKED kèm phần thiếu. Catalog seed khác catalog website.
+- [ ] Đăng nhập đúng vai trò và thử đường dẫn role khác. API phải từ chối truy cập trái quyền. Không lưu token vào ảnh hoặc báo cáo.
+- [ ] Đối chiếu kết quả nghiệp vụ từ UI qua API tới DB thử nghiệm. Ghi SIMULATED cho mock GPS hoặc provider stub.
+
+## Android Retrofit • Chuẩn bị 5 ca tích hợp tùy chọn
+
+Dùng đúng MySQL mới từ 15 migration, Backend profile local và AI local mock theo TEAM_SETUP. Không đặt biến cho provider thật. Đây là các ca có ghi dữ liệu. Không dùng URL công khai.
+
+1. Sau Flyway, mở chi tiết quán số 13 và đối chiếu tên Cơm Nhà Demo - Chi nhánh Quận 1. Nếu không đúng, dừng kiểm tra fixture. Test LiveApiFlowTest dùng cố định ID này.
+2. Dùng tài khoản Merchant thử của quán theo fixture trong ComboIntegrationTest. Trong quản lý combo, tạo một combo đang bán gồm hai món khác nhau, còn bán, không cần tùy chọn, mỗi món một phần. Giá đề xuất bằng 90% tổng giá hai món. Có thể dùng API Merchant POST /api/merchant/restaurants/13/combos với cùng dữ liệu. Không chèn SQL hoặc sửa migration.
+3. Kiểm tra GET /api/restaurants/13/menu có ít nhất một phần tử combos với isAvailable=true. DB mới chưa có combo, khi đó customerCanOrderACombo thiếu dữ liệu đầu vào.
+4. Từ thư mục android chạy ` .\gradlew.bat --no-daemon -PliveApi=http://127.0.0.1:8080/api/ :customer-app:testDebugUnitTest `. Khi PowerShell tách tham số, đặt nguyên đối số -PliveApi trong dấu nháy đơn. Không thêm tùy chọn này khi chạy unit test thiếu Backend.
+5. Xem customer-app/build/test-results/testDebugUnitTest. Cần đủ 5 ca LiveApiFlowTest chạy, không skip. Kiểm tra đăng nhập và COD, mua combo, ETA, địa chỉ và hỗ trợ, recommendation và chat mô phỏng. Dữ liệu thay đổi sau mỗi lần nên khởi tạo DB test mới cho lượt độc lập.
+
+## Customer • Web và app
+
+- [ ] Đăng ký, đăng nhập, đăng xuất, refresh liên kết sâu. Không còn quyền sau đăng xuất.
+- [ ] Tìm quán, xem menu, combo và tùy chọn. Kiểm tra ảnh và fallback, giá đúng nguồn. Kiểm tra nút Chatbot ở 320, 390 và 1440 px tại nhiều vị trí cuộn.
+- [ ] Sửa số lượng, kiểm tra phí và tổng, đặt một đơn COD thử. Merchant tương ứng nhận đúng món. Thử mất kết nối khi xác nhận và kiểm tra không tạo đơn trùng.
+- [ ] Theo dõi chính đơn vừa tạo, kiểm tra trạng thái sau khi kết nối lại. Provider tắt phải báo lỗi phù hợp, không hiển thị MOCK như phản hồi thật.
+
+## Merchant
+
+- [ ] Đăng nhập hai tài khoản, không thấy đơn riêng của quán còn lại. Kiểm tra quyền sửa menu, giá, combo và trạng thái quán.
+- [ ] Xác nhận đơn COD, chuẩn bị và bàn giao. Customer nhận trạng thái đúng. Tải lại trang để kiểm tra dữ liệu còn nguyên.
+- [ ] Xem doanh thu theo ngày. Phân biệt thiếu lịch sử hoặc fallback forecast với dự báo thật.
+
+## Admin
+
+- [ ] Xét duyệt Merchant và Driver bằng tài khoản thử. Không cho phép đăng ký public quyền Admin.
+- [ ] Kiểm tra dashboard, đơn, voucher và support. Không ghi lịch sử cá nhân vào bằng chứng.
+- [ ] Driver Monitoring khi danh sách trống và khi có ba tài xế mô phỏng. Kiểm tra stale >60 giây, không tạo tọa độ giả, polling không chồng lấn. Bản đồ thật ngoài phạm vi.
+- [ ] Đối chiếu điểm, thứ hạng và lịch sử offer theo quyết định thật trong DB test. Snapshot mất sau restart phải thể hiện thiếu dữ liệu. Không tính lại để giả làm quyết định cũ.
+
+## Driver
+
+- [ ] Offline → online với GPS mô phỏng hợp lệ. Tài khoản chưa được duyệt hoặc bận không được nhận thêm đơn.
+- [ ] Trên DB riêng và scheduler thử nghiệm đã bật, ba Driver lần lượt từ chối, hết hạn và nhận. Đảm bảo chỉ một người giữ đơn khi xử lý đồng thời.
+- [ ] Nhận món, cập nhật vị trí, mất mạng và kết nối lại. Đối chiếu STOMP với Customer và Admin. Không gọi Routing hoặc FCM thật.
+- [ ] Hoàn tất COD, đối chiếu tổng tiền, lịch sử và trạng thái rảnh. Ghi rõ hạn chế khi chưa có điện thoại thật.
+
+## API cần đối chiếu
+
+| Luồng | Yêu cầu | Kết quả cần thấy |
+|---|---|---|
+| Giám sát | GET /api/admin/driver-monitoring với ADMIN | now, drivers, decisions và outcomes. Tối đa 20 vòng gần nhất. Tọa độ có thể null. Driver offline rảnh bị loại. Không lưu response vào log. |
+| Gán đơn | Đọc decisions và outcomes trong cùng phản hồi | Vòng quyết định có orderId, at, offerId, winner, entries. Mỗi entry nêu reason, rank, km, points và total khi có. Sau restart không có snapshot cũ. |
+| Driver | GET /api/driver/orders/current và GET /api/driver/orders/{orderId}/details | Hiển thị đúng đơn của Driver, tiền, món và số lượng. Kiểm tra từ chối khi sai chủ sở hữu. |
+| Tracking | GET /api/orders/{id}/tracking/route | Chỉ Customer sở hữu đơn đang giao. Dùng stub hoặc tắt route ở local. Không thử hàng loạt với provider thật. |
+| Trợ lý | POST /api/ai/chat, GET /api/ai/chat/history | Không lưu phản hồi không hợp lệ. Trong production tắt live phải báo lỗi. Chỉ chấp nhận LLM Anthropic khi đủ cấu hình. |
+
+## Kết thúc
+
+- [ ] Dừng đúng dịch vụ test của cá nhân, giữ nguyên hệ thống khác. Không đưa DB, ảnh chứa thông tin cá nhân, .env hay log thô lên GitHub.
+- [ ] Mỗi lỗi có người phụ trách, mức ưu tiên và thao tác tái hiện. Chỉ lên kế hoạch POST-RELEASE FIX & UX POLISH sau khi nhóm duyệt.

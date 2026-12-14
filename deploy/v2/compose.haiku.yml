@@ -1,0 +1,17 @@
+# Optional after DB grant and live approval
+services:
+  ai:
+    environment:
+      CHAT_LIVE_ENABLED: "${CHAT_LIVE_ENABLED:-false}"
+      LLM_PROVIDER: anthropic
+      LLM_MODEL: claude-haiku-5-5
+      LLM_BASE_URL: https://api.anthropic.com/v1
+      LLM_API_KEY: ${LLM_API_KEY:?private key required}
+      CHAT_DB_PASSWORD: ${CHAT_DB_PASSWORD:?limited account required}
+      CHAT_IDENTITY_HMAC_SECRET: ${CHAT_IDENTITY_HMAC_SECRET:?stable private HMAC secret required}
+      CHAT_DB_USER: foodchat
+      CHAT_DB_HOST: mysql
+      CHAT_DB_NAME: fooddelivery
+    networks: [app, db, chat_out]
+networks:
+  chat_out: {}
