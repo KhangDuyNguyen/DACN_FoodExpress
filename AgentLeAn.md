@@ -2,19 +2,22 @@
 
 ## Trạng thái hiện tại
 
-Nhánh feature/an-production-v2 tích hợp snapshot Production V2 với main tại c7b573acd9a211d90343606ceb7de8ca1a197654. Dùng nhánh này để kiểm thử nhóm. Trạng thái public và SHA cuối cùng cần đối chiếu trực tiếp trên GitHub. Không coi nhánh tích hợp là main. Xem [hướng dẫn cài đặt](docs/handover/TEAM_SETUP.md) và [checklist từng vai trò](docs/handover/TEAM_TEST.md).
+Master Goal 2 • Candidate feature/an-product-completion, từ 189444a. Đã kiểm thử local, xem [báo cáo và giới hạn](docs/handover/MASTER_GOAL_2_REVIEW.md). Xác minh CI đúng SHA sau khi push, chờ review của nhóm. Chưa phát hành.
+
+Nhánh feature/an-production-v2 tích hợp snapshot Production V2 với main tại c7b573acd9a211d90343606ceb7de8ca1a197654. Đây là baseline của candidate. Trạng thái public và SHA cuối cùng cần đối chiếu trực tiếp trên GitHub. Không coi nhánh tích hợp là main. Xem [hướng dẫn cài đặt](docs/handover/TEAM_SETUP.md) và [checklist từng vai trò](docs/handover/TEAM_TEST.md).
 
 - Web Vite và Nginx proxy /api cùng /ws đến Spring Boot Java 21. MySQL 8.4 và Flyway giữ 14 migration cũ, thêm chat_daily_quota. AI FastAPI có quota HMAC và chính sách fail-closed. Mock chỉ dùng khi cấu hình local hoặc test được cho phép.
 - Android Customer và Driver 1.0, versionCode 1. Debug dùng emulator, Release cần truyền endpoint HTTPS rõ ràng. Không dùng bản ký phát hành để thử.
 - Không tự thay đổi workspace. Trước khi chuyển cần thông báo nguồn cũ và mới, lý do, phiên bản, nội dung bảo toàn và nơi cần mở trong IDE rồi chờ An xác nhận.
-- Chưa triển khai tính năng mới, chưa thay đổi production. Mọi thay đổi liên module cần review theo CONVENTIONS và GIT-WORKFLOW.
+- Các nâng cấp chỉ có trên candidate, chưa thay đổi production. Mọi thay đổi liên module cần review theo CONVENTIONS và GIT-WORKFLOW.
 
 ## Kế hoạch hiện hành
 
 - [x] Đối chiếu 242 đường dẫn, 29 vị trí có nguy cơ xung đột và 83 đường dẫn chồng lấn công việc local. Giữ 59 file chỉ có trên main, không khôi phục màn hình đăng nhập Driver placeholder.
 - [x] Xác minh migration, scheduler, phản hồi Chatbot khi lỗi, build, kiểm thử, chuẩn bị clone độc lập.
 - [ ] Nhóm test theo từng vai trò trên commit được công bố, ghi nhận lỗi tái hiện và owner. Review PR trước khi merge.
-- [ ] POST-RELEASE FIX & UX POLISH chờ quyết định riêng. Chưa bắt đầu Smart Dispatch.
+- [x] Goal 2 • UI Customer và Merchant, Android, COD, tra địa chỉ local, Smart Dispatch ba tab và test parity, guard TLS mô phỏng.
+- [ ] Kiểm tra CI đúng SHA, chủ module review, nghiệm thu thiết bị và vận hành ở giai đoạn sau.
 
 ## Nhật ký phiên làm việc
 
@@ -38,3 +41,23 @@ Tích hợp các module Backend, AI, Web, Android, 32 ảnh minh họa đã xác
 - PASS • Clone tạm từ nhánh local, 1.064 file khớp sau chuẩn hóa xuống dòng, 15 migration, Maven package, npm ci và build, kiểm tra cú pháp Python, hai assembleDebug offline. Quét archive và git diff --check không phát hiện bí mật mới hoặc lỗi whitespace. Giữ 59 file riêng của main. Không đưa dữ liệu private vào repo.
 - FAIL • Job AI lần push đầu thiếu CHAT_POLICY. Trong Docker không mạng chỉ có LLM_PROVIDER=mock, pytest tái hiện 39 lỗi do policy mặc định chặn. Chỉ thêm CHAT_POLICY=test vào job AI của .github/workflows/ci.yml. Không đổi policy ứng dụng, production lock hoặc assertion.
 - PASS • Cùng lệnh python -m pytest -q với policy test đạt 98 ca, 16 ca cần DB cách ly bỏ qua, một cảnh báo. Bộ đầy đủ 114 ca có MySQL riêng đã đạt trước đó. Xem Actions trên đúng SHA cho kết quả CI. Nhóm review theo TEAM_TEST trước khi merge.
+
+### 2026-12-14 19:00 • Giờ Việt Nam • Bắt đầu Master Goal 2
+
+- PASS • Đối chiếu working tree sạch, remote V2 189444a và main c7b573a trước khi tạo nhánh.
+- Bắt đầu đo startup AVD, tích hợp gợi ý địa chỉ với stub, nâng cấp Customer, Merchant và Dispatch. Kết quả Goal 1 chỉ là baseline. Chưa nghiệm thu provider hoặc thiết bị thật.
+
+### 2026-12-14 19:21 • Giờ Việt Nam • Tích hợp candidate
+
+- Nhánh feature/an-product-completion từ 189444a. Đã thêm giao diện Customer, Merchant options, tìm món, reverse stub, Android Customer, ba tab Admin, adapter TLS và test. Không sửa 15 migration hoặc thuật toán gán đơn.
+- PASS • Maven targeted 29 ca, DispatchParityTest 11 kịch bản, pytest 114 ca với MySQL tmpfs, npm test 172 ca, lint và build Web, kiểm thử guard offline 6 ca. Chrome mô phỏng xác nhận 18 tổ hợp Admin và 90 lần kiểm tra Customer sau khi sửa tràn ngang ở 320 px. Hai app build Debug và Release chưa ký bằng Gradle offline.
+- FAIL • AVD khởi động trong lúc máy bận có timeout và thông báo ANR của System UI hoặc Launcher. Tách phép đo khỏi build nặng. Đang chạy regression Backend, chưa công bố kết quả CI mới.
+- NOT RUN • Thiết bị thật, dịch vụ bản đồ, LLM, FCM, thanh toán, phát hành, chỉnh cron và VPS.
+
+### 2026-12-14 20:31 • Giờ Việt Nam • Kết quả kiểm thử Master Goal 2
+
+- Nhánh feature/an-product-completion, HEAD sản phẩm 1c57a81. Bổ sung kiểm tra Admin trước/sau accept, xử lý request danh sách trùng và lỗi kết nối trên Customer, ảnh local qua ADB và nút trợ lý. Cập nhật TEAM_SETUP, TEAM_TEST, thêm MASTER_GOAL_2_REVIEW. Không xóa file, không đổi migration, workspace hay production.
+- PASS • Maven verify chạy theo hai đợt và surefire:test profile mạng, đủ 110 lớp. Trong 1.496 ca, 1.493 đạt ở mặc định, hai ca bổ sung đạt ở profile mạng. SKIPPED • previewMapBridge cần phiên preview riêng. Không cộng hai lần các ca trùng.
+- PASS • Gradle testDebugUnitTest với liveApi local đạt 114 Customer và 39 Driver, assembleDebug và assembleRelease chưa ký, CRC và manifest. AVD với HTTP stub trung vị cold 4,790 giây, warm 0,400 giây. 10 lần khởi động chỉ tải danh sách một lần mỗi lượt. Chrome bổ sung 6 ca đạt.
+- FAIL đã xử lý • Fixture runner đọc sai trường gây 401 và thiếu profile local gây 503. Chạy lại đúng profile và fixture trên DB độc lập đạt. Không sửa policy Chatbot. Còn giới hạn trace khởi động, ảnh mặt tiền thay bằng cover, FCM và GPS thật chưa thử.
+- NOT RUN • Chưa chạy dịch vụ trả phí, ký APK, Certbot hoặc thay đổi website. CI phải xem trên commit tài liệu cuối, không dùng kết quả lịch sử.

@@ -1,13 +1,13 @@
 # Food Express • Chạy nhánh tích hợp V2
 
-Dùng hướng dẫn này cho feature/an-production-v2. Các hướng dẫn tuần trước và docker-compose.yml ở root vẫn được giữ để đối chiếu. Không dùng cấu hình VPS cho môi trường cá nhân.
+Candidate Goal 2 dùng feature/an-product-completion, phát triển từ feature/an-production-v2 tại 189444a. Các hướng dẫn tuần trước và docker-compose.yml ở root vẫn được giữ để đối chiếu. Không dùng cấu hình VPS cho môi trường cá nhân.
 
 ## 1. Kiểm tra nguồn
 
 Dùng PowerShell 5.1 trở lên, Git, Docker Desktop Linux containers, JDK 21 với JAVA_HOME, Python 3.12, Node 22.14+ hoặc 24 và npm. Android cần SDK 36 và emulator API 26 trở lên. Dùng máy cá nhân, terminal mới, không nạp ENV dự án khác. Các lệnh tải thư viện từ registry cần Internet trong lần đầu. Khi đã có cache dùng Maven và Gradle offline, npm ci --offline.
 
 ```powershell
-git clone --branch feature/an-production-v2 --single-branch https://github.com/KhangDuyNguyen/DACN_FoodExpress.git FoodExpress-Team
+git clone --branch feature/an-product-completion --single-branch https://github.com/KhangDuyNguyen/DACN_FoodExpress.git FoodExpress-Team
 Set-Location FoodExpress-Team
 git config core.hooksPath .githooks
 git rev-parse HEAD
@@ -116,3 +116,20 @@ Sau smoke, Ctrl+C các terminal dịch vụ, rồi trong terminal DB ban đầu 
 ## 6. Phân biệt cấu hình
 
 docker-compose.yml tại root là cấu hình local cũ có port host cố định. Ưu tiên quy trình loopback riêng bên trên. Cấu hình triển khai V2 tách tại deploy/v2, không dùng để chạy local. Overlay được đọc theo thứ tự base, vps-private, vps-fcm, production, vietmap, haiku, full04g và review với project-directory là root. Các image release yêu cầu base và artifact ngoài Git. Không đưa khóa, file private hay image đã build vào repo. Không dùng ai_control.py cũ. Xem TEAM_TEST.md để nghiệm thu riêng từng vai trò.
+
+## 7. Tra địa chỉ trên candidate
+
+Mặc định tắt, nhập địa chỉ thủ công sau khi chọn vị trí. Chỉ profile local/test, không dùng chung prod hoặc production. Để kiểm thử, mở HTTP stub do nhóm kiểm soát trên 127.0.0.1, ví dụ cổng 18091. Trong terminal Backend trước khi chạy ứng dụng, đặt hai biến sau.
+
+```powershell
+$env:REVERSE_GEOCODING_ENABLED='true'
+$env:REVERSE_GEOCODING_STUB_PORT='18091'
+```
+
+Stub nhận POST /reverse gồm lat, lng và trả JSON có addressLine từ dữ liệu mô phỏng. Chỉ dùng tọa độ giả lập. Không điền khóa dịch vụ. Kiểm thử tự động ReverseGeocodeServiceTest tự quản lý máy chủ HTTP thử nghiệm. Đóng terminal hoặc bỏ hai biến và khởi động lại Backend local để tắt. Không bật cờ này trên VPS.
+
+## 8. Giao diện và dữ liệu
+
+Banner phụ thuộc menu và quán hiện có. Ảnh mặt tiền tạm dùng ảnh cover của catalog theo tên file logo. Clone mới có 32 ảnh nhưng dữ liệu seed không tương đương catalog trên VPS. Không nhập dump để tạo dữ liệu minh họa. Không đặt khóa client thật khi kiểm thử offline. Khi thử màn hình chọn điểm bằng trình duyệt, chặn request đi ngoài loopback hoặc dùng tài nguyên bản đồ nội bộ.
+
+Kiểm thử guard TLS offline từ root bằng `python -B -m unittest discover -s tools/renewal`. Đây là bản adapter dành cho đợt vận hành đã duyệt riêng, chưa nối cron. Không chạy Certbot khi dựng môi trường nhóm.

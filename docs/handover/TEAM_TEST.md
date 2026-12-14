@@ -60,3 +60,14 @@ Dùng đúng MySQL mới từ 15 migration, Backend profile local và AI local m
 
 - [ ] Dừng đúng dịch vụ test của cá nhân, giữ nguyên hệ thống khác. Không đưa DB, ảnh chứa thông tin cá nhân, .env hay log thô lên GitHub.
 - [ ] Mỗi lỗi có người phụ trách, mức ưu tiên và thao tác tái hiện. Chỉ lên kế hoạch POST-RELEASE FIX & UX POLISH sau khi nhóm duyệt.
+
+## Master Goal 2 • Bổ sung nghiệm thu candidate
+
+- [ ] Customer mở ảnh hoặc tên món đề xuất. Kiểm tra đúng quán, tùy chọn, số lượng và ghi chú. Sau khi thêm phải ở nguyên trang. Từ chối thay giỏ khác quán phải giữ giỏ. Bấm tên quán để vào thực đơn.
+- [ ] Merchant cấu hình Thêm phần cho món thử 40.000đ, nhóm tùy chọn 0–2, rau 5.000đ và trứng 7.000đ. Đối chiếu 40/45/47/52 nghìn, hai phần 104 nghìn ở cart và preview. Thử nhóm một lựa chọn, món hết, quán đóng, đổi trạng thái giữa lúc đặt và combo thiếu món.
+- [ ] Tìm theo tên món và tên quán, kết hợp loại ẩm thực, vị trí giả lập và phân trang. Khoảng cách là đường chim bay. Thử từ chối quyền và xóa vị trí. Không có request Routing cho card.
+- [ ] POST /api/users/me/addresses/reverse-geocode chỉ dùng cho Customer, JSON gồm lat, lng. Với stub bật, nhận addressLine. Thử 400, 429, 503, timeout, chuyển điểm và gõ thủ công khi đang đợi. Không cho response cũ ghi đè. Mặc định tắt và Backend cũ vẫn dùng nhập tay.
+- [ ] Admin giám sát với API thử. Đổi tọa độ, offline có đơn, thiếu GPS, mất mạng và phục hồi. Đối chiếu quyết định gốc và trạng thái lời mời. API chỉ trả 20 vòng gần nhất từ bộ nhớ 100 vòng, mất khi restart.
+- [ ] Dispatch Lab chỉ mô phỏng. Thử kéo điểm, đổi trạng thái, chỉnh sai tổng trọng số, reset, đồng điểm và cooldown. Không tạo đơn hay gọi provider. Chạy DispatchParityTest và web/src/pages/admin/dispatchSimulation.spec.ts với cùng fixture.
+- [ ] Driver nhận/từ chối/hết hạn, GPS giả lập mới/cũ, reconnect. Đo riêng điện thoại thật, FCM, chạy nền và chuyển 4G trong Goal 3.
+- [ ] Dùng 320, 360, 390, 414, 768 và 1440 px. Kiểm tra cuộn, popup, focus, giảm chuyển động, header và bàn phím. Không tính stub là kết quả provider thật.
