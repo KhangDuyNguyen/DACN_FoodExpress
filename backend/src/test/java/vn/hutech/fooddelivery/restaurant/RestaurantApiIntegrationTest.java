@@ -260,4 +260,26 @@ class RestaurantApiIntegrationTest {
                         .header("Authorization", "Bearer " + loginAndGetToken("0922000002")))
                 .andExpect(status().isForbidden());
     }
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void dishSearchRespectsCuisinePagingAndCategoryWithoutDuplicatingRestaurant() throws Exception {
+        long id = restaurantId(COM_NHA_Q1);
+        var params = Map.of("id", id);
+        jdbc.update("""
+                UPDATE menu_items SET name = CONCAT('ZebraDish ', id)
+                WHERE category_id IN (SELECT id FROM menu_categories WHERE restaurant_id=:id AND is_active=1)
+                """, params);
+        mockMvc.perform(get("/api/restaurants").param("keyword", "ZebraDish")
+                        .param("size", "1").param("cuisineId", "1")
+                        .param("lat", "10.7812").param("lng", "106.7008"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalItems").value(1)).andExpect(jsonPath("$.items[0].id").value((int) id))
+                .andExpect(jsonPath("$.items[0].distanceKm").value(0.0));
+        mockMvc.perform(get("/api/restaurants").param("keyword", "ZebraDish").param("cuisineId", "99999"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalItems").value(0));
+        jdbc.update("UPDATE menu_categories SET is_active=0 WHERE restaurant_id=:id", params);
+        mockMvc.perform(get("/api/restaurants").param("keyword", "ZebraDish"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalItems").value(0));
+    }
 }

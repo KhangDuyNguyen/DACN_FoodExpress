@@ -7,6 +7,7 @@ import {
 } from '../../api/merchant'
 import type { CategoryDTO, CategoryRequest, MenuItemRequest, MenuItemRow } from '../../api/merchant'
 import { useBranch } from './MerchantBranchContext'
+import MerchantOptions from './MerchantOptions'
 import CombosSection from './CombosSection'
 
 export default function MenuManagement() {
@@ -49,7 +50,7 @@ export default function MenuManagement() {
       </div>
 
       <CategoriesSection rid={rid} qc={qc} />
-      <ItemsSection rid={rid} qc={qc} />
+      <ItemsSection key={rid} rid={rid} qc={qc} />
       <CombosSection rid={rid} />
     </div>
   )
@@ -163,6 +164,7 @@ function CategoriesSection({ rid, qc }: { rid: number; qc: ReturnType<typeof use
 function ItemsSection({ rid, qc }: { rid: number; qc: ReturnType<typeof useQueryClient> }) {
   const [showForm, setShowForm] = useState(false)
   const [editTarget, setEditTarget] = useState<MenuItemRow | null>(null)
+  const [optionsFor, setOptionsFor] = useState<MenuItemRow | null>(null)
 
   const { data: cats = [] } = useQuery({ queryKey: ['merchantCategories', rid], queryFn: () => fetchCategories(rid) })
   const { data: items = [], isLoading } = useQuery({ queryKey: ['merchantItems', rid], queryFn: () => fetchItems(rid) })
@@ -214,12 +216,13 @@ function ItemsSection({ rid, qc }: { rid: number; qc: ReturnType<typeof useQuery
         />
       )}
 
+      {optionsFor && <MerchantOptions rid={rid} item={optionsFor} close={() => setOptionsFor(null)} />}
       {isLoading ? (
         <div className="space-y-2">{[...Array(4)].map((_, i) => <div key={i} className="h-16 animate-pulse rounded-lg bg-gray-200" />)}</div>
       ) : items.length === 0 ? (
         <p className="text-sm text-gray-400">Chưa có món ăn nào</p>
       ) : (
-        <div className="overflow-hidden rounded-xl border border-gray-200 bg-white">
+        <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
           <table className="w-full text-sm">
             <thead className="bg-gray-50 text-left text-xs text-gray-500">
               <tr>
@@ -259,6 +262,7 @@ function ItemsSection({ rid, qc }: { rid: number; qc: ReturnType<typeof useQuery
                       </button>
                     </td>
                     <td className="px-4 py-3 text-right">
+                      <button onClick={() => setOptionsFor(item)} className="mr-2 text-orange-700 hover:underline">Tùy chọn</button>
                       <button onClick={() => handleEdit(item)} className="mr-2 text-blue-600 hover:underline">Sửa</button>
                       <button onClick={() => confirm(`Xóa món "${item.name}"?`) && deleteMut.mutate(item.id)}
                         className="text-red-500 hover:underline">Xóa</button>
