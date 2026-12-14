@@ -1,3 +1,4 @@
+import { businessDay, vietnamShort } from '../../utils/vietnamTime.ts'
 import React from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Card, Col, Row, Statistic, Typography, Tag, Button, Space, Table, Badge, Empty } from 'antd'
@@ -32,14 +33,6 @@ const ORDER_STATUS_COLOR: Partial<Record<OrderStatus, string>> = {
   CANCELLED: 'default',
 }
 
-// Ngay theo gio may (YYYY-MM-DD), khop tham so from/to cua API bao cao
-function localDate(offsetDays = 0): string {
-  const d = new Date()
-  d.setDate(d.getDate() + offsetDays)
-  const mm = String(d.getMonth() + 1).padStart(2, '0')
-  const dd = String(d.getDate()).padStart(2, '0')
-  return `${d.getFullYear()}-${mm}-${dd}`
-}
 
 function formatVnd(value: number): string {
   return `${Math.round(value).toLocaleString('vi-VN')} ₫`
@@ -52,7 +45,7 @@ export const MerchantOverviewPage: React.FC = () => {
   const { selectedBranch } = useBranch()
   const restaurantId = selectedBranch?.id
   const enabled = restaurantId !== undefined
-  const today = localDate()
+  const today = businessDay()
 
   // So lieu that cua chi nhanh dang chon (doanh thu, mon ban chay chi tinh don DELIVERED, giong trang Thong ke)
   const revenueToday = useQuery({
@@ -74,7 +67,7 @@ export const MerchantOverviewPage: React.FC = () => {
   })
   const topItem = useQuery({
     queryKey: ['merchant-overview', 'top', restaurantId, today],
-    queryFn: () => fetchTopItemsReport({ restaurantId: restaurantId!, from: localDate(-6), to: today, limit: 1 }),
+    queryFn: () => fetchTopItemsReport({ restaurantId: restaurantId!, from: businessDay(-6), to: today, limit: 1 }),
     enabled,
   })
   const vouchers = useQuery({
@@ -122,7 +115,7 @@ export const MerchantOverviewPage: React.FC = () => {
       key: 'createdAt',
       render: (t: string) => (
         <Text type="secondary">
-          {new Date(t).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })}
+          {vietnamShort(t)}
         </Text>
       ),
     },

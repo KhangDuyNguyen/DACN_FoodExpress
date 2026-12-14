@@ -1,8 +1,15 @@
 import { Link } from 'react-router-dom'
 import { ShopOutlined, PlusOutlined } from '@ant-design/icons'
-import type { RecommendedItemDTO } from '../../api/ai'
+import type { MenuItemDTO, RestaurantSummaryDTO } from '../../api/restaurants'
 
-export default function ProductCard({ item, open }: { item: RecommendedItemDTO; open: () => void }) {
+type Dish = Pick<MenuItemDTO, 'name' | 'imageUrl' | 'isAvailable' | 'price'> & {
+  restaurantId: number
+  restaurantName: string
+  restaurantOpenStatus: RestaurantSummaryDTO['openStatus']
+  reason?: string
+}
+
+export default function ProductCard({ item, open }: { item: Dish; open: () => void }) {
   const status = item.restaurantOpenStatus
   const blocked = status !== 'OPEN' ? (status === 'TEMP_CLOSED' ? 'Tạm đóng cửa' : 'Quán đóng cửa') :
     !item.isAvailable ? 'Hết hàng' : null

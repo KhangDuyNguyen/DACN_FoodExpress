@@ -1,3 +1,4 @@
+import { vietnamTime } from '../../utils/vietnamTime.ts'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -223,7 +224,7 @@ export default function MyOrders() {
                     <div>
                       <p className="font-semibold text-gray-900">{o.restaurantName}</p>
                       <p className="text-xs text-gray-500">
-                        {o.code} · {new Date(o.createdAt).toLocaleString('vi-VN')}
+                        {o.code} · {vietnamTime(o.createdAt)}
                       </p>
                     </div>
                     <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS_BADGE[o.status] ?? ''}`}>

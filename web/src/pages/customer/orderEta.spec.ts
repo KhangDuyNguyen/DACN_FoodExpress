@@ -83,3 +83,9 @@ test('nothing is shown without a prediction or for a cancelled order', () => {
   assert.equal(describeOrderEta({ ...active, status: 'CANCELLED', active: false, remainingMinutes: null }), null)
   assert.equal(describeOrderEta({ ...delivered, actualMinutes: null }), null)
 })
+
+test('UTC ETA crosses midnight in Vietnam without changing remaining minutes', () => {
+  const view = describeOrderEta({ ...active, estimatedDeliveryAt: '2026-12-14T17:03:00Z' })
+  assert.match(view!.headline, /00:03/)
+  assert.match(view!.detail, /32/)
+})

@@ -1,3 +1,4 @@
+import { businessDay } from '../../utils/vietnamTime.ts'
 import React, { useState, useEffect, useMemo } from 'react'
 import {
   Card,
@@ -98,19 +99,19 @@ export const MerchantRevenuePage: React.FC = () => {
   const [datePreset, setDatePreset] = useState<DatePreset>('30days')
   const [chartType, setChartType] = useState<ChartType>('area')
   const [customRange, setCustomRange] = useState<[Dayjs, Dayjs]>([
-    dayjs().subtract(29, 'day'),
-    dayjs(),
+    dayjs(businessDay()).subtract(29, 'day'),
+    dayjs(businessDay()),
   ])
 
   // Tính chuỗi from và to theo preset hoặc custom range
   const { fromDate, toDate } = useMemo(() => {
     let from: Dayjs
-    let to: Dayjs = dayjs()
+    let to: Dayjs = dayjs(businessDay())
 
     if (datePreset === '7days') {
-      from = dayjs().subtract(6, 'day')
+      from = dayjs(businessDay()).subtract(6, 'day')
     } else if (datePreset === '30days') {
-      from = dayjs().subtract(29, 'day')
+      from = dayjs(businessDay()).subtract(29, 'day')
     } else {
       from = customRange[0]
       to = customRange[1]

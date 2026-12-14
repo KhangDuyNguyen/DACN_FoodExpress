@@ -37,7 +37,7 @@ function Carousel({ slides }: { slides: Slide[] }) {
   const [touching, setTouching] = useState(false)
   const [hidden, setHidden] = useState(document.hidden)
   const [reduced, setReduced] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches)
-  const start = useRef(0)
+  const start = useRef({x: 0, y: 0})
   const count = slides.length
   const move = (delta: number) => setIndex(i => (i + delta + count) % count)
   useEffect(() => {
@@ -58,13 +58,13 @@ function Carousel({ slides }: { slides: Slide[] }) {
   }, [index, count, reduced, paused, focused, hover, touching, hidden])
 
   return <section aria-label="Khám phá thực đơn" className="fe-carousel"
-    onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}
-    onFocus={() => setFocused(true)} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false) }}
-    onTouchStart={e => { start.current = e.touches[0].clientX; setTouching(true) }}
+    onPointerEnter={e => setHover(e.pointerType === 'mouse')} onPointerLeave={() => setHover(false)}
+    onFocus={e => setFocused(e.target.matches(':focus-visible'))} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false) }}
+    onTouchStart={e => { start.current = {x: e.touches[0].clientX, y: e.touches[0].clientY}; setTouching(true) }}
     onTouchCancel={() => setTouching(false)}
     onTouchEnd={e => {
-      const delta = e.changedTouches[0].clientX - start.current
-      if (Math.abs(delta) > 45) move(delta < 0 ? 1 : -1)
+      const delta = e.changedTouches[0].clientX - start.current.x
+      if (Math.abs(delta) > Math.max(45, Math.abs(e.changedTouches[0].clientY - start.current.y))) move(delta < 0 ? 1 : -1)
       setTouching(false)
     }}>
     <div className="fe-slides" style={{ transform: 'translateX(-' + index * 100 + '%)' }}>

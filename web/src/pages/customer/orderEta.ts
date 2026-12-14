@@ -1,3 +1,4 @@
+import { vietnamClock } from '../../utils/vietnamTime.ts'
 import type { OrderEta, PriceBreakdown } from '../../api/orders'
 
 // Thoi gian giao du kien do AI du doan (tuan 8): chu hien o trang thanh toan va trang theo doi don
@@ -18,11 +19,6 @@ export function previewEtaText(preview: PreviewEta): string | null {
   return `${low}–${high} phút`
 }
 
-// "2026-12-09T11:14:50" -> "11:14". Doc thang gio trong chuoi (gio cua he thong), khong doi mui gio.
-function clockTime(value: string | null): string | null {
-  const match = value?.match(/T(\d{2}):(\d{2})/)
-  return match ? `${match[1]}:${match[2]}` : null
-}
 
 export function describeOrderEta(eta: OrderEta): EtaView | null {
   const { lowMinutes: low, highMinutes: high } = eta
@@ -37,7 +33,7 @@ export function describeOrderEta(eta: OrderEta): EtaView | null {
     return { tone: 'done', headline: `Đã giao sau ${actual} phút`, detail: `${verdict} (${range})`, note }
   }
 
-  const clock = clockTime(eta.estimatedDeliveryAt)
+  const clock = vietnamClock(eta.estimatedDeliveryAt)
   if (!eta.active || clock == null) return null
   if (eta.late) {
     return {

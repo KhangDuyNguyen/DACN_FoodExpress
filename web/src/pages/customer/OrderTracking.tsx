@@ -1,3 +1,4 @@
+import { vietnamTime } from '../../utils/vietnamTime.ts'
 import { ArrowLeftOutlined, CheckOutlined, ClockCircleOutlined, EnvironmentOutlined, PhoneOutlined, ShopOutlined, UserOutlined } from '@ant-design/icons'
 import { useId, useMemo, useState, useSyncExternalStore } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -188,7 +189,6 @@ function OrderTrackingDetails({ orderId, token }: { orderId: number; token: stri
               </h2>
               <p className={`mt-2 text-lg font-bold ${etaTone}`}>{etaView.headline}</p>
               <p className="text-sm text-slate-700">{etaView.detail}</p>
-              {etaView.note && <p className="mt-2 text-xs text-slate-600">{etaView.note}</p>}
             </section>
           )}
           <section className={card} aria-labelledby="tracking-driver-title">
@@ -276,7 +276,7 @@ function OrderTrackingDetails({ orderId, token }: { orderId: number; token: stri
                 )}
               </div>
             )}
-            <p className="mt-3 text-xs text-slate-600">Đặt lúc {new Date(order.createdAt).toLocaleString('vi-VN')}</p>
+            <p className="mt-3 text-xs text-slate-600">Đặt lúc {vietnamTime(order.createdAt)}</p>
             {!isFinished(order.status) && <p className="mt-1 text-xs text-slate-500">Trang tự cập nhật mỗi 10 giây.</p>}
             {order.status === 'PLACED' && driver && (
               <p className="mt-2 text-xs text-slate-600">Tài xế đã nhận giao đơn nên không thể hủy.</p>
@@ -325,7 +325,7 @@ function OrderTrackingDetails({ orderId, token }: { orderId: number; token: stri
                 {order.history.map((entry, index) => (
                   <li key={index} className="min-w-0 wrap-anywhere">
                     <p>{statusLabel(entry.status)}{entry.note && ` · ${entry.note}`}</p>
-                    <p className="text-xs text-slate-600">{new Date(entry.changedAt).toLocaleString('vi-VN')}</p>
+                    <p className="text-xs text-slate-600">{vietnamTime(entry.changedAt)}</p>
                   </li>
                 ))}
               </ul>
