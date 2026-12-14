@@ -1,0 +1,633 @@
+[
+  {
+    "slug": "bepviet",
+    "name": "Bếp Việt",
+    "cuisine": "Món Việt",
+    "referenceId": 16,
+    "logo": "/catalog/da06496d92821828/restaurant-16-demo-bep-viet-logo.png",
+    "cover": "/catalog/45dff725c9978a2f/restaurant-16-demo-bep-viet-cover.webp",
+    "items": [
+      {
+        "referenceId": 137,
+        "name": "Cơm gà nướng",
+        "price": 35000,
+        "description": "Cơm dùng cùng gà nướng.",
+        "image": "/catalog/20232fc39b0abfab/item-137-com-ga-nuong.webp"
+      },
+      {
+        "referenceId": 138,
+        "name": "Cơm thịt kho",
+        "price": 40000,
+        "description": "Cơm với thịt kho, có thể chọn thêm món kèm theo thực đơn.",
+        "image": "/catalog/f782e22d06e98971/item-138-com-thit-kho.webp"
+      },
+      {
+        "referenceId": 139,
+        "name": "Cơm đậu hũ",
+        "price": 30000,
+        "description": "Cơm ăn kèm đậu hũ.",
+        "image": "/catalog/28641a44e274f60a/item-139-com-dau-hu.webp"
+      },
+      {
+        "referenceId": 140,
+        "name": "Bún gà",
+        "price": 35000,
+        "description": "Bún dùng cùng thịt gà.",
+        "image": "/catalog/fafd80458d83f1af/item-140-bun-ga.webp"
+      },
+      {
+        "referenceId": 141,
+        "name": "Bún chay",
+        "price": 38000,
+        "description": "Bún chay theo thực đơn của quán.",
+        "image": "/catalog/d6ae56b6d98ee9c7/item-141-bun-chay.webp"
+      },
+      {
+        "referenceId": 142,
+        "name": "Bún thịt nướng",
+        "price": 32000,
+        "description": "Bún ăn kèm thịt nướng.",
+        "image": "/catalog/0565f557fbf95040/item-142-bun-thit-nuong.webp"
+      },
+      {
+        "referenceId": 143,
+        "name": "Canh rau",
+        "price": 18000,
+        "description": "Canh rau dùng kèm bữa chính.",
+        "image": "/catalog/cca841f3b817ab90/item-143-canh-rau.webp"
+      },
+      {
+        "referenceId": 144,
+        "name": "Salad xanh",
+        "price": 22000,
+        "description": "Salad rau xanh ăn kèm.",
+        "image": "/catalog/e1cf514470f0b00d/item-144-salad-xanh.webp"
+      },
+      {
+        "referenceId": 145,
+        "name": "Rau xào",
+        "price": 20000,
+        "description": "Rau xào dùng kèm cơm hoặc bún.",
+        "image": "/catalog/bc4f208b377c98a1/item-145-rau-xao.webp"
+      },
+      {
+        "referenceId": 146,
+        "name": "Trà chanh",
+        "price": 15000,
+        "description": "Trà pha cùng chanh.",
+        "image": "/catalog/eeb8665e29c8b238/item-146-tra-chanh.webp"
+      },
+      {
+        "referenceId": 147,
+        "name": "Nước cam",
+        "price": 20000,
+        "description": "Nước cam dùng kèm bữa ăn.",
+        "image": "/catalog/3cbc0f0417c07e19/item-147-nuoc-cam.webp"
+      },
+      {
+        "referenceId": 148,
+        "name": "Nước suối",
+        "price": 10000,
+        "description": "Nước suối.",
+        "image": "/catalog/48f21587a2c7f74b/item-148-nuoc-suoi.webp"
+      }
+    ],
+    "combos": [
+      {
+        "referenceId": 1,
+        "name": "Combo demo 1",
+        "price": 45000,
+        "description": "Gồm 1 × Cơm gà nướng và 1 × Trà chanh.",
+        "image": "/catalog/28e31a02a60a1d7a/combo-1-restaurant-16.webp",
+        "components": [
+          {
+            "quantity": 1,
+            "item": 137
+          },
+          {
+            "quantity": 1,
+            "item": 146
+          }
+        ]
+      },
+      {
+        "referenceId": 2,
+        "name": "Combo demo 2",
+        "price": 55000,
+        "description": "Gồm 1 × Cơm thịt kho và 1 × Nước cam.",
+        "image": "/catalog/d0121d6e861b2587/combo-2-restaurant-16.webp",
+        "components": [
+          {
+            "quantity": 1,
+            "item": 138
+          },
+          {
+            "quantity": 1,
+            "item": 147
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "slug": "micom",
+    "name": "Mì & Cơm",
+    "cuisine": "Món Việt",
+    "referenceId": 17,
+    "logo": "/catalog/b8f5dee9c8e01f9a/restaurant-17-demo-mi-com-logo.png",
+    "cover": "/catalog/066d0f43bf5922b8/restaurant-17-demo-mi-com-cover.webp",
+    "items": [
+      {
+        "referenceId": 149,
+        "name": "Mì gà",
+        "price": 35000,
+        "description": "Mì dùng cùng thịt gà.",
+        "image": "/catalog/70ee30772562f425/item-149-mi-ga.webp"
+      },
+      {
+        "referenceId": 150,
+        "name": "Mì bò",
+        "price": 40000,
+        "description": "Mì ăn kèm thịt bò.",
+        "image": "/catalog/64dc928526f55e81/item-150-mi-bo.webp"
+      },
+      {
+        "referenceId": 151,
+        "name": "Mì nấm",
+        "price": 30000,
+        "description": "Mì với nấm.",
+        "image": "/catalog/2c4a2ff9738ccd38/item-151-mi-nam.webp"
+      },
+      {
+        "referenceId": 152,
+        "name": "Cơm trứng",
+        "price": 35000,
+        "description": "Cơm ăn kèm trứng.",
+        "image": "/catalog/c44f680ec0a5b0bb/item-152-com-trung.webp"
+      },
+      {
+        "referenceId": 153,
+        "name": "Cơm cá",
+        "price": 38000,
+        "description": "Cơm dùng cùng cá.",
+        "image": "/catalog/5b9034f6d2284270/item-153-com-ca.webp"
+      },
+      {
+        "referenceId": 154,
+        "name": "Cơm nấm",
+        "price": 32000,
+        "description": "Cơm ăn kèm nấm.",
+        "image": "/catalog/362aa3421ce263cb/item-154-com-nam.webp"
+      },
+      {
+        "referenceId": 155,
+        "name": "Súp rau",
+        "price": 18000,
+        "description": "Súp rau dùng kèm bữa chính.",
+        "image": "/catalog/ffa229171dd1a6be/item-155-sup-rau.webp"
+      },
+      {
+        "referenceId": 156,
+        "name": "Đậu hũ sốt",
+        "price": 22000,
+        "description": "Đậu hũ kèm sốt của quán.",
+        "image": "/catalog/9cb13344f60d8918/item-156-dau-hu-sot.webp"
+      },
+      {
+        "referenceId": 157,
+        "name": "Salad bắp",
+        "price": 20000,
+        "description": "Salad với bắp.",
+        "image": "/catalog/1f01e25c9f8bd836/item-157-salad-bap.webp"
+      },
+      {
+        "referenceId": 158,
+        "name": "Trà đào",
+        "price": 15000,
+        "description": "Trà hương đào.",
+        "image": "/catalog/3831bbe939de1b23/item-158-tra-dao.webp"
+      },
+      {
+        "referenceId": 159,
+        "name": "Trà tắc",
+        "price": 20000,
+        "description": "Trà pha cùng tắc.",
+        "image": "/catalog/dcbd6a14a205e927/item-159-tra-tac.webp"
+      },
+      {
+        "referenceId": 160,
+        "name": "Nước suối",
+        "price": 10000,
+        "description": "Nước suối.",
+        "image": "/catalog/a53cccb70bda6c59/item-160-nuoc-suoi.webp"
+      }
+    ],
+    "combos": [
+      {
+        "referenceId": 3,
+        "name": "Combo demo 1",
+        "price": 45000,
+        "description": "Gồm 1 × Mì gà và 1 × Trà đào.",
+        "image": "/catalog/12d14f957294d0ab/combo-3-restaurant-17.webp",
+        "components": [
+          {
+            "quantity": 1,
+            "item": 149
+          },
+          {
+            "quantity": 1,
+            "item": 158
+          }
+        ]
+      },
+      {
+        "referenceId": 4,
+        "name": "Combo demo 2",
+        "price": 55000,
+        "description": "Gồm 1 × Mì bò và 1 × Trà tắc.",
+        "image": "/catalog/7e0e48c129803962/combo-4-restaurant-17.webp",
+        "components": [
+          {
+            "quantity": 1,
+            "item": 150
+          },
+          {
+            "quantity": 1,
+            "item": 159
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "slug": "bepnuong",
+    "name": "Bếp Nướng",
+    "cuisine": "Nướng",
+    "referenceId": null,
+    "logo": "/demo-placeholder.svg",
+    "cover": "/demo-placeholder.svg",
+    "items": [
+      {
+        "referenceId": null,
+        "name": "Ba chỉ heo nướng",
+        "price": 55000,
+        "description": "Ba chỉ heo nướng trong th?c ??n Bếp Nướng.",
+        "image": "/demo-placeholder.svg"
+      },
+      {
+        "referenceId": null,
+        "name": "Bò nướng sa tế",
+        "price": 69000,
+        "description": "Bò nướng sa tế trong th?c ??n Bếp Nướng.",
+        "image": "/demo-placeholder.svg"
+      },
+      {
+        "referenceId": null,
+        "name": "Gà nướng mật ong",
+        "price": 49000,
+        "description": "Gà nướng mật ong trong th?c ??n Bếp Nướng.",
+        "image": "/demo-placeholder.svg"
+      },
+      {
+        "referenceId": null,
+        "name": "Sườn nướng",
+        "price": 65000,
+        "description": "Sườn nướng trong th?c ??n Bếp Nướng.",
+        "image": "/demo-placeholder.svg"
+      },
+      {
+        "referenceId": null,
+        "name": "Nấm nướng",
+        "price": 29000,
+        "description": "Nấm nướng trong th?c ??n Bếp Nướng.",
+        "image": "/demo-placeholder.svg"
+      },
+      {
+        "referenceId": null,
+        "name": "Bắp nướng",
+        "price": 20000,
+        "description": "Bắp nướng trong th?c ??n Bếp Nướng.",
+        "image": "/demo-placeholder.svg"
+      }
+    ],
+    "combos": []
+  },
+  {
+    "slug": "nhalau",
+    "name": "Nhà Lẩu",
+    "cuisine": "Lẩu",
+    "referenceId": null,
+    "logo": "/demo-placeholder.svg",
+    "cover": "/demo-placeholder.svg",
+    "items": [
+      {
+        "referenceId": null,
+        "name": "Lẩu Thái phần một người",
+        "price": 79000,
+        "description": "Lẩu Thái phần một người trong th?c ??n Nhà Lẩu.",
+        "image": "/demo-placeholder.svg"
+      },
+      {
+        "referenceId": null,
+        "name": "Lẩu bò phần một người",
+        "price": 89000,
+        "description": "Lẩu bò phần một người trong th?c ??n Nhà Lẩu.",
+        "image": "/demo-placeholder.svg"
+      },
+      {
+        "referenceId": null,
+        "name": "Lẩu gà phần một người",
+        "price": 69000,
+        "description": "Lẩu gà phần một người trong th?c ??n Nhà Lẩu.",
+        "image": "/demo-placeholder.svg"
+      },
+      {
+        "referenceId": null,
+        "name": "Lẩu nấm phần một người",
+        "price": 59000,
+        "description": "Lẩu nấm phần một người trong th?c ??n Nhà Lẩu.",
+        "image": "/demo-placeholder.svg"
+      },
+      {
+        "referenceId": null,
+        "name": "Mì thêm",
+        "price": 10000,
+        "description": "Mì thêm trong th?c ??n Nhà Lẩu.",
+        "image": "/demo-placeholder.svg"
+      },
+      {
+        "referenceId": null,
+        "name": "Rau thêm",
+        "price": 19000,
+        "description": "Rau thêm trong th?c ??n Nhà Lẩu.",
+        "image": "/demo-placeholder.svg"
+      }
+    ],
+    "combos": []
+  },
+  {
+    "slug": "burger",
+    "name": "Burger House",
+    "cuisine": "Đồ Ăn Nhanh",
+    "referenceId": null,
+    "logo": "/demo-placeholder.svg",
+    "cover": "/demo-placeholder.svg",
+    "items": [
+      {
+        "referenceId": null,
+        "name": "Burger bò",
+        "price": 45000,
+        "description": "Burger bò trong th?c ??n Burger House.",
+        "image": "/demo-placeholder.svg"
+      },
+      {
+        "referenceId": null,
+        "name": "Burger gà",
+        "price": 39000,
+        "description": "Burger gà trong th?c ??n Burger House.",
+        "image": "/demo-placeholder.svg"
+      },
+      {
+        "referenceId": null,
+        "name": "Gà rán",
+        "price": 35000,
+        "description": "Gà rán trong th?c ??n Burger House.",
+        "image": "/demo-placeholder.svg"
+      },
+      {
+        "referenceId": null,
+        "name": "Khoai tây chiên",
+        "price": 25000,
+        "description": "Khoai tây chiên trong th?c ??n Burger House.",
+        "image": "/demo-placeholder.svg"
+      },
+      {
+        "referenceId": null,
+        "name": "Hot dog",
+        "price": 32000,
+        "description": "Hot dog trong th?c ??n Burger House.",
+        "image": "/demo-placeholder.svg"
+      },
+      {
+        "referenceId": null,
+        "name": "Nước ngọt",
+        "price": 15000,
+        "description": "Nước ngọt trong th?c ??n Burger House.",
+        "image": "/demo-placeholder.svg"
+      }
+    ],
+    "combos": []
+  },
+  {
+    "slug": "bephan",
+    "name": "Bếp Hàn",
+    "cuisine": "Món Hàn",
+    "referenceId": null,
+    "logo": "/demo-placeholder.svg",
+    "cover": "/demo-placeholder.svg",
+    "items": [
+      {
+        "referenceId": null,
+        "name": "Cơm trộn Hàn Quốc",
+        "price": 55000,
+        "description": "Cơm trộn Hàn Quốc trong th?c ??n Bếp Hàn.",
+        "image": "/demo-placeholder.svg"
+      },
+      {
+        "referenceId": null,
+        "name": "Bánh gạo cay",
+        "price": 39000,
+        "description": "Bánh gạo cay trong th?c ??n Bếp Hàn.",
+        "image": "/demo-placeholder.svg"
+      },
+      {
+        "referenceId": null,
+        "name": "Kimbap",
+        "price": 35000,
+        "description": "Kimbap trong th?c ??n Bếp Hàn.",
+        "image": "/demo-placeholder.svg"
+      },
+      {
+        "referenceId": null,
+        "name": "Gà sốt cay Hàn Quốc",
+        "price": 49000,
+        "description": "Gà sốt cay Hàn Quốc trong th?c ??n Bếp Hàn.",
+        "image": "/demo-placeholder.svg"
+      },
+      {
+        "referenceId": null,
+        "name": "Mì tương đen",
+        "price": 45000,
+        "description": "Mì tương đen trong th?c ??n Bếp Hàn.",
+        "image": "/demo-placeholder.svg"
+      },
+      {
+        "referenceId": null,
+        "name": "Kim chi",
+        "price": 19000,
+        "description": "Kim chi trong th?c ??n Bếp Hàn.",
+        "image": "/demo-placeholder.svg"
+      }
+    ],
+    "combos": []
+  },
+  {
+    "slug": "sushi",
+    "name": "Sushi House",
+    "cuisine": "Món Nhật",
+    "referenceId": null,
+    "logo": "/demo-placeholder.svg",
+    "cover": "/demo-placeholder.svg",
+    "items": [
+      {
+        "referenceId": null,
+        "name": "Sushi cá hồi",
+        "price": 59000,
+        "description": "Sushi cá hồi trong th?c ??n Sushi House.",
+        "image": "/demo-placeholder.svg"
+      },
+      {
+        "referenceId": null,
+        "name": "Sushi trứng",
+        "price": 35000,
+        "description": "Sushi trứng trong th?c ??n Sushi House.",
+        "image": "/demo-placeholder.svg"
+      },
+      {
+        "referenceId": null,
+        "name": "Maki dưa leo",
+        "price": 29000,
+        "description": "Maki dưa leo trong th?c ??n Sushi House.",
+        "image": "/demo-placeholder.svg"
+      },
+      {
+        "referenceId": null,
+        "name": "Cơm cà ri Nhật",
+        "price": 55000,
+        "description": "Cơm cà ri Nhật trong th?c ??n Sushi House.",
+        "image": "/demo-placeholder.svg"
+      },
+      {
+        "referenceId": null,
+        "name": "Mì udon",
+        "price": 49000,
+        "description": "Mì udon trong th?c ??n Sushi House.",
+        "image": "/demo-placeholder.svg"
+      },
+      {
+        "referenceId": null,
+        "name": "Súp miso",
+        "price": 19000,
+        "description": "Súp miso trong th?c ??n Sushi House.",
+        "image": "/demo-placeholder.svg"
+      }
+    ],
+    "combos": []
+  },
+  {
+    "slug": "tiemngot",
+    "name": "Tiệm Ngọt",
+    "cuisine": "Tráng Miệng",
+    "referenceId": null,
+    "logo": "/demo-placeholder.svg",
+    "cover": "/demo-placeholder.svg",
+    "items": [
+      {
+        "referenceId": null,
+        "name": "Bánh flan",
+        "price": 18000,
+        "description": "Bánh flan trong th?c ??n Tiệm Ngọt.",
+        "image": "/demo-placeholder.svg"
+      },
+      {
+        "referenceId": null,
+        "name": "Bánh tiramisu",
+        "price": 39000,
+        "description": "Bánh tiramisu trong th?c ??n Tiệm Ngọt.",
+        "image": "/demo-placeholder.svg"
+      },
+      {
+        "referenceId": null,
+        "name": "Bánh cheesecake",
+        "price": 42000,
+        "description": "Bánh cheesecake trong th?c ??n Tiệm Ngọt.",
+        "image": "/demo-placeholder.svg"
+      },
+      {
+        "referenceId": null,
+        "name": "Kem vani",
+        "price": 25000,
+        "description": "Kem vani trong th?c ??n Tiệm Ngọt.",
+        "image": "/demo-placeholder.svg"
+      },
+      {
+        "referenceId": null,
+        "name": "Chè khúc bạch",
+        "price": 29000,
+        "description": "Chè khúc bạch trong th?c ??n Tiệm Ngọt.",
+        "image": "/demo-placeholder.svg"
+      },
+      {
+        "referenceId": null,
+        "name": "Sữa chua trái cây",
+        "price": 29000,
+        "description": "Sữa chua trái cây trong th?c ??n Tiệm Ngọt.",
+        "image": "/demo-placeholder.svg"
+      }
+    ],
+    "combos": []
+  },
+  {
+    "slug": "tracaphe",
+    "name": "Trà & Cà Phê",
+    "cuisine": "Đồ Uống",
+    "referenceId": null,
+    "logo": "/demo-placeholder.svg",
+    "cover": "/demo-placeholder.svg",
+    "items": [
+      {
+        "referenceId": null,
+        "name": "Cà phê sữa đá",
+        "price": 25000,
+        "description": "Cà phê sữa đá trong th?c ??n Trà & Cà Phê.",
+        "image": "/demo-placeholder.svg"
+      },
+      {
+        "referenceId": null,
+        "name": "Bạc xỉu",
+        "price": 29000,
+        "description": "Bạc xỉu trong th?c ??n Trà & Cà Phê.",
+        "image": "/demo-placeholder.svg"
+      },
+      {
+        "referenceId": null,
+        "name": "Trà đào",
+        "price": 35000,
+        "description": "Trà đào trong th?c ??n Trà & Cà Phê.",
+        "image": "/demo-placeholder.svg"
+      },
+      {
+        "referenceId": null,
+        "name": "Trà tắc",
+        "price": 25000,
+        "description": "Trà tắc trong th?c ??n Trà & Cà Phê.",
+        "image": "/demo-placeholder.svg"
+      },
+      {
+        "referenceId": null,
+        "name": "Trà sữa trân châu",
+        "price": 39000,
+        "description": "Trà sữa trân châu trong th?c ??n Trà & Cà Phê.",
+        "image": "/demo-placeholder.svg"
+      },
+      {
+        "referenceId": null,
+        "name": "Matcha latte",
+        "price": 45000,
+        "description": "Matcha latte trong th?c ??n Trà & Cà Phê.",
+        "image": "/demo-placeholder.svg"
+      }
+    ],
+    "combos": []
+  }
+]
