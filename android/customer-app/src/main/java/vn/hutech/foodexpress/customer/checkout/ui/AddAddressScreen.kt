@@ -2,6 +2,10 @@ package vn.hutech.foodexpress.customer.checkout.ui
 
 import android.Manifest
 import android.annotation.SuppressLint
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
+import vn.hutech.foodexpress.customer.checkout.LookupPoint
 import android.content.Context
 import android.content.pm.PackageManager
 import android.location.Location
@@ -86,6 +90,7 @@ data class AddAddressState(
     val lat: Double? = null,
     val lng: Double? = null,
     val isDefault: Boolean = false,
+    val lookupStatus: String? = null,
     val locating: Boolean = false,
     val saving: Boolean = false,
     val saved: Boolean = false,
@@ -93,6 +98,14 @@ data class AddAddressState(
     val message: String? = null,
     val fieldErrors: Map<String, String> = emptyMap(),
 )
+
+internal fun AddAddressState.applySuggestion(point: LookupPoint, line: String?): AddAddressState {
+    if (lat != point.lat || lng != point.lng || addressLine.isNotBlank() || saving || saved) return this
+    val suggestion = line?.trim()?.takeIf { it.length in 1..255 }
+        ?: return copy(lookupStatus = "Đã lấy vị trí. Hãy nhập địa chỉ thủ công.")
+    return copy(addressLine = suggestion, lookupStatus = "Hãy kiểm tra lại số nhà và địa chỉ.",
+        fieldErrors = fieldErrors - "addressLine")
+}
 
 @HiltViewModel
 class AddAddressViewModel @Inject constructor(
@@ -109,19 +122,59 @@ class AddAddressViewModel @Inject constructor(
 
     fun update(transform: AddAddressState.() -> AddAddressState) { _state.value = _state.value.transform() }
 
-    fun startLocating() = update { copy(locating = true, message = null) }
+    private var lookup: Job? = null
+    private var generation = 0
+
+    fun cancelLookup() {
+        generation++
+        lookup?.cancel()
+        update { copy(lookupStatus = null) }
+    }
+
+    fun startLocating() {
+        cancelLookup()
+        update { copy(locating = true, message = null) }
+    }
+
+    fun editLine(value: String) {
+        cancelLookup()
+        update { copy(addressLine = value, fieldErrors = fieldErrors - "addressLine") }
+    }
+
+    private fun suggest(point: LookupPoint) {
+        val bearer = session.bearer() ?: return
+        val own = ++generation
+        lookup = viewModelScope.launch {
+            delay(600)
+            val line = try {
+                withTimeoutOrNull(4_000) { api.suggestAddress(bearer, point).addressLine }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
+            if (own != generation || session.bearer() != bearer) return@launch
+            update { applySuggestion(point, line) }
+        }
+    }
 
     fun onLocation(location: Location?) = update {
         if (location == null) {
             copy(locating = false, message = "Không lấy được vị trí. Hãy bật GPS (emulator: Extended Controls → Location) rồi thử lại.")
         } else {
-            copy(locating = false, lat = location.latitude, lng = location.longitude, fieldErrors = fieldErrors - "location")
+            val next = copy(locating = false, lat = location.latitude, lng = location.longitude, fieldErrors = fieldErrors - "location")
+            if (addressLine.isNotBlank()) next.copy(lookupStatus = "Đã giữ địa chỉ đã nhập. Hãy kiểm tra với vị trí mới.")
+            else {
+                suggest(LookupPoint(location.latitude, location.longitude))
+                next.copy(lookupStatus = "Đang tìm địa chỉ…")
+            }
         }
     }
 
     fun onPermissionDenied() = update { copy(message = "Cần quyền vị trí để tính phí giao hàng theo khoảng cách.") }
 
     fun save() {
+        cancelLookup()
         val s = _state.value
         val errors = validateAddress(s.receiverName, s.receiverPhone, s.addressLine, s.lat != null && s.lng != null)
         if (errors.isNotEmpty()) return update { copy(fieldErrors = errors) }
@@ -210,7 +263,7 @@ fun AddAddressScreen(
     val context = LocalContext.current
     var cancelLocation by remember { mutableStateOf<(() -> Unit)?>(null) }
     DisposableEffect(viewModel) {
-        onDispose { cancelLocation?.invoke(); viewModel.update { copy(locating = false) } }
+        onDispose { cancelLocation?.invoke(); viewModel.cancelLookup(); viewModel.update { copy(locating = false) } }
     }
     val locate = {
         cancelLocation?.invoke()
@@ -225,7 +278,11 @@ fun AddAddressScreen(
     AddAddressContent(
         state = state,
         onBack = onBack,
-        onChange = viewModel::update,
+        onChange = { transform ->
+            val value = viewModel.state.value.transform()
+            if (value.addressLine != viewModel.state.value.addressLine) viewModel.editLine(value.addressLine)
+            else viewModel.update(transform)
+        },
         onLocate = {
             if (context.hasLocationPermission()) locate()
             else permission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
@@ -276,6 +333,7 @@ fun AddAddressContent(
             if (state.lat != null && state.lng != null) {
                 Text("✅ Đã lấy vị trí: %.5f, %.5f".format(state.lat, state.lng), color = SuccessGreen, fontSize = 13.sp)
             }
+            state.lookupStatus?.let { Text(it, fontSize = 13.sp) }
             state.fieldErrors["location"]?.let { Text(it, color = ErrorRed, fontSize = 13.sp) }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(

@@ -1,12 +1,13 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { z } from 'zod'
 import {
   addressesQueryKey,
   createAddress,
+  reverseAddress,
   deleteAddress,
   fetchMyAddresses,
   setDefaultAddress,
@@ -48,6 +49,8 @@ export default function Addresses() {
 
   const {
     register,
+    getValues,
+    setValue,
     handleSubmit,
     reset,
     setError,
@@ -57,7 +60,52 @@ export default function Addresses() {
     defaultValues: { label: '', receiverName: '', receiverPhone: '', addressLine: '', isDefault: false },
   })
 
+  const [hint, setHint] = useState('')
+  const lookup = useRef<AbortController | null>(null)
+  const suggested = useRef('')
+  useEffect(() => () => lookup.current?.abort(), [])
+
+  function cancelLookup() {
+    lookup.current?.abort()
+    lookup.current = null
+    suggested.current = ''
+    setHint('')
+  }
+
+  function pickPoint(p: LatLng) {
+    const old = getValues('addressLine')
+    const wasSuggestion = old !== '' && old === suggested.current
+    cancelLookup()
+    setPoint(p)
+    setPointError(null)
+    if (old.trim() && !wasSuggestion) {
+      setHint('Đã giữ địa chỉ bạn nhập. Hãy kiểm tra lại với vị trí mới.')
+      return
+    }
+    if (wasSuggestion) setValue('addressLine', '')
+    const controller = new AbortController()
+    lookup.current = controller
+    setHint('Đang tìm địa chỉ…')
+    const timer = setTimeout(async () => {
+      try {
+        const line = await reverseAddress(p, controller.signal)
+        if (controller.signal.aborted || getValues('addressLine').trim()) return
+        if (line && line.length <= 255) {
+          suggested.current = line
+          setValue('addressLine', line, { shouldValidate: true, shouldDirty: true })
+          setHint('Hãy kiểm tra lại số nhà và địa chỉ.')
+          return
+        }
+      } catch {
+        // Điểm GPS vẫn dùng được cả khi API tắt hoặc chưa triển khai.
+      }
+      if (!controller.signal.aborted) setHint('Đã chọn vị trí. Hãy nhập địa chỉ thủ công.')
+    }, 600)
+    controller.signal.addEventListener('abort', () => clearTimeout(timer), { once: true })
+  }
+
   function openNew() {
+    cancelLookup()
     reset({
       label: '',
       receiverName: user?.fullName ?? '',
@@ -71,6 +119,7 @@ export default function Addresses() {
   }
 
   function openEdit(address: Address) {
+    cancelLookup()
     reset({
       label: address.label ?? '',
       receiverName: address.receiverName,
@@ -110,6 +159,7 @@ export default function Addresses() {
       setPointError('Vui lòng chọn vị trí trên bản đồ')
       return
     }
+    cancelLookup()
     saveMutation.mutate({ ...values, label: values.label || undefined, lat: point.lat, lng: point.lng })
   }
 
@@ -193,7 +243,7 @@ export default function Addresses() {
             </div>
             <div>
               <label className="block text-sm text-gray-700">Địa chỉ (số nhà, đường, phường, quận)</label>
-              <input {...register('addressLine')} className={fieldClass} autoComplete="street-address" />
+              <input {...register('addressLine', { onChange: cancelLookup })} className={fieldClass} autoComplete="street-address" />
               {errors.addressLine && <p className="mt-1 text-sm text-red-600">{errors.addressLine.message}</p>}
             </div>
           </div>
@@ -202,11 +252,9 @@ export default function Addresses() {
             <label className="mb-1 block text-sm text-gray-700">Vị trí giao hàng trên bản đồ (dùng để tính phí ship)</label>
             <LocationPicker
               value={point}
-              onChange={(p) => {
-                setPoint(p)
-                setPointError(null)
-              }}
+              onChange={pickPoint}
             />
+            <p role="status" className="mt-1 text-sm text-gray-600">{hint}</p>
             {pointError && <p className="mt-1 text-sm text-red-600">{pointError}</p>}
           </div>
 
@@ -227,7 +275,7 @@ export default function Addresses() {
             >
               {saveMutation.isPending ? 'Đang lưu...' : 'Lưu địa chỉ'}
             </button>
-            <button type="button" onClick={() => setEditing(null)} className="rounded-lg border px-4 py-2 text-sm hover:bg-gray-50">
+            <button type="button" onClick={() => { cancelLookup(); setEditing(null) }} className="rounded-lg border px-4 py-2 text-sm hover:bg-gray-50">
               Hủy
             </button>
           </div>
