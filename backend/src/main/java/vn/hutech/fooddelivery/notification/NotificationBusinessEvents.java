@@ -61,7 +61,8 @@ class NotificationBusinessEvents {
     public void assignmentOffer(AssignmentOfferEvent event) {
         capture(event.orderId(), () -> {
             var notices = new ArrayList<Draft>();
-            recipients.findOrder(event.orderId(), event.restaurantId()).filter(order -> "PLACED".equals(order.status()))
+            recipients.findOrder(event.orderId(), event.restaurantId()).filter(order ->
+                            List.of("PLACED", "PREPARING", "READY_FOR_PICKUP").contains(order.status()))
                     .ifPresent(order -> {
                         boolean created = event.kind() == AssignmentOfferEvent.Kind.CREATED;
                         String key = "offer:" + event.offerId() + (created ? ":offered" : ":accepted");

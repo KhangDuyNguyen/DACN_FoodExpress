@@ -88,7 +88,7 @@ class TrackingStompWebSocketIntegrationTest {
 
     @Container
     @ServiceConnection
-    static MySQLContainer<?> mysql = new MySQLContainer<>("mysql:8.4");
+    static MySQLContainer<?> mysql = new vn.hutech.fooddelivery.deploy.DeployTestMySql();
 
     @LocalServerPort
     int port;

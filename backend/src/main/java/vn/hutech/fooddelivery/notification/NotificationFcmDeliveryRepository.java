@@ -28,7 +28,8 @@ class NotificationFcmDeliveryRepository {
                     AND a.order_id = JSON_VALUE(n.data_json, '$.orderId' RETURNING UNSIGNED)
                     AND a.status = 'OFFERED' AND a.offered_at <= :now AND a.expires_at > :now
                 LEFT JOIN drivers d ON d.id = a.driver_id AND d.user_id = u.id AND d.status = 'APPROVED'
-                LEFT JOIN orders o ON o.id = a.order_id AND o.status = 'PLACED' AND o.driver_id IS NULL
+                LEFT JOIN orders o ON o.id = a.order_id
+                    AND o.status IN ('PLACED', 'PREPARING', 'READY_FOR_PICKUP') AND o.driver_id IS NULL
                 WHERE n.id = :notificationId AND n.user_id = :userId AND n.type = 'ORDER'
                     AND JSON_VALUE(n.data_json, '$.eventType') = :eventType
                     AND (:eventType <> 'OFFER_CREATED' OR (d.id IS NOT NULL AND o.id IS NOT NULL))

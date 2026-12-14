@@ -120,7 +120,7 @@ public class ChatService {
         List<AiChatMenuCandidate> contextUnavailable = selectMatchingUnavailable(trimmedMessage, unavailableItems, MAX_UNAVAILABLE_CONTEXT_ITEMS);
 
         // 3. Gọi AI Service (FastAPI -> LLM API hoặc Mock dev/test)
-        AiChatEngineResponse engineResponse = aiServiceClient.requestChat(
+        AiChatEngineResponse engineResponse = aiServiceClient.requestChat(rateKey,
                 new AiChatEngineRequest(
                         trimmedMessage,
                         effectiveConversationId,
@@ -129,6 +129,8 @@ public class ChatService {
                         contextUnavailable
                 )
         );
+
+        aiServiceClient.validateChatResponse(engineResponse);
 
         // 4. Hậu kiểm tất cả món gợi ý đối chiếu trực tiếp với DB (chỉ giữ món thật & đang bán)
         List<SuggestedMenuItemDTO> verifiedSuggestions = mapVerifiedSuggestions(engineResponse.suggestedItemIds(), availableById);
@@ -145,8 +147,8 @@ public class ChatService {
         return new ChatResponse(
                 effectiveConversationId,
                 cleanReply,
-                engineResponse.mode() != null ? engineResponse.mode() : "MOCK",
-                engineResponse.provider() != null ? engineResponse.provider() : "mock",
+                engineResponse.mode(),
+                engineResponse.provider(),
                 verifiedSuggestions
         );
     }

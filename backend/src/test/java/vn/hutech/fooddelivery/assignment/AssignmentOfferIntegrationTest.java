@@ -73,7 +73,7 @@ class AssignmentOfferIntegrationTest {
 
     @Container
     @ServiceConnection
-    static MySQLContainer<?> mysql = new MySQLContainer<>("mysql:8.4");
+    static MySQLContainer<?> mysql = new vn.hutech.fooddelivery.deploy.DeployTestMySql();
 
     @Autowired AssignmentService service;
     @Autowired OfferCreationService creation;
@@ -409,11 +409,31 @@ class AssignmentOfferIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"PENDING_PAYMENT", "ACCEPTED", "PREPARING", "READY_FOR_PICKUP", "PICKED_UP",
+    @ValueSource(strings = {"PENDING_PAYMENT", "ACCEPTED", "PICKED_UP",
             "DELIVERING", "DELIVERED", "CANCELLED", "REJECTED"})
-    void nonPlacedOrderDoesNotGetOffer(String status) {
+    void nonAssignableOrderDoesNotGetOffer(String status) {
         driver(7, 10, NOW);
         jdbc.update("UPDATE orders SET status = :status WHERE id = 301", Map.of("status", status));
+        assertTrue(service.createOffer(301).isEmpty());
+        assertEquals(0, offeredCount());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"PLACED", "PREPARING", "READY_FOR_PICKUP"})
+    void unassignedOrderCanReceiveOfferWhileMerchantPrepares(String status) {
+        driver(7, 10, NOW);
+        jdbc.update("UPDATE orders SET status = :status WHERE id = 301", Map.of("status", status));
+        assertTrue(service.createOffer(301).isPresent());
+        assertEquals(1, offeredCount());
+        assertTrue(service.createOffer(301).isEmpty());
+        assertEquals(status, jdbc.queryForObject("SELECT status FROM orders WHERE id=301", Map.of(), String.class));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"MOMO", "VNPAY"})
+    void onlineOrderStillAwaitingPaymentCannotReceiveOffer(String method) {
+        driver(7, 10, NOW);
+        jdbc.update("UPDATE orders SET status='PENDING_PAYMENT',payment_method=:method WHERE id=301", Map.of("method",method));
         assertTrue(service.createOffer(301).isEmpty());
         assertEquals(0, offeredCount());
     }

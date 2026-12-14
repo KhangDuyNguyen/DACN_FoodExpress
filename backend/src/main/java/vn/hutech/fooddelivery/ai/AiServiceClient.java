@@ -44,7 +44,22 @@ public class AiServiceClient {
     private final RestClient etaRestClient;
     private final String aiServiceUrl;
 
-    public AiServiceClient(@Value("${app.ai-service-url:http://localhost:8000}") String aiServiceUrl) {
+    private final boolean allowMockChat;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public AiServiceClient(org.springframework.core.env.Environment environment, @Value("${app.ai-service-url:http://localhost:8000}") String aiServiceUrl) {
+        this(aiServiceUrl, environment.getActiveProfiles().length > 0
+                && java.util.Arrays.stream(environment.getActiveProfiles())
+                    .allMatch(profile -> "local".equals(profile) || "test".equals(profile))
+                && !java.nio.file.Files.exists(java.nio.file.Path.of("/app/.foodexpress-production")));
+    }
+
+    public AiServiceClient(String aiServiceUrl) {
+        this(aiServiceUrl, false);
+    }
+
+    AiServiceClient(String aiServiceUrl, boolean allowMockChat) {
+        this.allowMockChat = allowMockChat;
         this.aiServiceUrl = aiServiceUrl;
 
         SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
@@ -149,22 +164,35 @@ public class AiServiceClient {
      * Gọi POST /chat của AI Service để nhận câu trả lời tư vấn món ăn bằng tiếng Việt.
      * Ném ServiceUnavailableException thân thiện nếu AI Service hoặc nhà cung cấp LLM không phản hồi.
      */
-    public AiChatEngineResponse requestChat(AiChatEngineRequest request) {
+    void validateChatResponse(AiChatEngineResponse response) {
+        if (response == null || response.reply() == null || response.reply().isBlank()
+                || response.mode() == null || response.provider() == null || response.provider().isBlank()
+                || response.suggestedItemIds() == null
+                || response.suggestedItemIds().stream().anyMatch(id -> id == null || id <= 0)
+                || !("LLM".equals(response.mode()) && ("anthropic".equals(response.provider()) || allowMockChat)
+                    || allowMockChat && "MOCK".equals(response.mode()) && "mock".equals(response.provider()))) {
+            throw new ServiceUnavailableException("Trợ lý AI chưa phản hồi hợp lệ, vui lòng thử lại sau.");
+        }
+    }
+
+    public AiChatEngineResponse requestChat(String subject, AiChatEngineRequest request) {
         try {
             AiChatEngineResponse response = longTimeoutRestClient.post()
                     .uri("/chat")
+                    .header("X-FoodExpress-Subject", subject)
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(request)
                     .retrieve()
                     .body(AiChatEngineResponse.class);
-            if (response == null || response.reply() == null || response.reply().isBlank()) {
-                throw new ServiceUnavailableException("Trợ lý AI chưa phản hồi hợp lệ, vui lòng thử lại sau.");
-            }
+            validateChatResponse(response);
             return response;
         } catch (ServiceUnavailableException ex) {
             throw ex;
         } catch (RestClientResponseException ex) {
             String detail = extractSafeErrorDetail(ex.getResponseBodyAsString());
+            if (ex.getStatusCode().value() == 429 && detail != null && detail.startsWith("Đã hết lượt")) {
+                throw new vn.hutech.fooddelivery.common.TooManyRequestsException(detail);
+            }
             log.warn("AI service lỗi HTTP {} khi xử lý chat tại {}", ex.getStatusCode().value(), aiServiceUrl);
             throw new ServiceUnavailableException(
                     detail != null ? detail : "Trợ lý AI hiện không phản hồi từ nhà cung cấp LLM. Vui lòng thử lại sau."

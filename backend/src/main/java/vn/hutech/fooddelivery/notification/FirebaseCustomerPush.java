@@ -1,6 +1,7 @@
 package vn.hutech.fooddelivery.notification;
 
 import com.google.auth.oauth2.GoogleCredentials;
+import com.google.auth.oauth2.ServiceAccountCredentials;
 import com.google.firebase.FirebaseApp;
 import com.google.firebase.FirebaseOptions;
 import com.google.firebase.messaging.FirebaseMessaging;
@@ -14,14 +15,19 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 @Component
 class FirebaseCustomerPush {
     private final String projectId;
+    private final String credentialsFile;
     private FirebaseApp app;
 
-    FirebaseCustomerPush(@Value("${app.fcm.project-id:}") String projectId) {
+    FirebaseCustomerPush(@Value("${app.fcm.project-id:}") String projectId,
+                         @Value("${app.fcm.credentials-file:}") String credentialsFile) {
         this.projectId = projectId.strip();
+        this.credentialsFile = credentialsFile.strip();
     }
 
     boolean enabled() {
@@ -69,13 +75,26 @@ class FirebaseCustomerPush {
         if (app == null) {
             var options = FirebaseOptions.builder()
                     .setProjectId(projectId)
-                    .setCredentials(GoogleCredentials.getApplicationDefault())
+                    .setCredentials(credentials())
                     .setConnectTimeout(3500)
                     .setReadTimeout(3500)
                     .build();
             app = FirebaseApp.initializeApp(options, "foodexpress-customer-push");
         }
         return FirebaseMessaging.getInstance(app);
+    }
+
+    private GoogleCredentials credentials() throws IOException {
+        if (credentialsFile.isEmpty()) {
+            return GoogleCredentials.getApplicationDefault();
+        }
+        try (var input = Files.newInputStream(Path.of(credentialsFile))) {
+            var credentials = ServiceAccountCredentials.fromStream(input);
+            if (!projectId.equals(credentials.getProjectId())) {
+                throw new IOException("Firebase credential project does not match configuration");
+            }
+            return credentials;
+        }
     }
 
     @PreDestroy

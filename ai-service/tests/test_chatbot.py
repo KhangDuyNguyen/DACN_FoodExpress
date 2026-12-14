@@ -153,7 +153,7 @@ def test_chat_rejects_blank_message():
 def test_chat_llm_mode_filters_hallucinated_ids_and_hides_api_key(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ):
-    secret_key = "AIzaTestSecretKeyShouldNeverLeak999"
+    secret_key = "fixture-for-redaction-only"
     monkeypatch.setenv("LLM_API_KEY", secret_key)
     monkeypatch.setenv("LLM_PROVIDER", "gemini")
 

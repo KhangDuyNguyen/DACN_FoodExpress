@@ -122,7 +122,7 @@ class ChatServiceTest {
         });
         mockAiServer.start();
 
-        AiServiceClient client = new AiServiceClient("http://127.0.0.1:" + mockAiServer.getAddress().getPort());
+        AiServiceClient client = new AiServiceClient("http://127.0.0.1:" + mockAiServer.getAddress().getPort(), true);
         ChatService service = new ChatService(repository, client, new ChatRateLimiter(10));
 
         ChatResponse resp = service.chat(42L, "127.0.0.1", new ChatRequest("Tìm món cay dưới 50k", null, null));
@@ -162,7 +162,7 @@ class ChatServiceTest {
 
         ChatService service = new ChatService(
                 repository,
-                new AiServiceClient("http://127.0.0.1:" + mockAiServer.getAddress().getPort()),
+                new AiServiceClient("http://127.0.0.1:" + mockAiServer.getAddress().getPort(), true),
                 new ChatRateLimiter(10)
         );
 
@@ -190,7 +190,7 @@ class ChatServiceTest {
 
         ChatService limitedService = new ChatService(
                 repository,
-                new AiServiceClient("http://127.0.0.1:" + mockAiServer.getAddress().getPort()),
+                new AiServiceClient("http://127.0.0.1:" + mockAiServer.getAddress().getPort(), true),
                 new ChatRateLimiter(1)
         );
         assertThrows(BadRequestException.class, () -> limitedService.chat(5L, "1.1.1.1", new ChatRequest("   ", null, null)));
@@ -204,5 +204,35 @@ class ChatServiceTest {
                 new ChatRateLimiter(10)
         );
         assertThrows(ServiceUnavailableException.class, () -> downService.chat(6L, "1.1.1.2", new ChatRequest("Tìm cơm", null, null)));
+    }
+
+    @Test
+    void rejectsUntrustedRepliesBeforeSavingEitherMessage() throws Exception {
+        var payload = new AtomicReference<String>();
+        mockAiServer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        mockAiServer.createContext("/chat", exchange -> {
+            byte[] body = payload.get().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, body.length);
+            try (var output = exchange.getResponseBody()) { output.write(body); }
+        });
+        mockAiServer.start();
+        String url = "http://127.0.0.1:" + mockAiServer.getAddress().getPort();
+        var env = new org.springframework.mock.env.MockEnvironment();
+        env.setActiveProfiles("prod");
+        var service = new ChatService(repository, new AiServiceClient(env, url), new ChatRateLimiter(50));
+        var request = new ChatRequest("Xin chào", null, null);
+        String good = "{\"reply\":\"OK\",\"mode\":\"LLM\",\"provider\":\"anthropic\",\"suggestedItemIds\":[]}";
+        for (String bad : List.of(good.replace("LLM","MOCK").replace("anthropic","mock"),
+                good.replace("anthropic","other"), good.replace("\"mode\":\"LLM\",",""),
+                good.replace("\"provider\":\"anthropic\",",""),
+                good.replace("OK"," "), good.replace("[]","[null]"), "{}", "invalid")) {
+            payload.set(bad);
+            assertThrows(ServiceUnavailableException.class, () -> service.chat(42L, null, request));
+            assertTrue(repository.sessionMessages.values().stream().allMatch(List::isEmpty));
+        }
+        payload.set(good);
+        assertEquals("LLM",service.chat(42L, null, request).mode());
+        assertEquals(2,repository.sessionMessages.values().stream().mapToInt(List::size).sum());
     }
 }

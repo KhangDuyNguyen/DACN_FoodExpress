@@ -31,8 +31,12 @@ public class OrderTrackingRouteController {
     @ExceptionHandler(TrackingRouteException.class)
     ResponseEntity<RouteError> routeError(TrackingRouteException exception) {
         var reason = exception.reason;
-        return ResponseEntity.status(reason.status).cacheControl(CacheControl.noStore())
-                .body(new RouteError(reason.name(), ApiError.of(reason.status.value(), reason.message)));
+        var response = ResponseEntity.status(reason.status).cacheControl(CacheControl.noStore());
+        if (reason == TrackingRouteException.Reason.ROUTE_RATE_LIMITED) {
+            response.header("X-Route-Limit", exception.exhausted ? "exhausted" : "temporary");
+            if (!exception.exhausted) response.header("Retry-After", Long.toString(exception.retryAfterSeconds));
+        }
+        return response.body(new RouteError(reason.name(), ApiError.of(reason.status.value(), reason.message)));
     }
 
     record RouteError(String code, @JsonUnwrapped ApiError error) {

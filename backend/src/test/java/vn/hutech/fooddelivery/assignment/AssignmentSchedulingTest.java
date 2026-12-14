@@ -25,8 +25,8 @@ class AssignmentSchedulingTest {
     private static final AssignmentRecoveryService.Report EMPTY = new AssignmentRecoveryService.Report(0, 0, 0, 0, 0, 0, 0, 0);
 
     @Test
-    void defaultAndExplicitlyDisabledConfigurationDoNotStartScheduler() {
-        for (String value : new String[]{"", "app.assignment.scheduling.enabled=false"}) {
+    void explicitlyDisabledConfigurationDoesNotStartScheduler() {
+        for (String value : new String[]{"app.assignment.scheduling.enabled=false"}) {
             var recovery = mock(AssignmentRecoveryService.class);
             var context = new ApplicationContextRunner().withUserConfiguration(AssignmentSchedulingConfiguration.class)
                     .withBean(AssignmentRecoveryService.class, () -> recovery);
@@ -37,6 +37,63 @@ class AssignmentSchedulingTest {
                 verifyNoInteractions(recovery);
             });
         }
+    }
+
+    private ApplicationContextRunner isolatedScheduler() {
+        // Surefire disables scheduling for the rest of the suite. Model a clean
+        // process here without modifying any global JVM property.
+        return new ApplicationContextRunner()
+                .withInitializer(context -> {
+                    var sources = context.getEnvironment().getPropertySources();
+                    sources.remove("systemProperties");
+                    sources.remove("systemEnvironment");
+                })
+                .withUserConfiguration(AssignmentSchedulingConfiguration.class);
+    }
+
+    @Test
+    void schedulerAliasesAndDefaultsFollowBothYamlProfiles() throws Exception {
+        for (String file : new String[]{"application.yml", "application-prod.yml"}) {
+            var yaml = new org.springframework.boot.env.YamlPropertySourceLoader()
+                    .load(file, new org.springframework.core.io.ClassPathResource(file)).get(0);
+            assertScheduler(yaml, file.equals("application.yml"));
+            assertScheduler(yaml, false, "ASSIGNMENT_SCHEDULING_ENABLED=false");
+            assertScheduler(yaml, true, "ASSIGNMENT_SCHEDULING_ENABLED=true");
+            assertScheduler(yaml, false, "APP_ASSIGNMENT_SCHEDULING_ENABLED=false");
+            assertScheduler(yaml, true, "APP_ASSIGNMENT_SCHEDULING_ENABLED=true");
+            assertScheduler(yaml, false, "APP_ASSIGNMENT_SCHEDULING_ENABLED=false",
+                    "ASSIGNMENT_SCHEDULING_ENABLED=true");
+            assertScheduler(yaml, true, "APP_ASSIGNMENT_SCHEDULING_ENABLED=true",
+                    "ASSIGNMENT_SCHEDULING_ENABLED=false");
+        }
+    }
+
+    private void assertScheduler(org.springframework.core.env.PropertySource<?> yaml,
+                                 boolean expected, String... values) {
+        isolatedScheduler()
+                .withInitializer(ctx -> ctx.getEnvironment().getPropertySources().addLast(yaml))
+                .withPropertyValues(values)
+                .withBean(AssignmentRecoveryService.class, () -> mock(AssignmentRecoveryService.class))
+                .run(ctx -> {
+                    assertEquals(expected, ctx.containsBean("assignmentScheduler"));
+                    assertEquals(expected ? 1 : 0, ctx.getBeansOfType(AssignmentScheduler.class).size());
+                });
+    }
+
+    @Test
+    void standardDefaultRegistersExactlyOneSchedulerWithTwoUnchangedSchedules() {
+        var recovery = mock(AssignmentRecoveryService.class);
+        isolatedScheduler()
+                .withBean(AssignmentRecoveryService.class, () -> recovery)
+                .run(application -> {
+                    assertEquals(1, application.getBeansOfType(AssignmentScheduler.class).size());
+                    assertEquals(2, application.getBean(ScheduledAnnotationBeanPostProcessor.class).getScheduledTasks().size());
+                    assertEquals("${app.assignment.scheduling.expire-delay-ms:5000}",
+                            AssignmentScheduler.class.getMethod("expireOffers").getAnnotation(org.springframework.scheduling.annotation.Scheduled.class).fixedDelayString());
+                    assertEquals("${app.assignment.scheduling.recovery-delay-ms:30000}",
+                            AssignmentScheduler.class.getMethod("recoverOrders").getAnnotation(org.springframework.scheduling.annotation.Scheduled.class).fixedDelayString());
+                    verifyNoInteractions(recovery);
+                });
     }
 
     @Test

@@ -17,7 +17,7 @@ import java.util.Map;
  * nhung bat Online, gui vi tri, nhan don deu bi 404 "Khong tim thay ho so tai xe").
  *
  * Khong lam bang migration vi integration test dung chinh tai khoan demo nay va tu tao ho so rieng.
- * Bat mac dinh (app.demo.driver-profile, tat bang DEMO_DRIVER_PROFILE=false); test tat qua pom.xml.
+ * Tat mac dinh; chi bat khi duoc phe duyet rieng bang DEMO_DRIVER_PROFILE=true.
  * Bo qua neu tai khoan khong ton tai, khong phai DRIVER, hoac da co ho so (vd da dang ky lai).
  */
 @Component

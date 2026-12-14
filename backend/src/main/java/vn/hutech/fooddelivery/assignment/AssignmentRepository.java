@@ -15,6 +15,21 @@ import java.util.Objects;
 public class AssignmentRepository {
 
     private final NamedParameterJdbcTemplate jdbc;
+    record Pool(List<DriverCandidate> eligible, java.util.Map<Long,String> excluded) {}
+
+    @org.springframework.transaction.annotation.Transactional(readOnly=true,
+            isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public Pool pool(LocalDateTime now) {
+        var eligible = findEligibleCandidates(now);
+        var excluded = new java.util.LinkedHashMap<Long,String>();
+        for (var row : new DriverMonitorRepository(jdbc).rows(false)) {
+            String reason = row.reason(now);
+            if (!reason.equals("READY")) excluded.put(row.driver().driverId(),reason);
+        }
+        for (var d : eligible) excluded.remove(d.driverId());
+        return new Pool(eligible,excluded);
+    }
+
 
     public AssignmentRepository(NamedParameterJdbcTemplate jdbc) {
         this.jdbc = jdbc;
@@ -42,6 +57,7 @@ public class AssignmentRepository {
         String sql = """
                 SELECT d.id, d.status, d.is_online, d.current_lat, d.current_lng, d.last_location_at
                 FROM drivers d
+                JOIN users u ON u.id = d.user_id AND u.status = 'ACTIVE' AND u.role = 'DRIVER'
                 WHERE d.status = 'APPROVED'
                   AND d.is_online = TRUE
                   AND d.current_lat BETWEEN -90 AND 90
