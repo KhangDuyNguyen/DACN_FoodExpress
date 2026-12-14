@@ -372,7 +372,7 @@ function MerchantContent() {
 
         {/* Footer */}
         <Footer style={{ textAlign: 'center', color: '#94a3b8', fontSize: 13, padding: '16px 24px' }}>
-          Food Delivery Express ©2026 — Kênh dành riêng cho Đối tác Cửa hàng | Phụ trách: Sầm Xuân Điệp
+          Food Express ©2026 — Kênh dành riêng cho Đối tác Cửa hàng | Phụ trách: Sầm Xuân Điệp
         </Footer>
       </Layout>
     </Layout>

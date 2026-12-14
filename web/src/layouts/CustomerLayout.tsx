@@ -34,15 +34,16 @@ function CustomerContent() {
   return (
     <div className="min-h-screen bg-gray-50">
       <header className="border-b bg-white">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-3">
           <Link to="/" className="text-lg font-bold text-orange-600">
-            Food Delivery
+            Food Express
           </Link>
           <nav className={`flex items-center text-sm text-gray-600 ${isCustomer
             ? 'min-w-0 flex-wrap justify-end gap-x-2 gap-y-1 pl-2 sm:gap-4'
             : 'gap-4'}`}>
-            <Link to="/merchant">Cửa hàng</Link>
-            <Link to="/admin">Admin</Link>
+            {user?.role === 'MERCHANT' && <Link to="/merchant">Cửa hàng</Link>}
+            {user?.role === 'ADMIN' && <Link to="/admin">Admin</Link>}
+            {user?.role === 'DRIVER' && <span>Vui lòng dùng ứng dụng Tài xế</span>}
             {isCustomer && (
               <>
                 <Link to="/orders" className="font-medium text-gray-800 hover:text-orange-600">
@@ -79,16 +80,16 @@ function CustomerContent() {
           </nav>
         </div>
       </header>
-      <main className="mx-auto max-w-6xl px-4 py-6">
-        <Suspense fallback={<PageLoader />}>
-          <Outlet />
-        </Suspense>
-      </main>
       <CustomerChatWidget
         key={user?.id ?? 'guest'}
         customerName={user?.fullName}
         isCustomer={isCustomer}
       />
+      <main className="mx-auto max-w-6xl px-4 py-6">
+        <Suspense fallback={<PageLoader />}>
+          <Outlet />
+        </Suspense>
+      </main>
     </div>
   )
 }

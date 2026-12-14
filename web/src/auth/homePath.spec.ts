@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { homePathForRole, safeRedirect } from './homePath.ts'
+import { homePathForRole, safeRedirect, loginDestination } from './homePath.ts'
 
 test('sends each role to its own home page after login', () => {
   assert.equal(homePathForRole('ADMIN'), '/admin')
@@ -33,4 +33,16 @@ test('rejects paths that browsers normalize into //evil.com', () => {
   assert.equal(safeRedirect('/\\evil.com'), null)
   assert.equal(safeRedirect('/\t/evil.com'), null)
   assert.equal(safeRedirect('/\n/evil.com'), null)
+})
+
+test('return only to authorized internal destinations', () => {
+  for (const path of ['/login','/merchant/orders','/admin','//example.org','/checkout/../admin','/%2f%2fexample.org','/admin?next=/checkout']) {
+    assert.equal(loginDestination('CUSTOMER',path), '/')
+  }
+  assert.equal(loginDestination('CUSTOMER','/checkout?a=1'), '/checkout?a=1')
+  assert.equal(loginDestination('ADMIN','/admin/driver-monitoring'), '/admin/driver-monitoring')
+  assert.equal(loginDestination('MERCHANT','/merchant/orders'), '/merchant/orders')
+  assert.equal(loginDestination('MERCHANT','/checkout'), '/merchant')
+  assert.equal(loginDestination('ADMIN','/merchant'), '/admin')
+  assert.equal(loginDestination('DRIVER','/admin'), '/')
 })

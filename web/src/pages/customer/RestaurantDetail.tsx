@@ -348,7 +348,7 @@ export default function RestaurantDetail() {
         />
       )}
       {cart && cart.restaurantId === restaurantId && cart.itemCount > 0 && (
-        <div className="sticky bottom-4 mt-6 flex items-center justify-between rounded-xl bg-orange-600 px-4 py-3 text-white shadow-lg">
+        <div className="sticky bottom-20 2xl:bottom-4 mt-6 flex items-center justify-between rounded-xl bg-orange-600 px-4 py-3 text-white shadow-lg">
           <span>
             🛒 {cart.itemCount} phần · {cart.subtotal.toLocaleString('vi-VN')}đ
           </span>

@@ -81,7 +81,9 @@ function updateVehicleMarker(marker: Marker | undefined, vehicleType: Props['veh
 export default function VietmapStreetMap({ tilemapKey, deliveryPoint, driverPoint, vehicleType, oldPosition, routeGeometry }: Props) {
   const container = useRef<HTMLDivElement>(null)
   const renderer = useRef<Renderer | null>(null)
-  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [retryCount, setRetryCount] = useState(0)
+  const [loaded, setLoaded] = useState<{ tilemapKey: string; retryCount: number; status: 'ready' | 'error' } | null>(null)
+  const status = loaded?.tilemapKey === tilemapKey && loaded.retryCount === retryCount ? loaded.status : 'loading'
   const [following, setFollowing] = useState(false)
   const isFollowing = following && driverPoint !== null
 
@@ -96,7 +98,7 @@ export default function VietmapStreetMap({ tilemapKey, deliveryPoint, driverPoin
 
     function showError() {
       window.clearTimeout(loadTimeout)
-      if (!disposed) setStatus('error')
+      if (!disposed) setLoaded({ tilemapKey, retryCount, status: 'error' })
     }
 
     const loadTimeout = window.setTimeout(showError, 15_000)
@@ -144,7 +146,7 @@ export default function VietmapStreetMap({ tilemapKey, deliveryPoint, driverPoin
         map.on('wheel', camera.gesture)
         map.once('load', () => {
           window.clearTimeout(loadTimeout)
-          if (!disposed) setStatus('ready')
+          if (!disposed) setLoaded({ tilemapKey, retryCount, status: 'ready' })
         })
         map.addControl(new sdk.NavigationControl({ showCompass: false }), 'top-right')
 
@@ -167,7 +169,7 @@ export default function VietmapStreetMap({ tilemapKey, deliveryPoint, driverPoin
       instance?.route.dispose()
       instance?.map.remove()
     }
-  }, [tilemapKey])
+  }, [tilemapKey, retryCount])
 
   useEffect(() => {
     const current = renderer.current
@@ -192,7 +194,12 @@ export default function VietmapStreetMap({ tilemapKey, deliveryPoint, driverPoin
         <div ref={container} className="h-full w-full" aria-label="Bản đồ VIETMAP Street" />
         {status !== 'ready' && (
           <div role="status" className="absolute inset-0 z-1 grid place-items-center bg-slate-50 px-5 text-center text-sm text-slate-700">
-            {status === 'loading' ? 'Đang tải bản đồ VIETMAP…' : 'Bản đồ tạm thời không khả dụng.'}
+            <div>
+              {status === 'loading' ? 'Đang tải bản đồ VIETMAP…' : 'Bản đồ tạm thời không khả dụng.'}
+              {status === 'error' && retryCount < 1 && (
+                <button type="button" className="ml-2 underline" onClick={() => setRetryCount(value => value + 1)}>Thử tải lại bản đồ</button>
+              )}
+            </div>
           </div>
         )}
       </div>

@@ -131,6 +131,11 @@ export default function Checkout() {
     return paymentMethod === 'COD' ? 'Đặt hàng' : `Đặt hàng và thanh toán ${GATEWAY_NAME[paymentMethod]}`
   }
 
+  // Preserve the successful destination while the cleared cart refetch completes.
+  if (orderMutation.isSuccess && orderMutation.data && !orderMutation.data.paymentUrl) {
+    return <Navigate to={`/orders/${orderMutation.data.id}/success`} replace state={{ order: orderMutation.data }} />
+  }
+
   if (isLoading || loadingAddresses) return <p className="text-gray-500">Đang tải...</p>
   // Gio trong (vd vua dat xong hoac vao thang link) thi quay ve trang gio
   if (!cart || cart.items.length === 0) return <Navigate to="/cart" replace />
@@ -194,7 +199,9 @@ export default function Checkout() {
         <div className="rounded-xl border border-gray-200 bg-white p-4">
           <p className="font-medium text-gray-800">Thanh toán</p>
           <div className="mt-2 space-y-2">
-            {PAYMENT_OPTIONS.map((option) => (
+            {PAYMENT_OPTIONS.filter(option => option.value === 'COD' ||
+              (option.value === 'VNPAY' && import.meta.env.VITE_VNPAY_SANDBOX_ENABLED === 'true') ||
+              (option.value === 'MOMO' && import.meta.env.VITE_MOMO_SANDBOX_ENABLED === 'true')).map((option) => (
               <label
                 key={option.value}
                 className="flex cursor-pointer items-start gap-2 rounded border p-2 hover:bg-gray-50"

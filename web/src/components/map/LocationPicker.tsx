@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
+import { useDeviceLocation } from '../../hooks/useDeviceLocation'
 import { CircleMarker, MapContainer, TileLayer, useMap, useMapEvents } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
 
@@ -43,28 +44,9 @@ function FollowPoint({ point }: { point: LatLng | null }) {
  * nen khong can file anh icon cua Leaflet.
  */
 export default function LocationPicker({ value, onChange }: Props) {
-  const [locating, setLocating] = useState(false)
-  const [locateError, setLocateError] = useState<string | null>(null)
+  const { locating, error: locateError, locate: locateMe, cancel } = useDeviceLocation(onChange)
   const center = value ?? DEFAULT_CENTER
 
-  function locateMe() {
-    if (!navigator.geolocation) {
-      setLocateError('Trình duyệt không hỗ trợ lấy vị trí')
-      return
-    }
-    setLocating(true)
-    setLocateError(null)
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        onChange({ lat: position.coords.latitude, lng: position.coords.longitude })
-        setLocating(false)
-      },
-      () => {
-        setLocateError('Không lấy được vị trí, hãy cho phép truy cập vị trí hoặc bấm chọn trên bản đồ')
-        setLocating(false)
-      },
-    )
-  }
 
   return (
     <div>
@@ -74,7 +56,7 @@ export default function LocationPicker({ value, onChange }: Props) {
             attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
             url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
           />
-          <ClickToPick onChange={onChange} />
+          <ClickToPick onChange={point => { cancel(); onChange(point) }} />
           <FollowPoint point={value} />
           {value && (
             <CircleMarker

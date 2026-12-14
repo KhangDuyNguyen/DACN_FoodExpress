@@ -40,6 +40,7 @@ export interface RouteRequest {
 export interface TrackingRouteFailure {
   status?: number
   code?: string
+  retryAfterMs?: number
 }
 
 const backendReasons = [
@@ -255,6 +256,8 @@ export function createTrackingRoutePlanner(nowMs: () => number) {
   let flight: { request: RouteRequest; controller: AbortController; fixes: TrackingPoint[] } | null = null
   let stopped: RouteReason | null = null
   let waitForFix: { after: TrackingLocation; reason: RouteReason } | null = null
+  let temporaryRetries = 0
+  let retryNotBefore = 0
   let retried = false
   const usage = new Map<number, { count: number; lastStartedAt: number }>()
 
@@ -275,7 +278,7 @@ export function createTrackingRoutePlanner(nowMs: () => number) {
       return
     }
     const now = nowMs()
-    const startAtMs = budget ? Math.max(now, budget.lastStartedAt + COOLDOWN_MS) : now
+    const startAtMs = budget ? Math.max(now, retryNotBefore, budget.lastStartedAt + COOLDOWN_MS) : Math.max(now, retryNotBefore)
     state = { status: 'updating', ticket: Object.freeze({ startAtMs }) }
   }
 
@@ -322,6 +325,8 @@ export function createTrackingRoutePlanner(nowMs: () => number) {
       stopped = null
       waitForFix = null
       retried = false
+      temporaryRetries = 0
+      retryNotBefore = 0
     }
 
     const target = isPoint(input.deliveryPoint) ? input.deliveryPoint : null
@@ -388,6 +393,8 @@ export function createTrackingRoutePlanner(nowMs: () => number) {
       return
     }
 
+    temporaryRetries = 0
+    retryNotBefore = 0
     let distance = 0
     for (const fix of fixes) distance = observeRoute(route, fix)
     showRoute(request.orderId, route, latestFix, destination, distance)
@@ -397,6 +404,13 @@ export function createTrackingRoutePlanner(nowMs: () => number) {
     if (flight?.request !== request) return
     flight = null
     const reason = failureReason(failure)
+    if (failure.status === 429 && failure.retryAfterMs !== undefined &&
+        Number.isFinite(failure.retryAfterMs) && failure.retryAfterMs > 0 && temporaryRetries < 2) {
+      temporaryRetries++
+      retryNotBefore = nowMs() + Math.max(COOLDOWN_MS, Math.min(60_000, failure.retryAfterMs))
+      schedule(request.orderId)
+      return
+    }
     if (!retried && (reason === 'ROUTE_TRANSPORT_ERROR' || reason === 'ROUTE_UPSTREAM_ERROR' || reason === 'ROUTE_UPSTREAM_TIMEOUT')) {
       retried = true
       schedule(request.orderId)
