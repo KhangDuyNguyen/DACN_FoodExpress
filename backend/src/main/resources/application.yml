@@ -36,7 +36,7 @@ app:
   avatar:
     storage-root: ${AVATAR_STORAGE_ROOT:./storage/avatars}
   cors:
-    allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:http://localhost:5173}
+    allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}
   fcm:
     project-id: ${APP_FCM_PROJECT_ID:}
     credentials-file: ${FCM_CREDENTIALS_FILE:}

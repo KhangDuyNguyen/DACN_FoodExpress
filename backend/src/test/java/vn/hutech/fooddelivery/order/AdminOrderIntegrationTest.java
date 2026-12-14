@@ -61,9 +61,11 @@ class AdminOrderIntegrationTest {
         long orderId = order.get("id").asLong();
         String code = order.get("code").asText();
         long restaurantId = order.get("restaurant").get("id").asLong();
-        // Ngay dat theo dong ho cua DB (DB trong test chay gio UTC, khac gio may)
-        LocalDate orderDate = jdbc.queryForObject("SELECT DATE(created_at) FROM orders WHERE id = :id",
-                Map.of("id", orderId), LocalDate.class);
+        // API filters by Vietnam business date, even if the storage session is UTC.
+        LocalDate orderDate = java.time.Instant.ofEpochSecond(jdbc.queryForObject(
+                "SELECT UNIX_TIMESTAMP(created_at) FROM orders WHERE id = :id",
+                Map.of("id", orderId), Long.class)).atZone(java.time.ZoneId.of("Asia/Ho_Chi_Minh")).toLocalDate();
+        org.junit.jupiter.api.Assertions.assertEquals(orderDate.toString(), order.get("createdAt").asText().substring(0, 10));
 
         // Moi nhat truoc, co du ten quan, ten va SDT khach
         mockMvc.perform(get("/api/admin/orders").header("Authorization", admin))
