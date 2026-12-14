@@ -48,3 +48,10 @@ export async function setDefaultAddress(id: number): Promise<Address> {
 export async function deleteAddress(id: number): Promise<void> {
   await api.delete(`/users/me/addresses/${id}`)
 }
+
+export async function reverseAddress(point: Pick<Address, 'lat' | 'lng'>, signal: AbortSignal) {
+  const { data } = await api.post<{ addressLine?: string }>(
+    '/users/me/addresses/reverse-geocode', point, { signal, timeout: 4000 },
+  )
+  return typeof data?.addressLine === 'string' ? data.addressLine.trim() : ''
+}

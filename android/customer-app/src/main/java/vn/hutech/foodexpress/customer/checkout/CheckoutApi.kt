@@ -73,7 +73,16 @@ data class CreatedOrder(
     val paymentUrl: String? = null,
 )
 
+data class LookupPoint(val lat: Double, val lng: Double)
+data class AddressSuggestion(val addressLine: String?)
+
 interface CheckoutApi {
+    @POST("users/me/addresses/reverse-geocode")
+    suspend fun suggestAddress(
+        @Header("Authorization") authorization: String,
+        @Body point: LookupPoint,
+    ): AddressSuggestion
+
     @GET("users/me/addresses")
     suspend fun addresses(@Header("Authorization") authorization: String): List<Address>
 
