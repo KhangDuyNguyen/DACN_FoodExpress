@@ -2,7 +2,7 @@
 
 ## Trạng thái hiện tại
 
-Master Goal 2 • Candidate feature/an-product-completion, từ 189444a. Đã kiểm thử local, xem [báo cáo và giới hạn](docs/handover/MASTER_GOAL_2_REVIEW.md). Xác minh CI đúng SHA sau khi push, chờ review của nhóm. Chưa phát hành.
+Master Goal 2 • Candidate feature/an-product-completion, từ 189444a. Đã kiểm thử local và đối chứng lỗi CI ở bước thử mất DB, xem [báo cáo và giới hạn](docs/handover/MASTER_GOAL_2_REVIEW.md). Xác minh CI đúng SHA sau khi push, chờ review của nhóm. Chưa phát hành.
 
 Nhánh feature/an-production-v2 tích hợp snapshot Production V2 với main tại c7b573acd9a211d90343606ceb7de8ca1a197654. Đây là baseline của candidate. Trạng thái public và SHA cuối cùng cần đối chiếu trực tiếp trên GitHub. Không coi nhánh tích hợp là main. Xem [hướng dẫn cài đặt](docs/handover/TEAM_SETUP.md) và [checklist từng vai trò](docs/handover/TEAM_TEST.md).
 
@@ -61,3 +61,10 @@ Tích hợp các module Backend, AI, Web, Android, 32 ảnh minh họa đã xác
 - PASS • Gradle testDebugUnitTest với liveApi local đạt 114 Customer và 39 Driver, assembleDebug và assembleRelease chưa ký, CRC và manifest. AVD với HTTP stub trung vị cold 4,790 giây, warm 0,400 giây. 10 lần khởi động chỉ tải danh sách một lần mỗi lượt. Chrome bổ sung 6 ca đạt.
 - FAIL đã xử lý • Fixture runner đọc sai trường gây 401 và thiếu profile local gây 503. Chạy lại đúng profile và fixture trên DB độc lập đạt. Không sửa policy Chatbot. Còn giới hạn trace khởi động, ảnh mặt tiền thay bằng cover, FCM và GPS thật chưa thử.
 - NOT RUN • Chưa chạy dịch vụ trả phí, ký APK, Certbot hoặc thay đổi website. CI phải xem trên commit tài liệu cuối, không dùng kết quả lịch sử.
+
+### 2026-12-14 21:11 • Giờ Việt Nam • CI và đối chứng sau push
+
+- feature/an-product-completion, HEAD trước thay đổi e3f90c0. Sửa riêng profile thử mạng trong .github/workflows/ci.yml, đồng bộ TEAM_SETUP, bổ sung MASTER_GOAL_2_REVIEW và nhật ký. Không sửa test, source ứng dụng hoặc dữ liệu thật.
+- FAIL • Cả hai lần GitHub 49298095001 dừng ở TrackingStompFollowUpTest:1020, transaction gặp timeout khi setReadOnly. Web, AI và Android đạt. Giữ nguyên bằng chứng, không bỏ ca hoặc tăng thời gian chờ.
+- PASS • Maven surefire:test đối chứng local 3/3 với 2.000 ms. Profile mới 1.250 ms đạt 56, bỏ qua đúng ca đối chứng timeout mặc định đã chạy ở verify. Tách chi phí đọc socket TLS khỏi ngân sách toàn bước 4 giây. Cần đối chiếu CI sau push.
+- PASS • Chrome kết nối JAR và MySQL thử, Merchant chỉnh maxSelect và Customer thêm hai phần 104.000đ. AVD Driver nhận vị trí mô phỏng từ Android test provider và báo online, Backend ghi nhận GPS. Chưa nghiệm thu GPS thiết bị thật. Dịch vụ thật và cutover NOT RUN.
