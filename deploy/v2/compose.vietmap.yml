@@ -1,0 +1,10 @@
+# Opt-in only. Client tile changes require a fresh Web image.
+services:
+  backend:
+    environment:
+      TRACKING_ROUTE_ENABLED: "true"
+      VIETMAP_SERVICES_KEY: ${VIETMAP_SERVICES_KEY:?private backend key required}
+  web:
+    build:
+      args:
+        VITE_VIETMAP_TILEMAP_KEY: ${VITE_VIETMAP_TILEMAP_KEY:?restricted client key required}

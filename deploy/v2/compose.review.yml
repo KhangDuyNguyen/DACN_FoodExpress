@@ -1,0 +1,10 @@
+services:
+  backend:
+    image: foodexpress-backend:final-review-v2
+    pull_policy: never
+  ai:
+    image: foodexpress-ai:final-review-v2
+    pull_policy: never
+  web:
+    image: foodexpress-web:final-review-v2
+    pull_policy: never

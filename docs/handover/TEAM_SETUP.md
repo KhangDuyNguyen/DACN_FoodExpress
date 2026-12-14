@@ -1,0 +1,118 @@
+# Food Express • Chạy nhánh tích hợp V2
+
+Dùng hướng dẫn này cho feature/an-production-v2. Các hướng dẫn tuần trước và docker-compose.yml ở root vẫn được giữ để đối chiếu. Không dùng cấu hình VPS cho môi trường cá nhân.
+
+## 1. Kiểm tra nguồn
+
+Dùng PowerShell 5.1 trở lên, Git, Docker Desktop Linux containers, JDK 21 với JAVA_HOME, Python 3.12, Node 22.14+ hoặc 24 và npm. Android cần SDK 36 và emulator API 26 trở lên. Dùng máy cá nhân, terminal mới, không nạp ENV dự án khác. Các lệnh tải thư viện từ registry cần Internet trong lần đầu. Khi đã có cache dùng Maven và Gradle offline, npm ci --offline.
+
+```powershell
+git clone --branch feature/an-production-v2 --single-branch https://github.com/KhangDuyNguyen/DACN_FoodExpress.git FoodExpress-Team
+Set-Location FoodExpress-Team
+git config core.hooksPath .githooks
+git rev-parse HEAD
+git status --short
+python -B tools/handover/prepare_migrations.py backend/src/main/resources/db/migration
+if ($LASTEXITCODE -ne 0) { throw 'Dừng vì migration không khớp' }
+```
+
+So HEAD với commit An thông báo. Cần 15/15. Công cụ kiểm tra nội dung với SHA-256 đã nghiệm thu, chấp nhận khác biệt CRLF/LF nếu dựng lại được đúng bytes. Tùy chọn --export chỉ dành cho thư mục riêng ngoài repo. Backend tự đọc đủ SQL từ classpath. Không cần copy từ máy An. Không sửa SQL đã áp dụng, không chạy repair hoặc tắt kiểm tra checksum.
+
+## 2. MySQL mới và Backend
+
+Các lệnh từ root. Giữ nguyên cửa sổ này để không mất biến tạm. Phải còn trống 13326, 8080, 8000 và 5173. Không có .env thật trong repo hoặc thư mục Backend. Không bật provider. File .env.example chỉ mô tả tên biến và giá trị local an toàn. Dùng PowerShell bên dưới để tạo biến tạm thay vì chép mật khẩu.
+
+```powershell
+if ((Test-Path .env) -or (Test-Path backend/.env)) { throw 'Dùng clone sạch' }
+function New-FoodExpressTestSecret { python -c "import secrets;print(secrets.token_hex(32))" }
+$testDb = 'foodexpress-team-' + [guid]::NewGuid().ToString('N')
+$env:MYSQL_DATABASE='fooddelivery'
+$env:MYSQL_USER='team_app'
+$env:MYSQL_ROOT_PASSWORD=New-FoodExpressTestSecret
+$env:MYSQL_PASSWORD=New-FoodExpressTestSecret
+docker run --rm -d --name $testDb --tmpfs /var/lib/mysql:rw,size=600m -p 127.0.0.1:13326:3306 -e MYSQL_DATABASE -e MYSQL_USER -e MYSQL_ROOT_PASSWORD -e MYSQL_PASSWORD mysql:8.4 --event-scheduler=OFF
+if ($LASTEXITCODE -ne 0) { throw 'Không mở Backend nếu DB test chưa chạy' }
+$ready=$false
+for ($i=0; $i -lt 90; $i++) {
+    docker exec $testDb sh -c 'MYSQL_PWD=$MYSQL_PASSWORD mysql -h127.0.0.1 -uteam_app fooddelivery -e status' 2>$null | Out-Null
+    if ($LASTEXITCODE -eq 0) { $ready=$true; break }
+    Start-Sleep -Seconds 2
+}
+if (-not $ready) { throw 'Kiểm tra container tạm' }
+$env:DB_URL='jdbc:mysql://127.0.0.1:13326/fooddelivery?serverTimezone=Asia/Ho_Chi_Minh&characterEncoding=UTF-8&allowPublicKeyRetrieval=true&useSSL=false'
+$env:DB_USERNAME=$env:MYSQL_USER
+$env:DB_PASSWORD=$env:MYSQL_PASSWORD
+$env:JWT_SECRET=New-FoodExpressTestSecret
+$env:SPRING_PROFILES_ACTIVE='local'
+$env:SERVER_ADDRESS='127.0.0.1'
+$env:AI_SERVICE_URL='http://127.0.0.1:8000'
+$env:SPRING_FLYWAY_ENABLED='true'
+$env:APP_ASSIGNMENT_SCHEDULING_ENABLED='false'
+$env:TRACKING_ROUTE_ENABLED='false'
+$env:VNPAY_CLEANUP_ENABLED='false'
+$env:MOMO_CLEANUP_ENABLED='false'
+$env:DEMO_DRIVER_PROFILE='false'
+Push-Location backend
+try { .\mvnw.cmd spring-boot:run } finally { Pop-Location }
+```
+
+DB tạm dùng tmpfs. Dừng container sẽ mất mọi dữ liệu thử nghiệm. Không dùng cho dữ liệu cần giữ. Seed cũ có tài khoản demo và hash mặc định, chỉ dùng với DB loopback riêng. Không công khai hoặc tái sử dụng credential. Tạo tài khoản giả lập theo quy trình nghiệp vụ. Chỉ profile local hoặc test không có production.lock mới cho phép phản hồi MOCK. Nếu cần Admin nội bộ, xem AdminInitializer, cấp biến ADMIN_PHONE và ADMIN_PASSWORD riêng trước startup nếu chưa có tài khoản tương ứng. Không tự đăng ký quyền Admin.
+
+Để thử recovery, dừng Backend bằng Ctrl+C, bật APP_ASSIGNMENT_SCHEDULING_ENABLED=true rồi chạy lại Backend trong cùng terminal. Tên mới ưu tiên hơn ASSIGNMENT_SCHEDULING_ENABLED. Khi thiếu cả hai, local mặc định bật, prod mặc định tắt. Surefire mặc định tắt để bảo vệ fixture. Chỉ bật DEMO_DRIVER_PROFILE=true trên DB test nếu cần cơ chế tạo hồ sơ demo cũ và tài khoản phù hợp.
+
+## 3. AI Service
+
+Terminal riêng ở root. Python venv nằm ngoài checkout. Trên Windows dùng requirements.txt giống CI. File lock của image Linux có uvloop chỉ hỗ trợ Unix. Nếu dùng Linux, thay đường dẫn Scripts/python.exe bằng bin/python. Không dùng API key thật. Local mock chỉ kiểm tra UI, không chứng minh LLM hoạt động.
+
+```powershell
+Set-Location ai-service
+$venv=Join-Path $env:LOCALAPPDATA ('fe-ai-' + [guid]::NewGuid().ToString('N'))
+py -3.12 -m venv $venv
+$py=Join-Path $venv 'Scripts\python.exe'
+& $py -m pip install -r requirements.txt pytest
+if ($LASTEXITCODE -ne 0) { throw 'Kiểm tra dependency Python' }
+$env:CHAT_LIVE_ENABLED='false'
+$env:LLM_PROVIDER='mock'
+$env:CHAT_POLICY='local'
+& $py -m pytest -q
+& $py -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+Bài kiểm thử quota chỉ chạy khi có MySQL bỏ được với tên host quota-test-mysql và DB fooddelivery_quota_test. Áp dụng riêng SQL quota vào DB test đó. User foodchat chỉ có SELECT, INSERT, UPDATE, DELETE trên chat_daily_quota. Cấp CHAT_DB_HOST, CHAT_DB_NAME, CHAT_DB_USER, CHAT_DB_PASSWORD và CHAT_IDENTITY_HMAC_SECRET ngẫu nhiên riêng qua environment test. Đặt AI test cùng network internal và không publish MySQL. Không dùng production làm fixture. Với CHAT_POLICY=production và live tắt, chat phải báo không khả dụng. Không được giả thành LLM.
+
+## 4. Web và Android
+
+```powershell
+Set-Location web
+npm ci --ignore-scripts --no-audit --no-fund
+if ($LASTEXITCODE -ne 0) { throw 'Kiểm tra Node và package lock' }
+npm run lint
+npm test
+npm run build
+$env:NODE_OPTIONS='--dns-result-order=ipv4first'
+npm run dev -- --host 127.0.0.1 --strictPort
+```
+
+Mở http://127.0.0.1:5173. Vite chuyển /api và /ws tới localhost:8080. Kiểm tra /health tại 8000, /api/health tại 8080 và 5173, rồi /api/restaurants. Không bật thanh toán hay bản đồ thật. Bộ ảnh nằm tại web/public/catalog. Seed mặc định không chứa mapping catalog của DB website. Không restore DB website để lấy mapping.
+
+```powershell
+# Terminal mới tại root
+Set-Location android
+.\gradlew.bat --no-daemon :customer-app:assembleDebug :driver-app:assembleDebug testDebugUnitTest
+```
+
+Debug mặc định dùng http://10.0.2.2:8080/api/ của emulator. Dùng AVD test riêng, chọn đúng thiết bị, cài các file *-debug.apk trong customer-app/build/outputs/apk/debug và driver-app/build/outputs/apk/debug. Không cần google-services.json hay keystore phát hành cho smoke offline. Không trỏ vào production. Build Release yêu cầu foodexpressApiBaseUrl HTTPS chỉ định rõ và thuộc quy trình riêng.
+
+## 5. Kiểm thử và kết thúc
+
+Ở backend, chạy .\mvnw.cmd -B -ntp verify với Docker bật. Chạy thêm profile sau theo CI. Hai ca mạng và ca timeout mặc định được chọn theo profile.
+
+```powershell
+.\mvnw.cmd -B -ntp surefire:test -Dtest=TrackingStompFollowUpTest '-Dfollowup.network=true' '-Dspring.datasource.hikari.connection-timeout=1000' '-Dspring.datasource.hikari.validation-timeout=500' '-Dspring.datasource.hikari.data-source-properties.connectTimeout=1000' '-Dspring.datasource.hikari.data-source-properties.socketTimeout=2000'
+```
+
+Sau smoke, Ctrl+C các terminal dịch vụ, rồi trong terminal DB ban đầu chạy `docker stop $testDb` khi đã xác nhận không cần dữ liệu thử nữa. Đóng các terminal. Không dừng container của người khác.
+
+## 6. Phân biệt cấu hình
+
+docker-compose.yml tại root là cấu hình local cũ có port host cố định. Ưu tiên quy trình loopback riêng bên trên. Cấu hình triển khai V2 tách tại deploy/v2, không dùng để chạy local. Overlay được đọc theo thứ tự base, vps-private, vps-fcm, production, vietmap, haiku, full04g và review với project-directory là root. Các image release yêu cầu base và artifact ngoài Git. Không đưa khóa, file private hay image đã build vào repo. Không dùng ai_control.py cũ. Xem TEAM_TEST.md để nghiệm thu riêng từng vai trò.
