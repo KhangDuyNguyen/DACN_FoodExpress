@@ -108,7 +108,7 @@ Debug mặc định dùng http://10.0.2.2:8080/api/ của emulator. Dùng AVD te
 Ở backend, chạy .\mvnw.cmd -B -ntp verify với Docker bật. Chạy thêm profile sau theo CI. Hai ca mạng và ca timeout mặc định được chọn theo profile.
 
 ```powershell
-.\mvnw.cmd -B -ntp surefire:test -Dtest=TrackingStompFollowUpTest '-Dfollowup.network=true' '-Dspring.datasource.hikari.connection-timeout=1000' '-Dspring.datasource.hikari.validation-timeout=500' '-Dspring.datasource.hikari.data-source-properties.connectTimeout=1000' '-Dspring.datasource.hikari.data-source-properties.socketTimeout=2000'
+.\mvnw.cmd -B -ntp surefire:test -Dtest=TrackingStompFollowUpTest '-Dfollowup.network=true' '-Dspring.datasource.hikari.connection-timeout=1000' '-Dspring.datasource.hikari.validation-timeout=500' '-Dspring.datasource.hikari.data-source-properties.connectTimeout=1000' '-Dspring.datasource.hikari.data-source-properties.socketTimeout=1250'
 ```
 
 Sau smoke, Ctrl+C các terminal dịch vụ, rồi trong terminal DB ban đầu chạy `docker stop $testDb` khi đã xác nhận không cần dữ liệu thử nữa. Đóng các terminal. Không dừng container của người khác.

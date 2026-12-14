@@ -49,7 +49,7 @@ Backend local chạy hai đợt vì phiên Maven bị gián đoạn. Giữ XML 8
 ### P2-01 • Hiệu năng
 
 - AVD x86_64 720×1280, 4 vCPU, 2 GB, chờ ổn định, Debug qua ADB reverse đến HTTP stub. Năm lần COLD là 5448, 4823, 4530, 4611, 4790 ms. Năm lần WARM giữ PID là 449, 400, 389, 354, 1328 ms. Trung vị 4790 và 400 ms, 10/10 có focus và một lần tải danh sách mỗi lần, không ghi nhận ANR của app. Driver mở màn hình giới thiệu trong 2212 ms ở đợt kiểm tra đầu. Ảnh emulator và dữ liệu mô phỏng tách khỏi test Retrofit trên JVM.
-- Trước đó AVD khởi động cùng build nặng có System UI hoặc Launcher ANR và timeout. Một lượt đo dùng cờ Activity Manager không hỗ trợ nên bị loại. Đợt AVD ổn định khi chưa phục vụ dữ liệu đạt trung vị 2900/372 ms, không dùng làm đối chứng tốc độ tải catalog. Chưa quy được độ trễ lịch sử 31 giây cho Hilt, Firebase hay session. Chưa có trace định lượng từng giai đoạn. Không tăng timeout.
+- Trước đó AVD khởi động cùng build nặng có System UI hoặc Launcher ANR và timeout. Một lượt đo dùng cờ Activity Manager không hỗ trợ nên bị loại. Đợt AVD ổn định khi chưa phục vụ dữ liệu đạt trung vị 2900/372 ms, không dùng làm đối chứng tốc độ tải catalog. Chưa quy được độ trễ lịch sử 31 giây cho Hilt, Firebase hay session. Đo bổ sung sau push bằng ba lượt Debug có gắn mốc tạm, trung vị khôi phục phiên 60 ms, tải danh sách 1.082 ms, không có cấu hình Firebase thật. Xem hồ sơ ZIP để phân biệt phép đo này với APK candidate. Không tăng timeout.
 - Đếm tại HTTP stub cùng cấu hình cho thấy mở danh sách gọi 2 lần trước sửa vì khởi tạo và phát lại từ khóa rỗng. Sau sửa còn 1. Hủy tác vụ tìm cũ, báo lỗi tiếng Việt, có thể thử lại. Trên AVD không mạng, chỉ tải ảnh qua loopback với Debug cấu hình rõ ràng. Không thay đường HTTPS Release. Hai app vẫn 1.0 (1), package không đổi, Release không debug, không cleartext, không có QA activity.
 - Chrome desktop cùng catalog mô phỏng, tổng JS build từ 3.311.975 lên 3.357.581 byte, catalog 3.668.139 byte giữ nguyên. Trang chủ tải 10 lên 16 ảnh, 28 lên 43 tài nguyên, không ảnh lỗi. API 6 lên 8 do lấy menu cho hai đích carousel, không gọi Routing. Đây là số đếm trong một phiên, không phải đo tốc độ Internet.
 
@@ -96,3 +96,10 @@ Nguồn là bản kiểm kê catalog cũ, chưa đọc lại production. 24 món
 | combo 4 | Demo Mì & Cơm | Combo demo 2 | Gồm 1 × Mì bò và 1 × Trà tắc. |
 
 Tách riêng cấu hình topping. Với món 138 chỉ sau khi Merchant xác minh đúng nhóm chứa rau và trứng, cho phép hai lựa chọn bằng maxSelect 2, giữ minSelect phù hợp. Không áp cho nhóm loại trừ. Đối chứng 40.000 + 5.000 + 7.000 = 52.000 một phần, 104.000 hai phần. Không dùng SQL cập nhật hàng loạt.
+
+
+## Đối chứng CI và cấu hình thử mạng
+
+Hai lần trên e3f90c0, verify thành công nhưng bước tạm dừng MySQL hết thời gian chờ thu hồi phiên ở giây thứ tư. Lần hai driver JDBC ghi khoảng 4.115 ms kể từ gói tin trước khi báo lỗi đọc TLS lúc setReadOnly. Socket timeout giới hạn từng lần đọc, không giới hạn cả quá trình lấy connection và mở transaction. Chưa khẳng định chính xác thời gian nằm ở từng bước. Cùng cấu hình 2.000 ms có ba lượt local đạt và hai lượt GitHub thất bại. Chưa chứng minh cấu hình cũ ổn định trên Linux.
+
+Profile mạng trong CI và TEAM_SETUP dùng 1.250 ms cho từng lần đọc, dành phần còn lại cho lấy kết nối và dọn phiên. Giữ nguyên các test, TLS, MySQL thật trong container, thời gian chờ thu hồi 4 giây, watchdog 5 giây, kiểm tra không nhận bản tin và phục hồi sau sự cố. Không thay đổi cấu hình runtime. Không ngoại suy thời hạn này cho production. Xem CI trên SHA mới và cả hai lần cũ trong gói bằng chứng.
