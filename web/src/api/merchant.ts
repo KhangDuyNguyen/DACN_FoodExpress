@@ -250,6 +250,10 @@ export async function createOptionGroup(restaurantId: number, itemId: number, da
   return res.data
 }
 
+export async function updateOptionGroup(restaurantId: number, itemId: number, groupId: number, data: OptionGroupRequest): Promise<void> {
+  await api.put(`/merchant/restaurants/${restaurantId}/items/${itemId}/option-groups/${groupId}`, data)
+}
+
 export async function deleteOptionGroup(restaurantId: number, itemId: number, groupId: number): Promise<void> {
   await api.delete(`/merchant/restaurants/${restaurantId}/items/${itemId}/option-groups/${groupId}`)
 }
@@ -257,6 +261,10 @@ export async function deleteOptionGroup(restaurantId: number, itemId: number, gr
 export async function createOption(restaurantId: number, itemId: number, groupId: number, data: OptionRequest): Promise<{ id: number }> {
   const res = await api.post<{ id: number }>(`/merchant/restaurants/${restaurantId}/items/${itemId}/option-groups/${groupId}/options`, data)
   return res.data
+}
+
+export async function updateOption(restaurantId: number, itemId: number, groupId: number, optionId: number, data: OptionRequest): Promise<void> {
+  await api.put(`/merchant/restaurants/${restaurantId}/items/${itemId}/option-groups/${groupId}/options/${optionId}`, data)
 }
 
 export async function deleteOption(restaurantId: number, itemId: number, groupId: number, optionId: number): Promise<void> {

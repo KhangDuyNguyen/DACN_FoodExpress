@@ -3,6 +3,7 @@ package vn.hutech.fooddelivery.restaurant;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.hutech.fooddelivery.common.ForbiddenException;
+import vn.hutech.fooddelivery.common.BadRequestException;
 import vn.hutech.fooddelivery.common.NotFoundException;
 import vn.hutech.fooddelivery.restaurant.dto.*;
 
@@ -133,22 +134,26 @@ public class MerchantMenuService {
         requireOwner(restaurantId, ownerUserId);
         if (!repo.isItemOfRestaurant(itemId, restaurantId))
             throw new NotFoundException("Không tìm thấy món này trong quán");
+        // A new group has no choices yet. Merchants add options in subsequent requests.
+        validateLimits(req);
         return repo.createOptionGroup(itemId, req);
     }
 
     @Transactional
     public void updateOptionGroup(long restaurantId, long itemId, long groupId, long ownerUserId, OptionGroupRequest req) {
-        requireOwner(restaurantId, ownerUserId);
-        if (!repo.isGroupOfItem(groupId, itemId))
-            throw new NotFoundException("Không tìm thấy nhóm tùy chọn này");
+        requireGroup(restaurantId, itemId, groupId, ownerUserId);
+        validateLimits(req);
+        if (req.isRequired()) {
+            var group = groupById(itemId, groupId);
+            if (group.options().stream().filter(OptionDTO::isAvailable).count() < Math.max(1, req.minSelect()))
+                throw new BadRequestException("Chưa đủ lựa chọn đang bán cho số lượng tối thiểu.");
+        }
         repo.updateOptionGroup(groupId, req);
     }
 
     @Transactional
     public void deleteOptionGroup(long restaurantId, long itemId, long groupId, long ownerUserId) {
-        requireOwner(restaurantId, ownerUserId);
-        if (!repo.isGroupOfItem(groupId, itemId))
-            throw new NotFoundException("Không tìm thấy nhóm tùy chọn này");
+        requireGroup(restaurantId, itemId, groupId, ownerUserId);
         repo.deleteOptionGroup(groupId);
     }
 
@@ -156,26 +161,52 @@ public class MerchantMenuService {
 
     @Transactional
     public long createOption(long restaurantId, long itemId, long groupId, long ownerUserId, OptionRequest req) {
-        requireOwner(restaurantId, ownerUserId);
-        if (!repo.isGroupOfItem(groupId, itemId))
-            throw new NotFoundException("Không tìm thấy nhóm tùy chọn này");
+        requireGroup(restaurantId, itemId, groupId, ownerUserId);
         return repo.createOption(groupId, req);
     }
 
     @Transactional
     public void updateOption(long restaurantId, long itemId, long groupId, long optionId, long ownerUserId, OptionRequest req) {
-        requireOwner(restaurantId, ownerUserId);
+        requireGroup(restaurantId, itemId, groupId, ownerUserId);
         if (!repo.isOptionOfGroup(optionId, groupId))
             throw new NotFoundException("Không tìm thấy tùy chọn này");
+        if (!req.isAvailable()) checkRemainingChoices(itemId, groupId, optionId);
         repo.updateOption(optionId, req);
     }
 
     @Transactional
     public void deleteOption(long restaurantId, long itemId, long groupId, long optionId, long ownerUserId) {
-        requireOwner(restaurantId, ownerUserId);
+        requireGroup(restaurantId, itemId, groupId, ownerUserId);
         if (!repo.isOptionOfGroup(optionId, groupId))
             throw new NotFoundException("Không tìm thấy tùy chọn này");
+        checkRemainingChoices(itemId, groupId, optionId);
         repo.deleteOption(optionId);
+    }
+
+
+    private void requireGroup(long restaurantId, long itemId, long groupId, long ownerUserId) {
+        requireOwner(restaurantId, ownerUserId);
+        if (!repo.isItemOfRestaurant(itemId, restaurantId) || !repo.isGroupOfItem(groupId, itemId))
+            throw new NotFoundException("Không tìm thấy nhóm tùy chọn này trong quán");
+    }
+
+    private static void validateLimits(OptionGroupRequest req) {
+        if (req.minSelect() > req.maxSelect() || req.maxSelect() > 20)
+            throw new BadRequestException("Tối thiểu không được vượt tối đa và chỉ chọn tối đa 20 mục.");
+        if (!req.isRequired() && req.minSelect() != 0)
+            throw new BadRequestException("Nhóm không bắt buộc phải có số lượng tối thiểu bằng 0.");
+    }
+
+    private OptionGroupDTO groupById(long itemId, long groupId) {
+        return repo.findOptionGroupsByItemId(itemId).stream().filter(g -> g.id() == groupId).findFirst()
+                .orElseThrow(() -> new NotFoundException("Không tìm thấy nhóm tùy chọn"));
+    }
+
+    private void checkRemainingChoices(long itemId, long groupId, long optionId) {
+        var group = groupById(itemId, groupId);
+        if (group.isRequired() && group.options().stream()
+                .filter(o -> o.id() != optionId && o.isAvailable()).count() < Math.max(1, group.minSelect()))
+            throw new BadRequestException("Hãy giảm số lượng tối thiểu hoặc bổ sung lựa chọn trước.");
     }
 
     /** Bật/tắt món không cần biết restaurantId (controller PATCH /api/merchant/items/{id}/availability). */

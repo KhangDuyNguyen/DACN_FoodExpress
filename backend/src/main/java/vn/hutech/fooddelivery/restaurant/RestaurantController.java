@@ -43,7 +43,7 @@ public class RestaurantController {
      * sai thì trả 400 (GlobalExceptionHandler), không chạy xuống database.
      */
     @GetMapping("/restaurants")
-    @Operation(summary = "Tìm quán theo tên, loại món, có phân trang; gửi lat/lng thì quán gần nhất lên trước")
+    @Operation(summary = "Tìm quán theo tên quán hoặc tên món, loại món, có phân trang; gửi lat/lng thì quán gần nhất lên trước")
     public ResponseEntity<PageResponse<RestaurantSummaryDTO>> searchRestaurants(
             @Parameter(description = "Từ khóa trong tên quán")
             @RequestParam(required = false) String keyword,
