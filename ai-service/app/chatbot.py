@@ -7,13 +7,14 @@ Ho tro da nha cung cap LLM qua bien moi truong:
 - LLM_BASE_URL: base URL tuy chon (huu ich voi OpenAI-compatible hoac test)
 - LLM_TIMEOUT_SECONDS: timeout goi LLM (mac dinh 12s)
 
-Khi chua cau hinh LLM_API_KEY hoac dat LLM_PROVIDER=mock, module chuyen sang che do
-MOCK phat trien/kiem thu, bam sat du lieu menu that va ghi ro mode="MOCK".
+MOCK chi danh cho CHAT_POLICY=local hoac test tren ban khong dong goi production.
 """
 from __future__ import annotations
 
 import json
 import logging
+import math
+from urllib.parse import urlsplit
 import os
 import re
 import unicodedata
@@ -21,6 +22,9 @@ from dataclasses import dataclass
 from typing import Literal
 
 import httpx
+from contextlib import nullcontext
+from fastapi.concurrency import contextmanager_in_threadpool
+from app.chat_quota import QuotaError, permit, limit
 from pydantic import BaseModel, Field, field_validator
 
 logger = logging.getLogger("ai-service.chatbot")
@@ -118,14 +122,38 @@ class LlmSettings:
         return self.provider == "mock" or not self.api_key
 
 
+def production_chat() -> bool:
+    policy = os.getenv("CHAT_POLICY")
+    if policy == "production":
+        return True
+    if policy in ("local", "test") and not os.path.exists("/srv/.foodexpress-production"):
+        return False
+    raise LlmUpstreamError(503, "Cấu hình trợ lý AI không hợp lệ. Vui lòng liên hệ quản trị viên.")
+
+
 def load_llm_settings() -> LlmSettings:
     """Doc cau hinh LLM tu bien moi truong, khong hardcode secret."""
-    api_key = os.getenv("LLM_API_KEY", "").strip()
+    protected = production_chat()
+    api_key = os.getenv("LLM_API_KEY", "")
+    if protected:
+        if os.getenv("CHAT_LIVE_ENABLED") != "true":
+            raise LlmUpstreamError(503, "Trợ lý AI đang tạm tắt. Vui lòng thử lại sau.")
+        if (not api_key or os.getenv("LLM_PROVIDER") != "anthropic"
+                or os.getenv("LLM_MODEL") != "claude-haiku-5-5"
+                or os.getenv("LLM_BASE_URL", DEFAULT_BASE_URLS["anthropic"]).rstrip("/")
+                != "https://api.anthropic.com/v1"):
+            raise LlmUpstreamError(503, "Cấu hình trợ lý AI không hợp lệ.")
+    # Validate the raw key without trimming, normalizing or guessing replacements.
+    if api_key and (not api_key.isascii() or any(ord(c) <= 32 or ord(c) == 127 or c in "\"'" for c in api_key)):
+        raise LlmUpstreamError(503, "Cấu hình chatbot chưa hợp lệ. Vui lòng liên hệ quản trị viên.")
     raw_provider = os.getenv("LLM_PROVIDER", "auto").strip().lower()
     raw_timeout = os.getenv("LLM_TIMEOUT_SECONDS", "12").strip()
     try:
         timeout = max(1.0, min(float(raw_timeout), 30.0))
     except ValueError:
+        timeout = 12.0
+
+    if not math.isfinite(timeout):
         timeout = 12.0
 
     if raw_provider == "mock" or not api_key:
@@ -147,17 +175,15 @@ def load_llm_settings() -> LlmSettings:
     elif raw_provider in DEFAULT_MODELS:
         provider = raw_provider
     else:
-        logger.warning("LLM_PROVIDER='%s' khong duoc ho tro, chuyen ve che do mock an toan", raw_provider)
-        return LlmSettings(
-            provider="mock",
-            api_key="",
-            model="menu-grounded-mock",
-            base_url="",
-            timeout_seconds=timeout,
-        )
+        raise LlmUpstreamError(503, "Cấu hình nhà cung cấp chatbot chưa hợp lệ.")
 
     model = os.getenv("LLM_MODEL", "").strip() or DEFAULT_MODELS[provider]
     base_url = (os.getenv("LLM_BASE_URL", "").strip() or DEFAULT_BASE_URLS[provider]).rstrip("/")
+    parsed_url = urlsplit(base_url)
+    if (not model.isascii() or any(ord(c) <= 32 or ord(c) == 127 for c in model)
+            or parsed_url.scheme != "https" or not parsed_url.hostname
+            or parsed_url.username or parsed_url.password or parsed_url.query or parsed_url.fragment):
+        raise LlmUpstreamError(503, "Cấu hình model hoặc endpoint chatbot chưa hợp lệ.")
     return LlmSettings(
         provider=provider,
         api_key=api_key,
@@ -652,7 +678,38 @@ async def _call_openai(settings: LlmSettings, req: ChatEngineRequest) -> str:
     return ((choices[0].get("message") or {}).get("content") or "").strip()
 
 
-async def _call_anthropic(settings: LlmSettings, req: ChatEngineRequest) -> str:
+def _haiku_text(data: object, available: set[int]) -> str:
+    """Reject incomplete turns before the legacy plain-text fallback."""
+    invalid = "Phản hồi AI không đầy đủ hoặc không khớp thực đơn."
+    if not isinstance(data, dict):
+        raise LlmUpstreamError(502, invalid)
+    stop = data.get("stop_reason")
+    if stop != "end_turn":
+        known = ("refusal", "max_tokens", "model_context_window_exceeded")
+        logger.warning("Haiku stop=%s", stop if stop in known else "unexpected")
+        if stop == "refusal":
+            raise LlmUpstreamError(502, "Trợ lý không thể trả lời yêu cầu này.")
+        raise LlmUpstreamError(502, invalid)
+    blocks = data.get("content")
+    if not isinstance(blocks, list):
+        raise LlmUpstreamError(502, invalid)
+    text = "".join(
+        b["text"] for b in blocks
+        if isinstance(b, dict) and b.get("type") == "text" and isinstance(b.get("text"), str)
+    ).strip()
+    try:
+        answer = json.loads(text)
+    except ValueError:
+        raise LlmUpstreamError(502, invalid) from None
+    if not isinstance(answer, dict) or not isinstance(answer.get("reply"), str) or not answer["reply"].strip():
+        raise LlmUpstreamError(502, invalid)
+    ids = answer.get("suggestedItemIds")
+    if not isinstance(ids, list) or any(type(i) is not int or i not in available for i in ids):
+        raise LlmUpstreamError(502, invalid)
+    return text
+
+
+async def _call_anthropic(settings: LlmSettings, req: ChatEngineRequest, subject: str | None = None) -> str:
     url = f"{settings.base_url}/messages"
     messages = []
     for turn in req.history[-8:]:
@@ -668,25 +725,55 @@ async def _call_anthropic(settings: LlmSettings, req: ChatEngineRequest) -> str:
         "model": settings.model,
         "system": _build_system_prompt(),
         "messages": messages,
-        "temperature": 0.3,
         "max_tokens": 600,
     }
+    haiku55 = settings.model == "claude-haiku-5-5"
+    if haiku55:
+        # Adaptive thinking is the model default. The last message is always the user payload.
+        payload["output_config"] = {"effort": "low"}
+    else:
+        payload["temperature"] = 0.3
     headers = {
         "Content-Type": "application/json",
         "x-api-key": settings.api_key,
         "anthropic-version": "2023-06-01",
     }
+    protected = production_chat()
+    if protected:
+        try:
+            payload["max_tokens"] = limit("OUTPUT_TOKENS", 600)
+            target = limit("INPUT_TARGET", 2000)
+        except ValueError:
+            raise LlmUpstreamError(503, "Cấu hình giới hạn AI không hợp lệ.") from None
+        # Local heuristic only. Preserve the entire menu, history and user constraints.
+        size = len(json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+        if size > target * 3:
+            logger.info("Chat input exceeds local size target")
+        if size > target * 12:
+            raise LlmUpstreamError(422, "Ngữ cảnh quá dài. Hãy chọn một món hoặc nhóm món cụ thể hơn.")
     async with httpx.AsyncClient(timeout=settings.timeout_seconds) as client:
-        resp = await client.post(url, json=payload, headers=headers)
+        try:
+            async with contextmanager_in_threadpool(permit(subject)) if protected else nullcontext():
+                resp = await client.post(url, json=payload, headers=headers)
+        except QuotaError as exc:
+            raise LlmUpstreamError(exc.status, exc.message) from None
         resp.raise_for_status()
-        data = resp.json()
+        try:
+            data = resp.json()
+        except (ValueError, UnicodeError):
+            raise LlmUpstreamError(502, "Phản hồi AI không hợp lệ.") from None
+
+    if protected and (not isinstance(data, dict) or data.get("model") != settings.model):
+        raise LlmUpstreamError(502, "Phản hồi AI không đúng model đã cấu hình.")
+    if haiku55:
+        return _haiku_text(data, {item.itemId for item in req.menuItems if item.isAvailable})
 
     blocks = data.get("content") or []
     texts = [b.get("text", "") for b in blocks if isinstance(b, dict) and b.get("type") == "text"]
     return "\n".join(texts).strip()
 
 
-async def process_chat(req: ChatEngineRequest) -> ChatEngineResponse:
+async def process_chat(req: ChatEngineRequest, subject: str | None = None) -> ChatEngineResponse:
     """Xu ly yeu cau chatbot tu van mon an bang LLM API hoac che do Mock an toan."""
     settings = load_llm_settings()
     if settings.is_mock:
@@ -699,7 +786,7 @@ async def process_chat(req: ChatEngineRequest) -> ChatEngineResponse:
         elif settings.provider == "openai":
             raw_reply = await _call_openai(settings, req)
         elif settings.provider == "anthropic":
-            raw_reply = await _call_anthropic(settings, req)
+            raw_reply = await _call_anthropic(settings, req, subject)
         else:
             return _generate_mock_response(req)
     except LlmUpstreamError:
@@ -710,7 +797,16 @@ async def process_chat(req: ChatEngineRequest) -> ChatEngineResponse:
     except httpx.HTTPStatusError as exc:
         status = exc.response.status_code
         logger.warning("LLM upstream HTTP error provider=%s status=%d", settings.provider, status)
-        raise LlmUpstreamError(502, "Nhà cung cấp AI tạm thời không phản hồi hợp lệ, vui lòng thử lại sau.") from exc
+        if status == 402 and settings.provider == "anthropic" and settings.model == "claude-haiku-5-5":
+            raise LlmUpstreamError(503, "Dịch vụ AI tạm dừng do cấu hình thanh toán.") from None
+        if status in (401, 403):
+            raise LlmUpstreamError(503, "Cấu hình xác thực chatbot chưa được nhà cung cấp chấp nhận.") from None
+        if status == 429:
+            raise LlmUpstreamError(429, "Nhà cung cấp chatbot đang giới hạn lượt gọi. Vui lòng thử lại sau.") from None
+        if status in (400, 404):
+            raise LlmUpstreamError(503, "Cấu hình model chatbot chưa được nhà cung cấp chấp nhận.") from None
+        raise LlmUpstreamError(502, "Nhà cung cấp AI tạm thời không phản hồi hợp lệ, vui lòng thử lại sau.") from None
+
     except httpx.RequestError as exc:
         logger.warning("LLM network error provider=%s type=%s", settings.provider, type(exc).__name__)
         raise LlmUpstreamError(502, "Không thể kết nối tới nhà cung cấp AI, vui lòng thử lại sau.") from exc

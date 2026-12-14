@@ -428,7 +428,8 @@ class DriverStatusIntegrationTest {
         doAnswer(invocation -> {
             String sql = invocation.getArgument(0);
             Map<?, ?> params = invocation.getArgument(1);
-            boolean target = sql.contains("FROM drivers WHERE id = :driverId AND user_id = :userId FOR UPDATE")
+            boolean target = sql.contains("FROM drivers d")
+                    && sql.contains("WHERE d.id = :driverId AND d.user_id = :userId FOR UPDATE")
                     && Long.valueOf(driverId).equals(params.get("driverId"));
             if (target && beforeLock) acquired.countDown();
             Object result = invocation.callRealMethod();

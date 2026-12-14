@@ -62,7 +62,24 @@ class AssignmentServiceTest {
         when(offers.findOrder(301)).thenReturn(Optional.of(new OrderSnapshot(301, 1, null, "PLACED")));
         when(offers.findRestaurant(1)).thenReturn(Optional.of(RESTAURANT));
         when(offers.findInvitationHistory(301)).thenReturn(history);
-        when(candidates.findEligibleCandidates(NOW)).thenReturn(drivers);
+        when(candidates.pool(NOW)).thenReturn(new AssignmentRepository.Pool(drivers,Map.of()));
+    }
+
+    @Test void explanationRecordsActualThreeWayTieAndFallback() {
+        var nine = driver(9,10);
+        var eight = driver(8,10);
+        givenCandidates(List.of(nine,eight,NEAR),Map.of());
+        when(creation.tryCreateOffer(301, NEAR, RESTAURANT)).thenReturn(Optional.empty());
+        var offered = new AssignmentOffer(2,301,8,BigDecimal.ZERO,NOW,NOW.plusSeconds(30));
+        when(creation.tryCreateOffer(301,eight,RESTAURANT)).thenReturn(Optional.of(offered));
+        var service = service();
+        assertEquals(offered,service.createOffer(301).orElseThrow());
+        var snapshot = service.recentDecisions().getFirst();
+        assertEquals(8L,snapshot.winner());
+        assertEquals(List.of(7L,8L,9L),snapshot.entries().stream().map(DecisionHistory.Entry::driverId).toList());
+        assertEquals(List.of("RECHECK_FAILED","SELECTED","LOWER_PRIORITY"),
+                snapshot.entries().stream().map(DecisionHistory.Entry::reason).toList());
+        assertTrue(snapshot.entries().stream().allMatch(e -> e.neutral() && e.total()==90));
     }
 
     @Test void batchMetricsLoadedOnceForWholeEligibleSet() {
@@ -171,13 +188,23 @@ class AssignmentServiceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"PENDING_PAYMENT", "ACCEPTED", "PREPARING", "READY_FOR_PICKUP", "PICKED_UP",
+    @ValueSource(strings = {"PENDING_PAYMENT", "ACCEPTED", "PICKED_UP",
             "DELIVERING", "DELIVERED", "CANCELLED", "REJECTED"})
-    void nonPlacedOrderIsIgnored(String status) {
+    void nonAssignableOrderIsIgnored(String status) {
         when(offers.findOrder(301)).thenReturn(Optional.of(new OrderSnapshot(301, 1, null, status)));
 
         assertTrue(service().createOffer(301).isEmpty());
         verifyNoInteractions(candidates, creation);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"PLACED", "PREPARING", "READY_FOR_PICKUP"})
+    void assignableStateUsesTheExistingCandidateAndOfferPipeline(String status) {
+        givenCandidates(List.of(NEAR), Map.of());
+        when(offers.findOrder(301)).thenReturn(Optional.of(new OrderSnapshot(301, 1, null, status)));
+        when(creation.tryCreateOffer(301, NEAR, RESTAURANT)).thenReturn(Optional.of(OFFER));
+        assertEquals(OFFER, service().createOffer(301).orElseThrow());
+        verify(creation).tryCreateOffer(301, NEAR, RESTAURANT);
     }
 
     @Test

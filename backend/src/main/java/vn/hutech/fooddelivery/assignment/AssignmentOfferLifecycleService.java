@@ -48,7 +48,7 @@ public class AssignmentOfferLifecycleService {
         LocalDateTime now = LocalDateTime.now(clock); // Lay lai gio sau khi cho khoa.
         String status;
         if (!order.get().canAssign()) {
-            status = "CANCELLED"; // Chi don PLACED/chua gan driver con nhan duoc offer.
+            status = "CANCELLED"; // No longer assignable, or already attached to a driver.
         } else if (offer.get().expiresAt() == null || !offer.get().expiresAt().isAfter(now)) {
             status = "EXPIRED";
         } else {

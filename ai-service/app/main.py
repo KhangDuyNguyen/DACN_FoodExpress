@@ -34,10 +34,10 @@ app = FastAPI(
 # Global Exception Handler de xu ly loi va khong lam crash server
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
-    logger.error("Loi he thong khi xu ly request %s: %s", request.url.path, str(exc), exc_info=True)
+    logger.error("Request failed path=%s type=%s", request.url.path, type(exc).__name__)
     return JSONResponse(
         status_code=500,
-        content={"status": "error", "message": "Loi may chu noi bo", "detail": str(exc)},
+        content={"status": "error", "message": "Loi may chu noi bo"},
     )
 
 

@@ -99,14 +99,8 @@ public class AiController {
         return ResponseEntity.ok(chatService.getConversationHistory(userId, conversationId));
     }
 
-    private static String extractClientIp(HttpServletRequest req) {
-        if (req == null) {
-            return "unknown";
-        }
-        String forwarded = req.getHeader("X-Forwarded-For");
-        if (forwarded != null && !forwarded.isBlank()) {
-            return forwarded.split(",")[0].trim();
-        }
-        return req.getRemoteAddr();
+    // Nginx replaces forwarded headers. Only use the address resolved by the server.
+    static String extractClientIp(HttpServletRequest req) {
+        return req == null ? "unknown" : req.getRemoteAddr();
     }
 }

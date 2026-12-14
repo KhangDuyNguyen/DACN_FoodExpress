@@ -19,6 +19,7 @@ public class OrderTrackingRouteService {
     private final VietmapRoutingClient client;
     private final TrackingRouteQuota quota;
     private final Clock clock;
+    private final RouteReuse reuse = new RouteReuse();
 
     @Autowired
     public OrderTrackingRouteService(OrderTrackingRepository repository, VietmapRoutingClient client,
@@ -45,7 +46,7 @@ public class OrderTrackingRouteService {
             throw new TrackingRouteException(ROUTE_UNAVAILABLE);
         }
 
-        var route = quota.execute(scope, now, () -> client.getRoute(scope.profile(),
+        var route = reuse.resolve(quota, scope, now, origin, () -> client.getRoute(scope.profile(),
                 new RoutePoint(origin.lat(), origin.lng()), scope.destination(), origin));
 
         var current = ownedSnapshot(customerId, orderId, false);

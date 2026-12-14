@@ -125,6 +125,19 @@ class TrackingRouteQuotaTest {
         }
     }
 
+    @Test
+    void temporaryCooldownMetadataDoesNotConsumeBudgetAndExhaustionIsDistinct() {
+        run(scope(91, 91), NOW);
+        assertThatThrownBy(() -> run(scope(91, 91), NOW.plusSeconds(1)))
+                .isInstanceOfSatisfying(TrackingRouteException.class, error -> {
+                    assertThat(error.exhausted).isFalse();
+                    assertThat(error.retryAfterSeconds).isEqualTo(14);
+                });
+        for (int i = 1; i < 10; i++) run(scope(91, 91), NOW.plusSeconds(15L * i));
+        assertThatThrownBy(() -> run(scope(91, 91), NOW.plusSeconds(150)))
+                .isInstanceOfSatisfying(TrackingRouteException.class, error -> assertThat(error.exhausted).isTrue());
+    }
+
     private static VietmapRoutingClient.RouteData hold(CountDownLatch release) {
         try {
             assertThat(release.await(5, TimeUnit.SECONDS)).isTrue();

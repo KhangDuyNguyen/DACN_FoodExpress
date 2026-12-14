@@ -68,7 +68,7 @@ final class TrackingRouteQuota {
         var active = activeOrders.get(scope.orderId());
         if (active != null) {
             if (!active.scope.equals(scope) || active.waiters >= MAX_WAITERS_PER_ORDER) {
-                throw new TrackingRouteException(ROUTE_RATE_LIMITED);
+                throw new TrackingRouteException(ROUTE_RATE_LIMITED, false, 15);
             }
             active.waiters++;
             return new Admission(active, false);
@@ -77,12 +77,18 @@ final class TrackingRouteQuota {
         rotateDay(now);
         var usage = orderUsage.get(scope.orderId());
         int accountUsed = accountUsage.getOrDefault(scope.customerId(), 0);
+        // Exhausted budgets are terminal for this client session. Busy/cooldown is temporary.
         if (dailyUsed >= MAX_PER_DAY || accountUsed >= MAX_PER_ACCOUNT_DAY
-                || activeOrders.size() >= MAX_CONCURRENT
-                || activeOrders.values().stream().anyMatch(flight -> flight.scope.customerId() == scope.customerId())
-                || usage != null && (usage.count == MAX_PER_ORDER || now.isBefore(usage.last.plus(COOLDOWN)))
+                || usage != null && usage.count >= MAX_PER_ORDER
                 || usage == null && orderUsage.size() >= MAX_TRACKED_ORDERS) {
             throw new TrackingRouteException(ROUTE_RATE_LIMITED);
+        }
+        if (activeOrders.size() >= MAX_CONCURRENT
+                || activeOrders.values().stream().anyMatch(flight -> flight.scope.customerId() == scope.customerId())
+                || usage != null && now.isBefore(usage.last.plus(COOLDOWN))) {
+            long retry = usage == null ? 15 : Math.max(1,
+                    (Duration.between(now, usage.last.plus(COOLDOWN)).toMillis() + 999) / 1000);
+            throw new TrackingRouteException(ROUTE_RATE_LIMITED, false, retry);
         }
 
         orderUsage.put(scope.orderId(), new OrderUsage(usage == null ? 1 : usage.count + 1, now));

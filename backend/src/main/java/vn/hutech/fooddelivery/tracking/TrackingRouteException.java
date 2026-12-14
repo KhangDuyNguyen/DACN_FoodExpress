@@ -27,9 +27,17 @@ final class TrackingRouteException extends RuntimeException {
     }
 
     final Reason reason;
+    final boolean exhausted;
+    final long retryAfterSeconds;
 
     TrackingRouteException(Reason reason) {
+        this(reason, true, 0);
+    }
+
+    TrackingRouteException(Reason reason, boolean exhausted, long retryAfterSeconds) {
         super(reason.message);
         this.reason = reason;
+        this.exhausted = exhausted;
+        this.retryAfterSeconds = retryAfterSeconds;
     }
 }

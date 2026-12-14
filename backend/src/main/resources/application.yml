@@ -17,7 +17,7 @@ spring:
     # Mac dinh khop voi docker-compose.yml o thu muc goc (MySQL root / change_me).
     url: ${DB_URL:jdbc:mysql://localhost:3306/fooddelivery?serverTimezone=Asia/Ho_Chi_Minh&characterEncoding=UTF-8&allowPublicKeyRetrieval=true&useSSL=false}
     username: ${DB_USERNAME:root}
-    password: ${DB_PASSWORD:change_me}
+    password: ${DB_PASSWORD}
   flyway:
     enabled: true
     locations: classpath:db/migration
@@ -25,13 +25,22 @@ spring:
     out-of-order: true
 
 app:
+  demo:
+    driver-profile: ${DEMO_DRIVER_PROFILE:false}
+  assignment:
+    scheduling:
+      enabled: ${APP_ASSIGNMENT_SCHEDULING_ENABLED:${ASSIGNMENT_SCHEDULING_ENABLED:true}}
   tracking:
     route:
       enabled: ${TRACKING_ROUTE_ENABLED:true}
   avatar:
-    storage-root: ${AVATAR_STORAGE_ROOT:}
+    storage-root: ${AVATAR_STORAGE_ROOT:./storage/avatars}
   cors:
-    allowed-origins: http://localhost:5173
+    allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:http://localhost:5173}
+  fcm:
+    project-id: ${APP_FCM_PROJECT_ID:}
+    credentials-file: ${FCM_CREDENTIALS_FILE:}
+    source: ${APP_FCM_SOURCE:LEGACY}
   jwt:
     # Dat bien moi truong JWT_SECRET (>= 32 ky tu). KHONG commit gia tri that len Git.
     secret: ${JWT_SECRET:}
@@ -72,14 +81,5 @@ app:
     cleanup:
       # Moi phut hoi MoMo cac don MoMo qua han thanh toan. Dat false de tat.
       enabled: ${MOMO_CLEANUP_ENABLED:true}
-  assignment:
-    scheduling:
-      # Bo quet gan tai xe (An): moi 5 giay ket thuc loi moi qua han/khong con hop le va moi tai xe khac,
-      # moi 30 giay moi lai don PLACED chua co tai xe. Neu tat: tai xe bo lo 1 loi moi se bi giu mai,
-      # khong nhan them don nao; don dat luc chua co tai xe online khong bao gio duoc moi lai.
-      # Test tat mac dinh qua maven-surefire-plugin trong pom.xml (test nao can thi tu bat).
-      enabled: ${ASSIGNMENT_SCHEDULING_ENABLED:true}
-  demo:
-    # Tao ho so tai xe da duyet cho tai khoan demo 0933000001 khi khoi dong (DemoDriverProfileInitializer).
-    # Dat DEMO_DRIVER_PROFILE=false de tat. Test tat qua maven-surefire-plugin trong pom.xml.
-    driver-profile: ${DEMO_DRIVER_PROFILE:true}
+
+# Demo profile creation requires separate approval; existing profiles remain unchanged.

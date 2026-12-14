@@ -86,6 +86,9 @@ class NotificationFcmPublisher {
             }
             if (!gateway.sendInbox(token, saved.notificationId(), saved.eventType(), ttl)) {
                 tokens.remove(saved.userId(), token);
+            } else {
+                log.info("FCM provider accepted notificationId={} eventType={}",
+                        saved.notificationId(), saved.eventType());
             }
         } catch (Exception ex) {
             log.warn("Could not send FCM notification {} ({})", saved.notificationId(), ex.getClass().getSimpleName());
