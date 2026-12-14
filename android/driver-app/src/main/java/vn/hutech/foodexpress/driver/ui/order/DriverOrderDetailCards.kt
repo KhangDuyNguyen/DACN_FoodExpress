@@ -25,11 +25,33 @@ import vn.hutech.foodexpress.core.network.ApiConfig
 import vn.hutech.foodexpress.driver.data.order.*
 import vn.hutech.foodexpress.driver.ui.report.reportMoney
 import vn.hutech.foodexpress.driver.R
+import vn.hutech.foodexpress.driver.BuildConfig
 
-internal fun menuIllustrationUrl(raw: String?, base: String = ApiConfig.baseUrl): String? = runCatching {
-    val value = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-    val uri = if (value.startsWith("/") && !value.startsWith("//")) URI(base).resolve(value) else URI(value)
-    uri.takeIf { it.scheme in setOf("http", "https") && !it.host.isNullOrBlank() && it.rawUserInfo == null }?.toASCIIString()
+internal fun menuIllustrationUrl(
+    raw: String?,
+    base: String = ApiConfig.baseUrl,
+    debug: Boolean = BuildConfig.DEBUG,
+    catalogPort: Int = BuildConfig.CATALOG_PORT,
+): String? = runCatching {
+    val value = raw?.trim()?.takeIf { it.isNotEmpty() && !it.startsWith("//") } ?: return null
+    val api = URI(base)
+    val path = URI(value)
+    if (path.rawUserInfo != null || path.path?.split('/')?.contains("..") == true) return null
+    // Local Spring Boot serves /api, but the Web dev server owns /catalog.
+    // Only redirect local catalog paths, never uploads, CDN URLs or HTTPS releases.
+    val port = when {
+        catalogPort > 0 -> catalogPort
+        api.port == 8080 && api.host in setOf("10.0.2.2", "127.0.0.1", "localhost") -> 5173
+        else -> api.port
+    }
+    val origin = if (debug && api.scheme == "http" && value.startsWith("/catalog/")) {
+        URI(api.scheme, null, api.host, port, "/", null, null)
+    } else api
+    val uri = if (value.startsWith("/")) origin.resolve(path) else path
+    uri.takeIf {
+        !it.host.isNullOrBlank() && it.rawUserInfo == null &&
+            (it.scheme == "https" || debug && it.scheme == "http" && api.scheme == "http" && it.host == api.host)
+    }?.toASCIIString()
 }.getOrNull()
 
 @Composable
