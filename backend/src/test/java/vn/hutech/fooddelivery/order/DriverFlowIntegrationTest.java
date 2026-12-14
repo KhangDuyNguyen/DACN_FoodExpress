@@ -314,6 +314,33 @@ class DriverFlowIntegrationTest {
         return objectMapper.readTree(response).get("id").asLong();
     }
 
+    private com.fasterxml.jackson.databind.JsonNode monitorSnapshot(
+            String admin, long order, long offer, long driver, String expected) throws Exception {
+        var response = mockMvc.perform(get("/api/admin/driver-monitoring").header("Authorization", admin))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+        var view = objectMapper.readTree(response);
+        var decision = java.util.stream.StreamSupport.stream(view.required("decisions").spliterator(), false)
+                .filter(d -> d.path("orderId").asLong() == order && d.path("offerId").asLong() == offer)
+                .findFirst().orElseThrow();
+        assertEquals(driver, decision.required("winner").asLong());
+        var selected = java.util.stream.StreamSupport.stream(decision.required("entries").spliterator(), false)
+                .filter(e -> e.path("driverId").asLong() == driver).findFirst().orElseThrow();
+        assertEquals("SELECTED", selected.required("reason").asText());
+        assertEquals(1, selected.required("rank").asInt());
+        var points = selected.required("points");
+        assertEquals(points.required("distance").asDouble() + points.required("completion").asDouble()
+                + points.required("acceptance").asDouble() + points.required("rating").asDouble(),
+                selected.required("total").asDouble(), 1e-8);
+        var outcome = java.util.stream.StreamSupport.stream(view.required("outcomes").spliterator(), false)
+                .filter(o -> o.path("id").asLong() == offer).findFirst().orElseThrow();
+        assertEquals(order, outcome.required("orderId").asLong());
+        assertEquals(driver, outcome.required("driverId").asLong());
+        assertEquals(expected, outcome.required("status").asText());
+        assertEquals(expected, jdbc.queryForObject("SELECT status FROM order_assignments WHERE id=:id",
+                Map.of("id", offer), String.class));
+        return decision;
+    }
+
     @Test
     void configurableToppingsThroughMerchantCartCodAndDelivery() throws Exception {
         String customer = login("0911000001");
@@ -361,9 +388,17 @@ class DriverFlowIntegrationTest {
                 .andExpect(jsonPath("$.items[0].lineTotal").value(104000))
                 .andExpect(jsonPath("$.subtotal").value(104000));
 
+        String admin = login(jdbc.queryForObject(
+                "SELECT phone FROM users WHERE role='ADMIN' AND status='ACTIVE' ORDER BY id LIMIT 1",
+                Map.of(), String.class));
         long order = checkout(customer);
-        mockMvc.perform(post("/api/driver/offers/{id}/accept", offerIdOf(order)).header("Authorization", driver))
+        long offer = offerIdOf(order);
+        long selected = jdbc.queryForObject("SELECT driver_id FROM order_assignments WHERE id=:id",
+                Map.of("id", offer), Long.class);
+        var offered = monitorSnapshot(admin, order, offer, selected, "OFFERED");
+        mockMvc.perform(post("/api/driver/offers/{id}/accept", offer).header("Authorization", driver))
                 .andExpect(status().isOk());
+        assertEquals(offered, monitorSnapshot(admin, order, offer, selected, "ACCEPTED"));
         merchantChanges(merchant, order, "PREPARING").andExpect(status().isOk());
         merchantChanges(merchant, order, "READY_FOR_PICKUP").andExpect(status().isOk());
         driverChanges(driver, order, "DELIVERING").andExpect(status().isOk());
