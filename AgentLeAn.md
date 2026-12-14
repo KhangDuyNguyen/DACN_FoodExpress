@@ -31,3 +31,10 @@ Tích hợp các module Backend, AI, Web, Android, 32 ảnh minh họa đã xác
 - PASS • Gradle assembleDebug, testDebugUnitTest và Driver assembleDebugAndroidTest. Customer 110/110 gồm 5 LiveApiFlowTest dùng Backend thật trên DB thử, AI mock. Driver 39/39 và tám nhóm host. Khi DB trống chưa có combo, test mua combo thất bại. Chuẩn bị đúng một combo bằng API Merchant rồi chạy lại đạt, giữ nguyên assertion.
 - PASS hiển thị trên emulator API 37 • Driver và Customer đều có UI và focus. FAIL riêng thời hạn chờ am start -W của Customer Debug trên AVD lạnh. Có lần khung hình đầu xuất hiện sau khoảng 31 giây. Mở lại hoạt động, đối chứng sau biên dịch trước trên AVD thử mất 6,451 giây. Ghi nhận độ trễ dựng khung hình và chi phí khởi động trên emulator. Chưa đủ bằng chứng để quy cho một nguyên nhân duy nhất. Không thay đổi logic để che timeout.
 - NOT RUN • GPS thiết bị thật, bản đồ hoặc Routing thật, FCM từ xa, LLM thật, thanh toán thật, phát hành APK và triển khai VPS. Giữ các bước này ngoài đợt tích hợp.
+
+### 2026-12-14 17:43 • Giờ Việt Nam • Xác minh clone và CI
+
+- Nhánh feature/an-production-v2 đã push bốn commit 70b7b3c, c674538, c52a94d và e83dd48. Đối chiếu GitHub tại e83dd48 khớp local, main giữ c7b573a. Không merge. SHA sau chỉnh cấu hình CI xem trực tiếp trên nhánh.
+- PASS • Clone tạm từ nhánh local, 1.064 file khớp sau chuẩn hóa xuống dòng, 15 migration, Maven package, npm ci và build, kiểm tra cú pháp Python, hai assembleDebug offline. Quét archive và git diff --check không phát hiện bí mật mới hoặc lỗi whitespace. Giữ 59 file riêng của main. Không đưa dữ liệu private vào repo.
+- FAIL • Job AI lần push đầu thiếu CHAT_POLICY. Trong Docker không mạng chỉ có LLM_PROVIDER=mock, pytest tái hiện 39 lỗi do policy mặc định chặn. Chỉ thêm CHAT_POLICY=test vào job AI của .github/workflows/ci.yml. Không đổi policy ứng dụng, production lock hoặc assertion.
+- PASS • Cùng lệnh python -m pytest -q với policy test đạt 98 ca, 16 ca cần DB cách ly bỏ qua, một cảnh báo. Bộ đầy đủ 114 ca có MySQL riêng đã đạt trước đó. Xem Actions trên đúng SHA cho kết quả CI. Nhóm review theo TEAM_TEST trước khi merge.

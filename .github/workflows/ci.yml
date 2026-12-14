@@ -86,6 +86,7 @@ jobs:
     env:
       # Khong goi LLM that trong CI
       LLM_PROVIDER: mock
+      CHAT_POLICY: test
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
