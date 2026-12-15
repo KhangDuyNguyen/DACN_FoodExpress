@@ -74,6 +74,29 @@ class PreviewGuard(unittest.TestCase):
         from v2_guard import validate_release
         return validate_release([self.web], self.raw, self.gate)
 
+    def test_final_v1_requires_pinned_tag_and_last_overlay(self):
+        import hashlib
+        from v2_guard import PREVIEW_ROOT, manifest_file
+        self.gate["releaseChannel"] = "final-v1"
+        self.assertEqual(manifest_file(self.gate), "FINAL_RELEASE_MANIFEST.json")
+        with self.assertRaises(RuntimeError):
+            self.check()
+        tag = "foodexpress-web:final-v1-" + "c" * 12
+        config = self.web["Config"]
+        self.raw = self.raw.replace(config["Image"].encode(), tag.encode())
+        config["Image"] = tag
+        self.gate["releaseManifestSha256"] = hashlib.sha256(self.raw).hexdigest()
+        with self.assertRaises(RuntimeError):
+            self.check()
+        config["Labels"][LABEL+"project.config_files"] += "," + str(PREVIEW_ROOT / "compose.final-v1.yml")
+        self.assertIs(self.check(), self.web)
+        del self.gate["releaseChannel"]
+        with self.assertRaises(RuntimeError):
+            self.check()
+        for channel in ("final-v1", "unknown"):
+            with self.assertRaises(RuntimeError):
+                manifest_file(dict(releaseChannel=channel))
+
     def test_reviewed_preview(self):
         self.assertIs(self.check(), self.web)
 

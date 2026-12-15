@@ -1,0 +1,18 @@
+# Append after compose.team-preview.yml. Use --no-build and verified local image IDs.
+services:
+  web:
+    image: foodexpress-web:final-v1-${FINAL_SHA12:?Reviewed 12-character SHA required}
+    pull_policy: never
+  backend:
+    image: foodexpress-backend:final-v1-${FINAL_SHA12:?Reviewed 12-character SHA required}
+    pull_policy: never
+    environment:
+      SPRING_FLYWAY_ENABLED: "false"
+      TRACKING_ROUTE_ENABLED: "${FINAL_ROUTING_ENABLED:-false}"
+      REVERSE_GEOCODING_ENABLED: "false"
+  ai:
+    image: foodexpress-ai:final-v1-${FINAL_SHA12:?Reviewed 12-character SHA required}
+    pull_policy: never
+    environment:
+      CHAT_POLICY: production
+      CHAT_LIVE_ENABLED: "${CHAT_LIVE_ENABLED:-false}"
