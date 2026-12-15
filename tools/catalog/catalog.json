@@ -4,7 +4,7 @@
     "name": "Bếp Việt",
     "cuisine": "Món Việt",
     "referenceId": 16,
-    "logo": "/catalog/da06496d92821828/restaurant-16-demo-bep-viet-logo.png",
+    "logo": "/catalog/goal3/bepviet-logo.png",
     "cover": "/catalog/45dff725c9978a2f/restaurant-16-demo-bep-viet-cover.webp",
     "items": [
       {
@@ -146,7 +146,7 @@
     "name": "Mì & Cơm",
     "cuisine": "Món Việt",
     "referenceId": 17,
-    "logo": "/catalog/b8f5dee9c8e01f9a/restaurant-17-demo-mi-com-logo.png",
+    "logo": "/catalog/goal3/micom-logo.png",
     "cover": "/catalog/066d0f43bf5922b8/restaurant-17-demo-mi-com-cover.webp",
     "items": [
       {
@@ -288,15 +288,15 @@
     "name": "Bếp Nướng",
     "cuisine": "Nướng",
     "referenceId": null,
-    "logo": "/demo-placeholder.svg",
-    "cover": "/demo-placeholder.svg",
+    "logo": "/catalog/goal3/bepnuong-logo.png",
+    "cover": "/catalog/goal3/bepnuong-cover.webp",
     "items": [
       {
         "referenceId": null,
         "name": "Ba chỉ heo nướng",
         "price": 55000,
         "description": "Ba chỉ heo nướng thơm, xen lớp nạc và mỡ.",
-        "image": "/demo-placeholder.svg",
+        "image": "/catalog/goal3/bepnuong-ba-chi-heo-nuong.webp",
         "group": "Thịt nướng"
       },
       {
@@ -304,7 +304,7 @@
         "name": "Bò nướng sa tế",
         "price": 69000,
         "description": "Thịt bò nướng với sa tế cay thơm.",
-        "image": "/demo-placeholder.svg",
+        "image": "/catalog/goal3/bepnuong-bo-nuong-sa-te.webp",
         "group": "Thịt nướng"
       },
       {
@@ -312,7 +312,7 @@
         "name": "Gà nướng mật ong",
         "price": 49000,
         "description": "Gà nướng ngọt dịu, thơm mùi mật ong.",
-        "image": "/demo-placeholder.svg",
+        "image": "/catalog/goal3/bepnuong-ga-nuong-mat-ong.webp",
         "group": "Thịt nướng"
       },
       {
@@ -320,7 +320,7 @@
         "name": "Sườn nướng",
         "price": 65000,
         "description": "Sườn nướng dậy mùi thơm, vị đậm đà.",
-        "image": "/demo-placeholder.svg",
+        "image": "/catalog/goal3/bepnuong-suon-nuong.webp",
         "group": "Thịt nướng"
       },
       {
@@ -328,7 +328,7 @@
         "name": "Nấm nướng",
         "price": 29000,
         "description": "Nấm nướng mềm, giữ vị ngọt tự nhiên.",
-        "image": "/demo-placeholder.svg",
+        "image": "/catalog/goal3/bepnuong-nam-nuong.webp",
         "group": "Rau củ nướng"
       },
       {
@@ -336,7 +336,7 @@
         "name": "Bắp nướng",
         "price": 20000,
         "description": "Hạt bắp nướng thơm bùi, hợp ăn kèm thịt.",
-        "image": "/demo-placeholder.svg",
+        "image": "/catalog/goal3/bepnuong-bap-nuong.webp",
         "group": "Rau củ nướng"
       }
     ],
@@ -347,15 +347,15 @@
     "name": "Nhà Lẩu",
     "cuisine": "Lẩu",
     "referenceId": null,
-    "logo": "/demo-placeholder.svg",
-    "cover": "/demo-placeholder.svg",
+    "logo": "/catalog/goal3/nhalau-logo.png",
+    "cover": "/catalog/goal3/nhalau-cover.webp",
     "items": [
       {
         "referenceId": null,
         "name": "Lẩu Thái phần một người",
         "price": 79000,
         "description": "Lẩu kiểu Thái vị chua cay, vừa một người ăn.",
-        "image": "/demo-placeholder.svg",
+        "image": "/catalog/goal3/nhalau-lau-thai.webp",
         "group": "Lẩu một người"
       },
       {
@@ -363,7 +363,7 @@
         "name": "Lẩu bò phần một người",
         "price": 89000,
         "description": "Lẩu thịt bò đậm vị cho một người.",
-        "image": "/demo-placeholder.svg",
+        "image": "/catalog/goal3/nhalau-lau-bo.webp",
         "group": "Lẩu một người"
       },
       {
@@ -371,7 +371,7 @@
         "name": "Lẩu gà phần một người",
         "price": 69000,
         "description": "Lẩu gà vị ngọt thanh, khẩu phần một người.",
-        "image": "/demo-placeholder.svg",
+        "image": "/catalog/goal3/nhalau-lau-ga.webp",
         "group": "Lẩu một người"
       },
       {
@@ -379,7 +379,7 @@
         "name": "Lẩu nấm phần một người",
         "price": 59000,
         "description": "Lẩu nấm thơm nhẹ cho một người.",
-        "image": "/demo-placeholder.svg",
+        "image": "/catalog/goal3/nhalau-lau-nam.webp",
         "group": "Lẩu một người"
       },
       {
@@ -387,7 +387,7 @@
         "name": "Mì thêm",
         "price": 10000,
         "description": "Một phần mì để nhúng lẩu.",
-        "image": "/demo-placeholder.svg",
+        "image": "/catalog/goal3/nhalau-mi-them.webp",
         "group": "Gọi thêm"
       },
       {
@@ -395,7 +395,7 @@
         "name": "Rau thêm",
         "price": 19000,
         "description": "Phần rau gọi thêm để nhúng lẩu.",
-        "image": "/demo-placeholder.svg",
+        "image": "/catalog/goal3/nhalau-rau-them.webp",
         "group": "Gọi thêm"
       }
     ],
@@ -406,15 +406,15 @@
     "name": "Burger House",
     "cuisine": "Đồ Ăn Nhanh",
     "referenceId": null,
-    "logo": "/demo-placeholder.svg",
-    "cover": "/demo-placeholder.svg",
+    "logo": "/catalog/goal3/burger-logo.png",
+    "cover": "/catalog/goal3/burger-cover.webp",
     "items": [
       {
         "referenceId": null,
         "name": "Burger bò",
         "price": 45000,
         "description": "Bánh burger kẹp nhân thịt bò.",
-        "image": "/demo-placeholder.svg",
+        "image": "/catalog/goal3/burger-burger-bo.webp",
         "group": "Burger và hot dog"
       },
       {
@@ -422,7 +422,7 @@
         "name": "Burger gà",
         "price": 39000,
         "description": "Bánh burger mềm kẹp thịt gà.",
-        "image": "/demo-placeholder.svg",
+        "image": "/catalog/goal3/burger-burger-ga.webp",
         "group": "Burger và hot dog"
       },
       {
@@ -430,7 +430,7 @@
         "name": "Gà rán",
         "price": 35000,
         "description": "Thịt gà rán với lớp vỏ giòn.",
-        "image": "/demo-placeholder.svg",
+        "image": "/catalog/goal3/burger-ga-ran.webp",
         "group": "Món chiên"
       },
       {
@@ -438,7 +438,7 @@
         "name": "Khoai tây chiên",
         "price": 25000,
         "description": "Khoai tây chiên giòn, hợp ăn cùng burger.",
-        "image": "/demo-placeholder.svg",
+        "image": "/catalog/goal3/burger-khoai-tay-chien.webp",
         "group": "Món chiên"
       },
       {
@@ -446,7 +446,7 @@
         "name": "Hot dog",
         "price": 32000,
         "description": "Bánh mì kẹp xúc xích kiểu hot dog.",
-        "image": "/demo-placeholder.svg",
+        "image": "/catalog/goal3/burger-hot-dog.webp",
         "group": "Burger và hot dog"
       },
       {
@@ -454,7 +454,7 @@
         "name": "Nước ngọt",
         "price": 15000,
         "description": "Nước ngọt dùng kèm burger hoặc gà rán.",
-        "image": "/demo-placeholder.svg",
+        "image": "/catalog/goal3/burger-nuoc-ngot.webp",
         "group": "Đồ uống"
       }
     ],
@@ -465,15 +465,15 @@
     "name": "Bếp Hàn",
     "cuisine": "Món Hàn",
     "referenceId": null,
-    "logo": "/demo-placeholder.svg",
-    "cover": "/demo-placeholder.svg",
+    "logo": "/catalog/goal3/bephan-logo.png",
+    "cover": "/catalog/goal3/bephan-cover.webp",
     "items": [
       {
         "referenceId": null,
         "name": "Cơm trộn Hàn Quốc",
         "price": 55000,
         "description": "Cơm kiểu Hàn, trộn đều trước khi ăn.",
-        "image": "/demo-placeholder.svg",
+        "image": "/catalog/goal3/bephan-com-tron.webp",
         "group": "Cơm và mì"
       },
       {
@@ -481,7 +481,7 @@
         "name": "Bánh gạo cay",
         "price": 39000,
         "description": "Bánh gạo dẻo mềm, vị cay kiểu Hàn.",
-        "image": "/demo-placeholder.svg",
+        "image": "/catalog/goal3/bephan-banh-gao-cay.webp",
         "group": "Món cay"
       },
       {
@@ -489,7 +489,7 @@
         "name": "Kimbap",
         "price": 35000,
         "description": "Cơm cuộn rong biển kiểu Hàn, dễ ăn từng miếng.",
-        "image": "/demo-placeholder.svg",
+        "image": "/catalog/goal3/bephan-kimbap.webp",
         "group": "Cơm và mì"
       },
       {
@@ -497,7 +497,7 @@
         "name": "Gà sốt cay Hàn Quốc",
         "price": 49000,
         "description": "Thịt gà phủ sốt cay đậm vị kiểu Hàn.",
-        "image": "/demo-placeholder.svg",
+        "image": "/catalog/goal3/bephan-ga-sot-cay.webp",
         "group": "Món cay"
       },
       {
@@ -505,7 +505,7 @@
         "name": "Mì tương đen",
         "price": 45000,
         "description": "Mì trộn với sốt tương đen sánh đậm.",
-        "image": "/demo-placeholder.svg",
+        "image": "/catalog/goal3/bephan-mi-tuong-den.webp",
         "group": "Cơm và mì"
       },
       {
@@ -513,7 +513,7 @@
         "name": "Kim chi",
         "price": 19000,
         "description": "Kim chi chua cay, ăn kèm cơm hoặc mì.",
-        "image": "/demo-placeholder.svg",
+        "image": "/catalog/goal3/bephan-kim-chi.webp",
         "group": "Món ăn kèm"
       }
     ],
@@ -524,15 +524,15 @@
     "name": "Sushi House",
     "cuisine": "Món Nhật",
     "referenceId": null,
-    "logo": "/demo-placeholder.svg",
-    "cover": "/demo-placeholder.svg",
+    "logo": "/catalog/goal3/sushi-logo.png",
+    "cover": "/catalog/goal3/sushi-cover.webp",
     "items": [
       {
         "referenceId": null,
         "name": "Sushi cá hồi",
         "price": 59000,
         "description": "Cơm sushi kết hợp với vị béo của cá hồi.",
-        "image": "/demo-placeholder.svg",
+        "image": "/catalog/goal3/sushi-sushi-ca-hoi.webp",
         "group": "Sushi và maki"
       },
       {
@@ -540,7 +540,7 @@
         "name": "Sushi trứng",
         "price": 35000,
         "description": "Trứng mềm, vị ngọt dịu ăn cùng cơm sushi.",
-        "image": "/demo-placeholder.svg",
+        "image": "/catalog/goal3/sushi-sushi-trung.webp",
         "group": "Sushi và maki"
       },
       {
@@ -548,7 +548,7 @@
         "name": "Maki dưa leo",
         "price": 29000,
         "description": "Cơm cuộn kiểu Nhật với dưa leo giòn.",
-        "image": "/demo-placeholder.svg",
+        "image": "/catalog/goal3/sushi-maki-dua-leo.webp",
         "group": "Sushi và maki"
       },
       {
@@ -556,7 +556,7 @@
         "name": "Cơm cà ri Nhật",
         "price": 55000,
         "description": "Cơm ăn kèm sốt cà ri sánh kiểu Nhật.",
-        "image": "/demo-placeholder.svg",
+        "image": "/catalog/goal3/sushi-com-ca-ri.webp",
         "group": "Cơm và mì"
       },
       {
@@ -564,7 +564,7 @@
         "name": "Mì udon",
         "price": 49000,
         "description": "Mì Nhật sợi to, mềm và dai nhẹ.",
-        "image": "/demo-placeholder.svg",
+        "image": "/catalog/goal3/sushi-mi-udon.webp",
         "group": "Cơm và mì"
       },
       {
@@ -572,7 +572,7 @@
         "name": "Súp miso",
         "price": 19000,
         "description": "Súp kiểu Nhật thơm vị tương miso.",
-        "image": "/demo-placeholder.svg",
+        "image": "/catalog/goal3/sushi-sup-miso.webp",
         "group": "Món ăn kèm"
       }
     ],
@@ -583,15 +583,15 @@
     "name": "Tiệm Ngọt",
     "cuisine": "Tráng Miệng",
     "referenceId": null,
-    "logo": "/demo-placeholder.svg",
-    "cover": "/demo-placeholder.svg",
+    "logo": "/catalog/goal3/tiemngot-logo.png",
+    "cover": "/catalog/goal3/tiemngot-cover.webp",
     "items": [
       {
         "referenceId": null,
         "name": "Bánh flan",
         "price": 18000,
         "description": "Bánh flan mềm mịn, thơm béo.",
-        "image": "/demo-placeholder.svg",
+        "image": "/catalog/goal3/tiemngot-banh-flan.webp",
         "group": "Bánh ngọt"
       },
       {
@@ -599,7 +599,7 @@
         "name": "Bánh tiramisu",
         "price": 39000,
         "description": "Tiramisu mềm, vị béo xen chút đắng nhẹ.",
-        "image": "/demo-placeholder.svg",
+        "image": "/catalog/goal3/tiemngot-tiramisu.webp",
         "group": "Bánh ngọt"
       },
       {
@@ -607,7 +607,7 @@
         "name": "Bánh cheesecake",
         "price": 42000,
         "description": "Bánh phô mai mịn, vị chua dịu.",
-        "image": "/demo-placeholder.svg",
+        "image": "/catalog/goal3/tiemngot-cheesecake.webp",
         "group": "Bánh ngọt"
       },
       {
@@ -615,7 +615,7 @@
         "name": "Kem vani",
         "price": 25000,
         "description": "Kem mát lạnh, thơm hương vani.",
-        "image": "/demo-placeholder.svg",
+        "image": "/catalog/goal3/tiemngot-kem-vani.webp",
         "group": "Món ngọt mát"
       },
       {
@@ -623,7 +623,7 @@
         "name": "Chè khúc bạch",
         "price": 29000,
         "description": "Khúc bạch mềm mịn trong nước chè ngọt thanh.",
-        "image": "/demo-placeholder.svg",
+        "image": "/catalog/goal3/tiemngot-che-khuc-bach.webp",
         "group": "Món ngọt mát"
       },
       {
@@ -631,7 +631,7 @@
         "name": "Sữa chua trái cây",
         "price": 29000,
         "description": "Sữa chua vị chua dịu kết hợp với trái cây.",
-        "image": "/demo-placeholder.svg",
+        "image": "/catalog/goal3/tiemngot-sua-chua-trai-cay.webp",
         "group": "Món ngọt mát"
       }
     ],
@@ -642,15 +642,15 @@
     "name": "Trà & Cà Phê",
     "cuisine": "Đồ Uống",
     "referenceId": null,
-    "logo": "/demo-placeholder.svg",
-    "cover": "/demo-placeholder.svg",
+    "logo": "/catalog/goal3/tracaphe-logo.png",
+    "cover": "/catalog/goal3/tracaphe-cover.webp",
     "items": [
       {
         "referenceId": null,
         "name": "Cà phê sữa đá",
         "price": 25000,
         "description": "Cà phê đậm vị pha cùng sữa, dùng với đá.",
-        "image": "/demo-placeholder.svg",
+        "image": "/catalog/goal3/tracaphe-ca-phe-sua-da.webp",
         "group": "Cà phê"
       },
       {
@@ -658,7 +658,7 @@
         "name": "Bạc xỉu",
         "price": 29000,
         "description": "Sữa béo ngọt với chút cà phê thơm nhẹ.",
-        "image": "/demo-placeholder.svg",
+        "image": "/catalog/goal3/tracaphe-bac-xiu.webp",
         "group": "Cà phê"
       },
       {
@@ -666,7 +666,7 @@
         "name": "Trà đào",
         "price": 35000,
         "description": "Trà vị đào thơm dịu, ngọt nhẹ.",
-        "image": "/demo-placeholder.svg",
+        "image": "/catalog/goal3/tracaphe-tra-dao.webp",
         "group": "Trà và matcha"
       },
       {
@@ -674,7 +674,7 @@
         "name": "Trà tắc",
         "price": 25000,
         "description": "Trà hòa vị chua thanh và hương thơm của tắc.",
-        "image": "/demo-placeholder.svg",
+        "image": "/catalog/goal3/tracaphe-tra-tac.webp",
         "group": "Trà và matcha"
       },
       {
@@ -682,7 +682,7 @@
         "name": "Trà sữa trân châu",
         "price": 39000,
         "description": "Trà sữa béo dịu với trân châu dai mềm.",
-        "image": "/demo-placeholder.svg",
+        "image": "/catalog/goal3/tracaphe-tra-sua-tran-chau.webp",
         "group": "Trà và matcha"
       },
       {
@@ -690,7 +690,7 @@
         "name": "Matcha latte",
         "price": 45000,
         "description": "Vị matcha hơi đắng hòa cùng sữa béo nhẹ.",
-        "image": "/demo-placeholder.svg",
+        "image": "/catalog/goal3/tracaphe-matcha-latte.webp",
         "group": "Trà và matcha"
       }
     ],

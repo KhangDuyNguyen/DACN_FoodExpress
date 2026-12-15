@@ -25,7 +25,9 @@ class Catalog {
         String mode = args[0];
         Path privateDir = Path.of(args[3]);
         String port = args[5];
-        require(Set.of("13327", "13328").contains(port), "Unexpected local fixture port");
+        var fixtures = Map.of("13327", "catalog.cp1.json", "13328", "catalog.cp2.json", "13329", "catalog.json");
+        require(Path.of(args[4]).getFileName().toString().equals(fixtures.get(port)), "Unexpected local fixture port");
+        int expectedMigrations = port.equals("13329") ? 16 : 15;
         String url = "jdbc:mysql://127.0.0.1:" + port +
                 "/fooddelivery?sslMode=DISABLED&allowPublicKeyRetrieval=true&connectionTimeZone=Asia/Ho_Chi_Minh";
         var props = new Properties();
@@ -45,9 +47,9 @@ class Catalog {
                 flyway.migrate();
             }
             flyway.validate();
-            require(catalog.number("SELECT count(*) FROM flyway_schema_history WHERE success=1") == 15,
-                    "15 successful migrations required");
-            System.out.println("Goal3 Flyway 15/15 checksums validated");
+            require(catalog.number("SELECT count(*) FROM flyway_schema_history WHERE success=1") == expectedMigrations,
+                    "Unexpected migration count");
+            System.out.printf("Goal3 Flyway %d/%d checksums validated%n", expectedMigrations, expectedMigrations);
             System.out.printf("Goal3 users=%d restaurants=%d menu_items=%d combos=%d orders=%d%n",
                     catalog.count("users"), catalog.count("restaurants"), catalog.count("menu_items"),
                     catalog.count("combos"), catalog.count("orders"));
