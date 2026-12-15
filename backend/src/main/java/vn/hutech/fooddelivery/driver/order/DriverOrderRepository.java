@@ -103,11 +103,17 @@ public class DriverOrderRepository {
     List<DriverOrderDetailsResponse.Item> findDetailsItems(long orderId) {
         var rows = new LinkedHashMap<Long, DriverOrderDetailsResponse.Item>();
         jdbc.query("""
-                SELECT i.id, i.menu_item_id, i.item_name, i.quantity, i.unit_price, i.note, m.image_url,
+                SELECT i.id, i.menu_item_id, i.item_name, i.quantity, i.unit_price, i.note,
+                       CASE WHEN i.menu_item_id IS NULL THEN c.image_url
+                            WHEN i.combo_id IS NULL AND mc.id IS NOT NULL THEN m.image_url
+                       END AS image_url,
                        io.id AS option_row_id, io.option_name, io.extra_price
                 FROM order_items i
+                JOIN orders o ON o.id = i.order_id
                 LEFT JOIN order_item_options io ON io.order_item_id = i.id
                 LEFT JOIN menu_items m ON m.id = i.menu_item_id
+                LEFT JOIN menu_categories mc ON mc.id = m.category_id AND mc.restaurant_id = o.restaurant_id
+                LEFT JOIN combos c ON c.id = i.combo_id AND c.restaurant_id = o.restaurant_id
                 WHERE i.order_id = :orderId ORDER BY i.id, io.id
                 """, Map.of("orderId", orderId), (org.springframework.jdbc.core.RowCallbackHandler) rs -> {
             long id = rs.getLong("id");

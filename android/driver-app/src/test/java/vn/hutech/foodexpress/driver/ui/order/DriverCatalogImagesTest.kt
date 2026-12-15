@@ -22,6 +22,13 @@ class DriverCatalogImagesTest {
         assertEquals("$origin/uploads/x.png", menuIllustrationUrl("/uploads/x.png", stage, true, 15174))
     }
 
+    @Test fun finalCatalogUsesSameOriginForStagingAndHttps() {
+        val item = "/catalog/goal3/bepnuong-ba-chi-heo-nuong.webp"
+        assertEquals("https://foodexpress.cloud$item", menuIllustrationUrl(item, release, false))
+        val origin = "http://10.0.2.2:15175"
+        assertEquals("$origin$item", menuIllustrationUrl(item, "$origin/api/", true, 15175))
+    }
+
     @Test fun debugPortCanBeExplicitForIsolatedStaging() {
         val stage = "http://10.0.2.2:18083/api/"
         assertEquals("http://10.0.2.2:15173$asset", menuIllustrationUrl(asset, stage, true, 15173))
