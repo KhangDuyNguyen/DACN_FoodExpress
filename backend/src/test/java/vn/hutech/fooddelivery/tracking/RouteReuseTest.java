@@ -9,7 +9,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class RouteReuseTest {
     @Test void twoConcurrentClientsShareOneCallAndNoErrorIsCached() throws Exception {
         var cache = new RouteReuse();
-        var quota = new TrackingRouteQuota();
+        var quota = new TrackingRouteQuota(new TestRouteBudget());
         var scope = new TrackingRouteQuota.Scope(1,2,3,"car",new RoutePoint(10,106));
         var now = Instant.parse("2026-12-13T02:00:00Z");
         var fix = new OrderTrackingRouteResponse.Origin(2,10.01,106,now);
@@ -49,8 +49,8 @@ class RouteReuseTest {
 
     @Test void compareSameRequestsBeforeAndAfterReuse() {
         var cache = new RouteReuse();
-        var original = new TrackingRouteQuota();
-        var updated = new TrackingRouteQuota();
+        var original = new TrackingRouteQuota(new TestRouteBudget());
+        var updated = new TrackingRouteQuota(new TestRouteBudget());
         var scope = new TrackingRouteQuota.Scope(1,2,3,"car",new RoutePoint(10,106));
         var start = Instant.parse("2026-12-13T02:00:00Z");
         var before = new AtomicInteger();
@@ -70,7 +70,7 @@ class RouteReuseTest {
 
     @Test void twoClientsReuseOnlyFreshNearbySameScope() {
         var cache = new RouteReuse();
-        var quota = new TrackingRouteQuota();
+        var quota = new TrackingRouteQuota(new TestRouteBudget());
         var scope = new TrackingRouteQuota.Scope(1,2,3,"car",new RoutePoint(10,106));
         var start = Instant.parse("2026-12-13T02:00:00Z");
         var count = new AtomicInteger();
