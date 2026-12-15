@@ -12,7 +12,11 @@ RUN npm run build
 FROM nginx:stable-alpine@sha256:f0727776f9401cbf050049551a438f4a5343b007220b14c9432af54a0bb9a849
 COPY --from=build /src/dist /usr/share/nginx/html
 RUN chmod 0644 /usr/share/nginx/html/favicon.svg /usr/share/nginx/html/demo-placeholder.svg
+# Publish only catalog WebP and PNG assets with deterministic read access.
+RUN find /usr/share/nginx/html/catalog -type f \( -name '*.webp' -o -name '*.png' \) -exec chmod 0644 {} +
 USER nginx
+RUN test -s /usr/share/nginx/html/catalog/goal3/bepnuong-ba-chi-heo-nuong.webp && \
+    find /usr/share/nginx/html/catalog -type f \( -name '*.webp' -o -name '*.png' \) -exec sh -c 'for f do test -s "$f" && test -r "$f" || exit 1; done' sh {} +
 RUN test -r /usr/share/nginx/html/demo-placeholder.svg && test -s /usr/share/nginx/html/demo-placeholder.svg
 USER root
 COPY nginx.conf /etc/nginx/conf.d/default.conf
