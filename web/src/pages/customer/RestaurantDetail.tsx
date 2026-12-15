@@ -88,6 +88,10 @@ export default function RestaurantDetail() {
   )
 
   const isOpen = restaurant.openStatus === 'OPEN'
+  const { hours } = restaurant
+  const sameHoursEveryDay = hours.length === 7 &&
+    new Set(hours.map(h => h.dayOfWeek)).size === 7 &&
+    hours.every(h => h.openTime === hours[0].openTime && h.closeTime === hours[0].closeTime)
   // Chuyển sang chi nhánh khác thì trang không bị tạo lại, activeCategory còn giữ id nhóm món của quán cũ.
   // Id đó không có trong menu quán mới thì ưu tiên nhóm chứa món được highlight hoặc nhóm đầu tiên.
   const highlightedCatId = highlightItemId
@@ -121,7 +125,7 @@ export default function RestaurantDetail() {
           <img
             src={restaurant.logoUrl}
             alt={restaurant.name}
-            className="-mt-8 h-16 w-16 flex-shrink-0 rounded-xl border-2 border-white object-cover shadow"
+            className="relative -mt-8 h-16 w-16 flex-shrink-0 rounded-xl border-2 border-white object-cover shadow"
           />
         )}
         <div className="flex-1">
@@ -141,7 +145,9 @@ export default function RestaurantDetail() {
 
           {/* Stats */}
           <div className="mt-2 flex flex-wrap gap-4 text-sm text-gray-600">
-            <span>⭐ {restaurant.avgRating.toFixed(1)} ({restaurant.ratingCount} đánh giá)</span>
+            {restaurant.ratingCount > 0
+              ? <span>⭐ {restaurant.avgRating.toFixed(1)} ({restaurant.ratingCount} đánh giá)</span>
+              : <span>Chưa có đánh giá</span>}
             <span>🕐 {restaurant.prepTimeMinutes} phút</span>
             <span>💳 Tối thiểu {restaurant.minOrderAmount.toLocaleString('vi-VN')}đ</span>
           </div>
@@ -161,10 +167,10 @@ export default function RestaurantDetail() {
       {restaurant.hours.length > 0 && (
         <div className="mt-4 rounded-xl border border-gray-200 bg-gray-50 p-4">
           <p className="mb-2 font-medium text-gray-700">🕐 Giờ mở cửa</p>
-          <div className="grid grid-cols-2 gap-1 text-sm text-gray-600 sm:grid-cols-3">
-            {restaurant.hours.map((h, i) => (
-              <div key={i} className="flex justify-between gap-2">
-                <span className="font-medium">{DAY_NAMES[h.dayOfWeek]}</span>
+          <div className="grid gap-x-6 gap-y-1 text-sm text-gray-600 sm:grid-cols-2 md:grid-cols-3">
+            {(sameHoursEveryDay ? hours.slice(0, 1) : hours).map((h, i) => (
+              <div key={i} className="flex flex-wrap justify-between gap-x-2 whitespace-nowrap">
+                <span className="font-medium">{sameHoursEveryDay ? 'Thứ 2 – Chủ nhật' : DAY_NAMES[h.dayOfWeek]}</span>
                 <span>{h.openTime.slice(0, 5)} – {h.closeTime.slice(0, 5)}</span>
               </div>
             ))}
@@ -196,9 +202,10 @@ export default function RestaurantDetail() {
 
         {menuError && <p role="alert">Không tải được thực đơn. <button className="underline" onClick={() => void reloadMenu()}>Thử lại</button></p>}
         {loadingMenu && (
-          <div className="mt-4 space-y-3">
+          <div role="status" className="mt-4 space-y-3">
+            <span className="sr-only">Đang tải thực đơn…</span>
             {Array.from({ length: 4 }).map((_, i) => (
-              <div key={i} className="h-20 animate-pulse rounded-xl bg-gray-200" />
+              <div key={i} className="h-20 motion-safe:animate-pulse rounded-xl bg-gray-200" />
             ))}
           </div>
         )}
@@ -219,11 +226,15 @@ export default function RestaurantDetail() {
         {!loadingMenu && menu && menu.categories.length > 0 && (
           <>
             {/* Category tabs */}
-            <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
+            <div className="fe-menu-tabs mt-3 flex gap-2 overflow-x-auto bg-gray-50 py-2" role="group" aria-label="Nhóm món">
               {menu.categories.map(cat => (
                 <button
                   key={cat.id}
-                  onClick={() => setActiveCategory(cat.id)}
+                  aria-pressed={currentCatId === cat.id}
+                  onClick={event => {
+                    setActiveCategory(cat.id)
+                    event.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+                  }}
                   className={`flex-shrink-0 rounded-full border px-4 py-1.5 text-sm font-medium transition ${
                     currentCatId === cat.id
                       ? 'border-orange-500 bg-orange-500 text-white'
@@ -302,7 +313,7 @@ function MenuItemCard({
       <button
         type="button"
         onClick={onView}
-        className="h-20 w-20 flex-shrink-0 overflow-hidden rounded-lg bg-gray-100 text-left"
+        className="size-16 min-[360px]:size-20 flex-shrink-0 overflow-hidden rounded-lg bg-gray-100 text-left"
       >
         {item.imageUrl ? (
           <img src={item.imageUrl} alt={item.name} className="h-full w-full object-cover" />
@@ -356,7 +367,8 @@ function MenuItemCard({
 
 function LoadingSkeleton() {
   return (
-    <div className="mx-auto max-w-4xl animate-pulse px-4 py-6">
+    <div role="status" className="mx-auto max-w-4xl motion-safe:animate-pulse px-4 py-6">
+      <span className="sr-only">Đang tải thông tin quán…</span>
       <div className="h-52 rounded-2xl bg-gray-200" />
       <div className="mt-4 space-y-2">
         <div className="h-6 w-1/2 rounded bg-gray-200" />

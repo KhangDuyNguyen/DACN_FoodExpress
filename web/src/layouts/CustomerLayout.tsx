@@ -26,6 +26,8 @@ function CustomerContent() {
     <div className="fe-customer min-h-screen bg-gray-50">
       <CustomerHeader searchHost={home ? setSearchHost : undefined} />
       <main className={home ? 'fe-home' : 'mx-auto max-w-6xl px-4 py-6'}>
+        {(home || /^\/restaurants\/\d+\/?$/.test(pathname)) &&
+          <p role="note" className="mb-3 text-center text-xs text-slate-600">Đồ án Food Express · Dữ liệu quán chỉ để minh họa.</p>}
         <Suspense fallback={<PageLoader />}>
           <Outlet context={searchHost} />
         </Suspense>

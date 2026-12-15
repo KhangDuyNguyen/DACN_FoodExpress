@@ -10,7 +10,6 @@ import java.util.*;
 /** Local fixture only. No remote URL, no production credentials and no account exports. */
 class Catalog {
     private static final ObjectMapper JSON = new ObjectMapper();
-    private static final String URL = "jdbc:mysql://127.0.0.1:13327/fooddelivery?sslMode=DISABLED&allowPublicKeyRetrieval=true&connectionTimeZone=Asia/Ho_Chi_Minh";
     private final Connection db;
 
     Catalog(Connection connection) { db = connection; }
@@ -25,15 +24,19 @@ class Catalog {
     public static void main(String[] args) throws Exception {
         String mode = args[0];
         Path privateDir = Path.of(args[3]);
+        String port = args[5];
+        require(Set.of("13327", "13328").contains(port), "Unexpected local fixture port");
+        String url = "jdbc:mysql://127.0.0.1:" + port +
+                "/fooddelivery?sslMode=DISABLED&allowPublicKeyRetrieval=true&connectionTimeZone=Asia/Ho_Chi_Minh";
         var props = new Properties();
         try (var f = Files.newInputStream(privateDir.resolve("db.env"))) { props.load(f); }
         String user = "goal3app";
         String pass = props.getProperty("MYSQL_PASSWORD");
-        try (Connection connection = DriverManager.getConnection(URL, user, pass)) {
+        try (Connection connection = DriverManager.getConnection(url, user, pass)) {
             Catalog catalog = new Catalog(connection);
             require(catalog.number("SELECT @@hostname=? AND database()='fooddelivery' AND @@session.time_zone='+07:00'", args[1]) == 1,
                     "Dedicated hostname, DB or time zone does not match");
-            Flyway flyway = Flyway.configure().dataSource(URL, user, pass)
+            Flyway flyway = Flyway.configure().dataSource(url, user, pass)
                     .locations("filesystem:" + args[2]).cleanDisabled(true).load();
             require(Set.of("init","plan","apply","verify").contains(mode),"Unsupported action");
             if (mode.equals("init")) {
@@ -139,10 +142,17 @@ class Catalog {
             insert("INSERT INTO restaurant_hours(restaurant_id,day_of_week,open_time,close_time) VALUES (?,?,'00:00','23:59:59')",
                     restaurant,day);
         }
-        int category = insert("INSERT INTO menu_categories(restaurant_id,name) VALUES (?,?)",restaurant,"Thực đơn");
+        Map<String,Integer> groups = new LinkedHashMap<>();
         Map<Integer,Integer> ids = new HashMap<>();
         int sort=0;
         for (var item:store.path("items")) {
+            String groupName = item.path("group").asText("Thực đơn");
+            if (!groups.containsKey(groupName)) {
+                int groupId = insert("INSERT INTO menu_categories(restaurant_id,name,sort_order) VALUES (?,?,?)",
+                        restaurant, groupName, groups.size());
+                groups.put(groupName, groupId);
+            }
+            int category = groups.get(groupName);
             int id = insert("INSERT INTO menu_items(category_id,name,description,price,image_url,sort_order) VALUES(?,?,?,?,?,?)",
                     category,item.path("name").asText(),item.path("description").asText(),
                     item.path("price").asInt(),item.path("image").asText(),sort++);
@@ -197,13 +207,16 @@ class Catalog {
             var items = row.putArray("items");
             var combos = row.putArray("combos");
             Map<Integer,Integer> ids = new HashMap<>();
+            Map<String,Integer> groups = new LinkedHashMap<>();
             for (var item: store.path("items")) {
+                String groupName = item.path("group").asText("Thực đơn");
+                groups.putIfAbsent(groupName, groups.size());
                 int id = number("""
                         SELECT i.id FROM menu_items i JOIN menu_categories c ON c.id=i.category_id
                         WHERE c.restaurant_id=? AND i.name=? AND i.description=? AND i.price=? AND i.image_url=?
-                        AND i.is_available=1 AND c.is_active=1
+                        AND i.is_available=1 AND c.is_active=1 AND c.name=? AND c.sort_order=?
                         """,restaurant,item.path("name").asText(),item.path("description").asText(),
-                        item.path("price").asInt(),item.path("image").asText());
+                        item.path("price").asInt(),item.path("image").asText(),groupName,groups.get(groupName));
                 items.addObject().put("localId",id).put("name",item.path("name").asText()).set("referenceId",item.get("referenceId"));
                 if (item.hasNonNull("referenceId")) ids.put(item.path("referenceId").asInt(),id);
                 if ("Cơm thịt kho".equals(item.path("name").asText())) {
@@ -214,6 +227,8 @@ class Catalog {
                             """,id)==2, "Topping mapping");
                 }
             }
+            require(number("SELECT COUNT(*) FROM menu_categories WHERE restaurant_id=?", restaurant)==groups.size(),
+                    "Unexpected menu group count");
             for (var c:store.path("combos")) {
                 int combo = number("""
                         SELECT id FROM combos WHERE restaurant_id=? AND name=? AND price=? AND description=? AND image_url=? AND is_available=1

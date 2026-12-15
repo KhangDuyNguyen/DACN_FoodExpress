@@ -5,7 +5,7 @@ import { ArrowRightOutlined, LeftOutlined, PauseOutlined, CaretRightOutlined, Ri
 import { fetchRestaurantMenu, type RestaurantSummaryDTO } from '../../api/restaurants'
 import { restaurantArt } from './catalogArt'
 
-type Slide = { title: string; caption: string; action: string; to: string; image: string }
+type Slide = { title: string; caption: string; action: string; to: string; image: string; isCombo?: boolean }
 
 export default function HomeBannerCarousel({ restaurants }: { restaurants: RestaurantSummaryDTO[] }) {
   const shops = restaurants.filter(r => r.openStatus === 'OPEN').slice(0, 2)
@@ -22,7 +22,7 @@ export default function HomeBannerCarousel({ restaurants }: { restaurants: Resta
       menu?.categories.flatMap(c => c.items).find(i => i.isAvailable && i.imageUrl)?.imageUrl
     if (image) slides.push({ title: shop.name, caption: shop.cuisineName || 'Khám phá thực đơn', action: 'Xem quán', to, image })
     if (combo?.imageUrl && !comboSlide) {
-      comboSlide = { title: combo.name, caption: shop.name, action: 'Xem combo', to: to + '#combos', image: combo.imageUrl }
+      comboSlide = { title: combo.name, caption: shop.name, action: 'Xem combo', to: to + '#combos', image: combo.imageUrl, isCombo: true }
     }
   }
   if (comboSlide) slides.unshift(comboSlide)
@@ -69,7 +69,7 @@ function Carousel({ slides }: { slides: Slide[] }) {
     }}>
     <div className="fe-slides" style={{ transform: 'translateX(-' + index * 100 + '%)' }}>
       {slides.map((slide, i) => <div key={slide.to} className="fe-slide" inert={index !== i}>
-        <img src={slide.image} alt="" />
+        <img src={slide.image} alt="" className={slide.isCombo ? 'fe-combo-photo' : undefined} />
         <div>
           <h2>{slide.title}</h2>
           <p>{slide.caption}</p>

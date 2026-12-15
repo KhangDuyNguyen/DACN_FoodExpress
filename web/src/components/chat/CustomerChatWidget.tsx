@@ -1,7 +1,8 @@
 import { CommentOutlined } from '@ant-design/icons'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { getApiError } from '../../api/apiError'
+import { isAxiosError } from 'axios'
+import { chatFeedback } from './chatFeedback'
 import { sendChatMessage, type SuggestedMenuItemDTO } from '../../api/ai'
 
 interface ChatBubble {
@@ -85,7 +86,7 @@ export default function CustomerChatWidget({ customerName, isCustomer }: Custome
     if (open) {
       messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
     }
-  }, [open, messages, sending])
+  }, [open, messages, sending, errorMessage])
 
   async function submitQuestion(rawQuestion: string) {
     const trimmed = rawQuestion.trim()
@@ -127,8 +128,10 @@ export default function CustomerChatWidget({ customerName, isCustomer }: Custome
       }
       setMessages((prev) => [...prev, assistantMsg])
     } catch (err) {
-      const apiErr = getApiError(err)
-      setErrorMessage(apiErr.message || 'Không thể kết nối trợ lý tư vấn, vui lòng thử lại.')
+      const status = isAxiosError(err)
+        ? err.response?.status ?? (err.code === 'ECONNABORTED' || err.code === 'ETIMEDOUT' ? 504 : 0)
+        : 0
+      setErrorMessage(chatFeedback(status))
     } finally {
       setSending(false)
     }
@@ -172,7 +175,7 @@ export default function CustomerChatWidget({ customerName, isCustomer }: Custome
                 <h2 className="truncate text-sm font-bold sm:text-base">Trợ lý Food Express</h2>
               </div>
               <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-orange-50">
-                <span>Tư vấn món từ menu thực tế</span>
+                <span>Tư vấn theo thực đơn minh họa</span>
                 {activeMode === 'MOCK' && (
                   <span
                     title="Hệ thống đang chạy chế độ MOCK phát triển/kiểm thử (chưa cấu hình LLM API key)"
@@ -325,7 +328,7 @@ export default function CustomerChatWidget({ customerName, isCustomer }: Custome
 
             {/* Trạng thái đang trả lời */}
             {sending && (
-              <div className="flex items-start">
+              <div role="status" className="flex items-start">
                 <div className="rounded-2xl rounded-bl-sm border border-gray-200 bg-white px-3.5 py-2 text-xs text-gray-500 shadow-sm">
                   Đang tìm món phù hợp và trả lời...
                 </div>
