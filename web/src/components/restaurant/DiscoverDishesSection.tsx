@@ -7,8 +7,8 @@ import { discoveryRows } from './discovery'
 
 const PAGE_SIZE = 12
 
-export default function DiscoverDishesSection({ restaurants }: { restaurants: RestaurantSummaryDTO[] }) {
-  // Start with the two menus already requested by the banner. Fetch at most two
+export default function DiscoverDishesSection({ restaurants, search }: { restaurants: RestaurantSummaryDTO[]; search: string }) {
+  // Reuse any cached menus from the banner. Fetch at most two
   // additional shops per click, keeping earlier cards in the same position.
   const [shopCount, setShopCount] = useState(2)
   const [limit, setLimit] = useState(PAGE_SIZE)
@@ -21,7 +21,7 @@ export default function DiscoverDishesSection({ restaurants }: { restaurants: Re
   })) })
   const loading = menus.some(menu => menu.isPending)
   const failed = menus.filter(menu => menu.isError)
-  const items = discoveryRows(visible, menus.map(menu => menu.data))
+  const items = discoveryRows(visible, menus.map(menu => menu.data), search)
   const more = items.length > limit || shopCount < shops.length
   function loadMore() {
     if (items.length < limit + PAGE_SIZE && shopCount < shops.length) setShopCount(shopCount + 2)
@@ -40,7 +40,7 @@ export default function DiscoverDishesSection({ restaurants }: { restaurants: Re
     {loading && <p role="status">Đang tải thực đơn…</p>}
     {!!failed.length && <p role="alert">Một số thực đơn chưa tải được.{' '}
       <button className="underline" onClick={() => failed.forEach(m => void m.refetch())}>Thử lại</button></p>}
-    {!loading && !failed.length && !items.length && <p>Hiện chưa có món đang bán.</p>}
+    {!loading && !failed.length && !items.length && <p>Chưa có món phù hợp trong các thực đơn đã tải.</p>}
     {more && <div className="fe-pagination"><button disabled={loading} onClick={loadMore}>Xem thêm món</button></div>}
     {selection && <ProductDetailModal restaurantId={selection.restaurantId} itemId={selection.id}
       onClose={() => setSelection(null)} onAdded={() => { setAdded(selection.name); setSelection(null) }} />}

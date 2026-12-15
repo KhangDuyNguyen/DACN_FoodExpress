@@ -1,5 +1,6 @@
 /* Scope all tokens to the customer shell. Chat is docked in the header so it cannot cover checkout. */
 .fe-customer {
+  --header-height: 68px;
   --ink: #101d32;
   --accent: #ff6500;
   --warm: #fff3e7;
@@ -24,7 +25,7 @@
 .fe-primary:enabled:hover, a.fe-primary:hover { filter: brightness(.93) }
 .fe-primary:disabled,.fe-quantity:disabled,.fe-pagination button:disabled { cursor: not-allowed; opacity: .45 }
 .fe-header { position: sticky; top: 0; z-index: 30; background: white; box-shadow: 0 2px 12px #1428441a }
-.fe-header-row { min-height: 68px; display: flex; align-items: center; gap: clamp(12px,1.65vw,32px); padding-block: 10px }
+.fe-header-row { min-height: var(--header-height); display: flex; align-items: center; gap: clamp(12px,1.65vw,32px); padding-block: 10px }
 .fe-logo { display: inline-flex; align-items: center; gap: 5px; font-size: clamp(21px,1.78vw,29px); font-weight: 900; letter-spacing: -.055em; white-space: nowrap }
 .fe-logo b { color: var(--accent) }
 .fe-logo img { width: 2.4em }
@@ -60,8 +61,9 @@
 .fe-slide { flex: 0 0 100%; position: relative; min-width: 0; display: flex; align-items: center; min-height: clamp(240px,24vw,360px); padding: 22px 0 28px 9%; background: radial-gradient(ellipse at 27% 12%,#fff7ed 0%,#ffe0bc 43%,#ffaf56 69%,#f96808 92%) }
 .fe-slide:before { content: ""; position: absolute; inset: -65% 40% 9% -25%; border-radius: 50%; border-bottom: 20px solid #ffffff72; transform: rotate(-10deg) }
 .fe-slide img { position: absolute; inset: 0 0 0 auto; height: 100%; width: 56%; object-fit: cover; mask-image: linear-gradient(to right,transparent,#000 26%) }
+.fe-slide img.fe-combo-photo { object-fit: contain; background: #f4efec; mask-image: linear-gradient(to right, transparent, #000 22%) }
 .fe-slide > div { position: relative; width: 46% }
-.fe-slide h2 { font-size: clamp(28px,2.7vw,42px); font-weight: 800; line-height: 1.1; overflow-wrap:anywhere; letter-spacing: -.035em; color: #90350e; background: linear-gradient(105deg,#f45200,#652108 75%); background-clip: text; -webkit-text-fill-color: transparent }
+.fe-slide h2 { text-wrap:balance; font-size: clamp(28px,2.7vw,42px); font-weight: 800; line-height: 1.1; overflow-wrap:anywhere; letter-spacing: -.035em; color: #90350e; background: linear-gradient(105deg,#f45200,#652108 75%); background-clip: text; -webkit-text-fill-color: transparent }
 .fe-slide p { color: #9f3e12; font-size: clamp(14px,1.15vw,18px); margin: 6px 0 12px; font-weight: 600 }
 .fe-slide .fe-primary { font-size: 16px; padding: 9px 22px }
 .fe-prev,.fe-next { position: absolute; top: 50%; transform: translateY(-50%); width: 38px; aspect-ratio: 1; display: grid; place-items:center; border-radius: 50%; background: #fffffff2; box-shadow: 0 2px 10px #4b261431 }
@@ -71,6 +73,9 @@
 .fe-dots button { height: 25px; width: 25px; display: grid; place-items:center; font-size: 13px }
 .fe-dots button[aria-current]:before { content: ''; border-radius: 10px; width: 10px; height: 10px; background: #c5bfbd }
 .fe-dots button[aria-current=true]:before { background: #fc5b00 }
+.fe-menu-tabs { position:sticky; top:var(--header-height); z-index:10; scrollbar-width:thin }
+.fe-customer .fe-menu-tabs button { scroll-margin-top:0 }
+.fe-cuisines,.fe-menu-tabs { scrollbar-color:#d9dce3 transparent }
 .fe-cuisines { margin: 14px auto 6px; display:flex; gap: clamp(8px,1.35vw,24px); align-items: stretch; justify-content: safe center; overflow-x: auto; padding: 4px; scrollbar-width: thin }
 .fe-cuisines button { flex: 1 0 110px; scroll-snap-align:center; max-width: 160px; display:flex; align-items:center; flex-direction:column; padding: 4px; gap: 5px; font-size: 15px; font-weight: 700; border: 1px solid transparent; border-radius: 16px }
 .fe-cuisines button span:not(.anticon) { background: var(--warm); border-radius: 13px; height: 50px; width: min(100%,116px); display:grid; place-items:center; font-size: 28px; color: #fa5500 }
@@ -106,10 +111,12 @@
 .fe-dish { display: flex; flex-direction: column; padding-bottom:14px }
 .fe-dish-title { text-align:left }
 .fe-dish .fe-photo { aspect-ratio:16/10; width:100% }
-.fe-dish-title strong,.fe-shop,.fe-reason,.fe-price { margin: 0 16px }
+.fe-dish-title strong,.fe-shop,.fe-description,.fe-reason,.fe-price { margin: 0 16px }
 .fe-dish-title strong { display: block; margin-top:12px; font-size:19px; font-weight:800; letter-spacing:-.02em }
 .fe-shop { margin-top:3px; font-size:14px; color:var(--muted) }
-.fe-reason { margin-top:5px; font-size:13px; color:#9f4318; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden }
+.fe-description { margin-top:5px; font-size:13px; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden }
+.fe-reason { margin-top:5px; font-size:13px; color:#9f4318 }
+.fe-reason summary { font-weight:600; cursor:pointer }
 .fe-price { margin-top:auto; justify-content:space-between; padding-top:14px }
 .fe-price b { color:var(--ink); font-size:21px; font-weight:800; letter-spacing:-.035em }
 .fe-price .fe-primary { padding:7px 15px; gap:6px }
@@ -166,7 +173,7 @@
 @media (max-width:980px) {
   .fe-header-row { flex-wrap:wrap; gap:8px }
   .fe-search-host { flex:1 0 100%; order:3 }
-  .fe-header-row { min-height:60px }
+  .fe-customer { --header-height:60px }
   .fe-restaurants { grid-template-columns:minmax(0,1fr) }
   .fe-restaurant { grid-template-columns:45% 1fr }
   .fe-profile { grid-template-columns: minmax(0,1fr) }
@@ -182,12 +189,13 @@
   .fe-slide > div { width:54% }
   .fe-slide h2 { font-size:22px }
   .fe-slide img { width:50% }
+  .fe-slide img.fe-combo-photo { width:55%; padding-bottom:24px; object-position: center }
   .fe-slide p { font-size:13px; margin:6px 0 }
   .fe-slide .fe-primary { font-size:13px; padding:8px 14px }
   .fe-prev,.fe-next { width:28px; top:auto; bottom:7px; transform:none; font-size:12px }
   .fe-prev { left:5% }
   .fe-next { right:5% }
-  .fe-cuisines { margin:10px -16px 0; gap:4px; padding:4px 16px 8px; scroll-snap-type:x proximity; overscroll-behavior-x:contain; scrollbar-color:#ffbb86 transparent }
+  .fe-cuisines { margin:10px -16px 0; gap:4px; padding:4px 16px 8px; scroll-snap-type:x proximity; overscroll-behavior-x:contain }
   .fe-cuisines button { flex-basis:92px; font-size:12px }
   .fe-cuisines button span:not(.anticon) { height:42px; font-size:24px }
   .fe-info-shop { gap:6px }
@@ -223,9 +231,9 @@
   .fe-shop-title p,.fe-address,.fe-stats,.fe-shop-foot { font-size:12px }
   .fe-restaurant { grid-template-columns:36% minmax(0,1fr) }
   .fe-status { font-size:10px; top:6px; right:5px; padding:4px 6px }
-  .fe-dish-title strong,.fe-shop,.fe-reason,.fe-price { margin-inline:10px }
+  .fe-dish-title strong,.fe-shop,.fe-description,.fe-reason,.fe-price { margin-inline:10px }
   .fe-dish-title strong { font-size:16px }
-  .fe-shop,.fe-reason { font-size:12px }
+  .fe-shop,.fe-description,.fe-reason { font-size:12px }
   .fe-price { padding-top:10px }
   .fe-price .fe-primary { width:100%; padding:8px }
   .fe-field { grid-template-columns:minmax(0,1fr); margin-bottom:10px }
@@ -246,6 +254,7 @@
 }
 @media (max-height:450px) {
   .fe-header { position:relative }
+  .fe-menu-tabs { top:0 }
 }
 @media (prefers-reduced-motion:reduce) {
   .fe-slides,.fe-card { transition:none }

@@ -4,9 +4,10 @@ import { EnvironmentFilled, CloseOutlined, SearchOutlined, LoadingOutlined } fro
 import CuisineIcon from '../../components/restaurant/CuisineIcon'
 import DiscoverDishesSection from '../../components/restaurant/DiscoverDishesSection'
 import HomeBannerCarousel from '../../components/restaurant/HomeBannerCarousel'
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
+import { dishScope } from '../../components/restaurant/discovery'
 import { useDeviceLocation } from '../../hooks/useDeviceLocation'
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { fetchRestaurants, fetchCuisines } from '../../api/restaurants'
 import RecommendedDishesSection from '../../components/restaurant/RecommendedDishesSection'
 import RestaurantCard from '../../components/restaurant/RestaurantCard'
@@ -29,9 +30,10 @@ export default function RestaurantList() {
     queryFn: fetchCuisines,
   })
 
-  // Lấy 1 trang quán với filter. keepPreviousData: khi sang trang mới vẫn hiện trang cũ cho đến khi tải xong
-  const { data, isLoading, isError, isFetching, isPlaceholderData, refetch } = useQuery({
-    queryKey: ['restaurants', search, selectedCuisine, userLocation, page],
+  // No previous-page placeholder: restaurant IDs also control the visible dishes.
+  const queryKey = ['restaurants', search, selectedCuisine, userLocation, page]
+  const { data, isLoading, isError, isFetching, refetch } = useQuery({
+    queryKey,
     queryFn: () => fetchRestaurants({
       keyword: search || undefined,
       cuisineId: selectedCuisine,
@@ -40,7 +42,6 @@ export default function RestaurantList() {
       page,
       size: PAGE_SIZE,
     }),
-    placeholderData: keepPreviousData,
   })
   // The default catalogue stays active while search, cuisine and location change.
   const home = useQuery({
@@ -49,6 +50,7 @@ export default function RestaurantList() {
     staleTime: 60_000,
   })
   const restaurants = data?.items ?? []
+  const scope = dishScope(restaurants, search, selectedCuisine)
   const totalItems = data?.totalItems ?? 0
   const totalPages = data?.totalPages ?? 0
 
@@ -100,7 +102,7 @@ export default function RestaurantList() {
           <span><CuisineIcon name={c.name} /></span>{c.name}
         </button>)}
       </div>
-      <section aria-busy={isPlaceholderData}>
+      <section aria-busy={isLoading}>
         <div className="fe-section-heading">
           <h2>{userLocation ? 'Quán gần bạn' : filtered ? 'Kết quả tìm kiếm' : 'Đề xuất quán ngon'}</h2>
           {userLocation && !isError && <span role="status" className="text-sm">
@@ -113,17 +115,19 @@ export default function RestaurantList() {
         {isLoading ? <p role="status">Đang tải quán…</p> : isError ?
           <p role="alert">Không tải được quán. <button onClick={() => void refetch()} className="underline">Thử lại</button></p> :
           !totalItems ? <p>Không tìm thấy quán phù hợp. Hãy thử từ khóa hoặc danh mục khác.</p> :
-          <div className={'fe-restaurants' + (isPlaceholderData ? ' opacity-50' : '')}>
+          <div className="fe-restaurants">
             {restaurants.map(r => <RestaurantCard key={r.id} restaurant={r} />)}
           </div>}
         {!isError && totalPages > 1 && <div className="fe-pagination">
-          <button disabled={isPlaceholderData || page === 0} onClick={() => setPage(page - 1)}>← Trang trước</button>
+          <button disabled={page === 0} onClick={() => setPage(page - 1)}>← Trang trước</button>
           <span>{page + 1} / {totalPages}</span>
-          <button disabled={isPlaceholderData || page + 1 >= totalPages} onClick={() => setPage(page + 1)}>Trang sau →</button>
+          <button disabled={page + 1 >= totalPages} onClick={() => setPage(page + 1)}>Trang sau →</button>
         </div>}
       </section>
-      <RecommendedDishesSection limit={8} />
-      {home.data && <DiscoverDishesSection restaurants={home.data.items} />}
+      {!!restaurants.length && !isError && <Fragment key={JSON.stringify(queryKey)}>
+        <RecommendedDishesSection limit={8} scope={scope} />
+        <DiscoverDishesSection restaurants={restaurants} search={search} />
+      </Fragment>}
     </>
   )
 }

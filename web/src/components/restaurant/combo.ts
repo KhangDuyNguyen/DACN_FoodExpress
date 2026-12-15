@@ -5,6 +5,12 @@ export function comboItemsText(items: Pick<ComboItemDTO, 'name' | 'quantity'>[])
   return items.map((i) => `${i.quantity}x ${i.name}`).join(', ')
 }
 
+// Keep custom notes, but show the catalog's generated ingredient list only once.
+export function comboNote(combo: Pick<ComboDTO, 'items' | 'description'>) {
+  const ingredients = combo.items.map(item => `${item.quantity} × ${item.name}`).join(' và ')
+  return combo.description?.trim() === `Gồm ${ingredients}.` ? null : combo.description
+}
+
 // Tổng giá nếu gọi lẻ từng món trong combo. null khi có món không còn trên menu công khai
 // (nhóm món bị tắt...) vì khi đó không tính được giá lẻ.
 export function comboOriginalPrice(combo: Pick<ComboDTO, 'items'>, menu: Pick<MenuDTO, 'categories'>): number | null {

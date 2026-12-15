@@ -1,1 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400" viewBox="0 0 640 400"><rect width="640" height="400" fill="#f1f5f9"/><circle cx="320" cy="180" r="80" fill="#fed7aa"/><text x="320" y="310" text-anchor="middle" font-size="28" fill="#334155">Food Express Demo</text></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400" viewBox="0 0 640 400" role="img" aria-label="Chưa có ảnh">
+  <rect width="640" height="400" fill="#fff4e9"/>
+  <circle cx="320" cy="168" r="81" fill="#fff" stroke="#db9e69" stroke-width="8"/>
+  <circle cx="320" cy="168" r="56" fill="#fff8ed" stroke="#ffddb4" stroke-width="5"/>
+  <g fill="none" stroke="#b97039" stroke-width="9" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M181 95v48q0 21 17 21t17-21V95m-17 0v146"/>
+    <path d="M444 241V95q-24 21-24 79h24"/>
+  </g>
+  <text x="320" y="320" text-anchor="middle" font-family="Arial,sans-serif" font-size="32" fill="#855332">Chưa có ảnh</text>
+</svg>

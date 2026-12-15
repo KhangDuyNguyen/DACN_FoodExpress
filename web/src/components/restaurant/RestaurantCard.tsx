@@ -19,7 +19,9 @@ export default function RestaurantCard({ restaurant: r }: { restaurant: Restaura
         <div><h3>{r.name}</h3><p>{r.cuisineName}</p></div>
       </div>
       <div className="fe-stats">
-        {r.ratingCount > 0 && <span><StarFilled className="text-amber-500" /> {r.avgRating.toFixed(1)} ({r.ratingCount})</span>}
+        {r.ratingCount > 0
+          ? <span><StarFilled className="text-amber-500" /> {r.avgRating.toFixed(1)} ({r.ratingCount})</span>
+          : <span>Chưa có đánh giá</span>}
         {r.prepTimeMinutes > 0 && <span><ClockCircleOutlined /> Chuẩn bị {r.prepTimeMinutes} phút</span>}
       </div>
       <p className="fe-address" title={r.address}><EnvironmentOutlined /> {r.address}</p>

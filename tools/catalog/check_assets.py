@@ -1,16 +1,27 @@
-"""Offline validation of local catalog and asset handoff, no accounts or Docker needed."""
+"""Offline validation of the Goal 3 catalog. No Docker, accounts or external requests."""
+import argparse
 from collections import Counter
 from hashlib import sha256
-from pathlib import Path
+from io import BytesIO
 import json
+from pathlib import Path
 import re
-import struct
 
 HERE = Path(__file__).resolve().parent
 PUBLIC = HERE.parents[1] / "web/public"
+IMPORT = PUBLIC / "catalog/goal3"
 PLACEHOLDER = "/demo-placeholder.svg"
 STORES = json.loads((HERE / "catalog.json").read_text(encoding="utf-8"))
 ART = json.loads((HERE / "assets.json").read_text(encoding="utf-8"))
+# Frozen reference for names, IDs, ordering, prices, components, image URLs and handoff filenames.
+CP1_SHA = "04c91da29cd9f9ebaf55d65197ac9fcac4e5db78d801ca212d2e17793d9b20a2"
+ART_MAPPING_SHA = "4284a4513ddfc6594ba99114aaea8c0599fe71cb74d2f4225ae666f6b8d104e3"
+SPECS = {
+    "logo": ("PNG", {"512x512", "1024x1024"}, None),
+    "cover": ("WEBP", {"1600x600"}, 400_000),
+    "item": ("WEBP", {"1200x900"}, 200_000),
+    "front": ("WEBP", {"1200x800"}, 250_000),
+}
 
 
 def check(ok, detail):
@@ -18,79 +29,131 @@ def check(ok, detail):
         raise ValueError(detail)
 
 
-def inspect_file(path):
-    data = path.read_bytes()
-    if data.startswith(b"\x89PNG\r\n\x1a\n") and path.suffix == ".png":
-        width, height = struct.unpack(">II", data[16:24])
-    elif data[8:12] == b"WEBP" and data[:4] == b"RIFF" and path.suffix == ".webp":
-        if data[12:16] == b"VP8X":
-            width, height = [int.from_bytes(data[i:i+3], "little") + 1 for i in (24, 27)]
-        elif data[12:16] == b"VP8L":
-            value = int.from_bytes(data[21:25], "little")
-            width, height = (value & 16383) + 1, ((value >> 14) & 16383) + 1
-        elif data[12:16] == b"VP8 ":
-            width, height = [n & 16383 for n in struct.unpack("<HH", data[26:30])]
-        else:
-            raise ValueError(path.name)
+def inspect_file(path, kind=None):
+    """Decode actual pixels before accepting new artwork. Original logo backgrounds are grandfathered."""
+    try:
+        from PIL import Image
+    except ImportError as exc:
+        raise ValueError("Pillow with WebP support is required to decode artwork") from exc
+    check(path.is_file() and not path.is_symlink(), path.name)
+    if kind:
+        fmt, sizes, limit = SPECS[kind]
+        check(limit is None or path.stat().st_size < limit, f"Byte limit: {path.name}")
     else:
-        raise ValueError(path.name)
-    return f"{width}x{height}", len(data), sha256(data).hexdigest()
+        fmt = {".png": "PNG", ".webp": "WEBP"}[path.suffix]
+    data = path.read_bytes()
+    try:
+        with Image.open(BytesIO(data), formats=[fmt]) as img:
+            size = f"{img.width}x{img.height}"
+            check(not kind or size in sizes, f"Dimensions: {path.name}")
+            check(img.format == fmt and getattr(img, "n_frames", 1) == 1, f"Format: {path.name}")
+            img.verify()
+        with Image.open(BytesIO(data), formats=[fmt]) as img:
+            img.load()
+            check("exif" not in img.info and not img.getexif(), f"EXIF: {path.name}")
+            if kind == "logo":
+                low, high = img.convert("RGBA").getchannel("A").getextrema()
+                check(low == 0 and high > 0, f"Missing transparent background or empty logo: {path.name}")
+    except (OSError, SyntaxError) as exc:
+        raise ValueError(f"Invalid {fmt} file: {path.name}") from exc
+    return {"pixels": size, "bytes": len(data), "sha256": sha256(data).hexdigest()}
 
 
-def validate(stores, art):
+def validate_catalog(stores, decode):
+    baseline = (HERE / "catalog.cp1.json").read_text(encoding="utf-8")
+    check(sha256(baseline.encode()).hexdigest() == CP1_SHA, "CP1 fixture changed")
+    original = json.loads(baseline)
     check(len(stores) == len({s["slug"] for s in stores}) == 9, "Store count or duplicate")
     check(len({s["cuisine"] for s in stores}) == 8, "Missing cuisine")
-    check(len({a["filename"] for a in art}) == len(art) == 65, "Asset filename conflict")
-    check(Counter(a["kind"] for a in art) == {"logo": 7, "front": 9, "item": 42, "cover": 7}, "Asset count")
     expected, existing = set(), []
     check(b"<svg" in (PUBLIC / PLACEHOLDER[1:]).read_bytes(), "Placeholder missing")
-    for s in stores:
+    for s, old in zip(stores, original, strict=True):
         slug = s["slug"]
-        check(re.fullmatch("[a-z0-9]+", slug), "Invalid slug")
-        old = s["referenceId"] is not None
-        check(len(s["items"]) == len({i["name"] for i in s["items"]}) == (12 if old else 6), slug)
-        check(len(s["combos"]) == (2 if old else 0), slug)
+        check(len(s["items"]) == len(old["items"]) and len(s["combos"]) == len(old["combos"]), slug)
         expected.add((slug, s["name"], "front"))
-        ids = {i["referenceId"] for i in s["items"]}
-        if old:
-            check(len(ids) == 12 and None not in ids, "Existing IDs missing")
         for kind in ("logo", "cover"):
-            if old:
-                existing.append(s[kind])
-            else:
-                check(s[kind] == PLACEHOLDER, slug)
+            if s[kind] == PLACEHOLDER:
                 expected.add((slug, s["name"], kind))
-        for item in s["items"] + s["combos"]:
-            check(item["price"] > 0 and item["description"].strip(), item["name"])
-            if old:
-                existing.append(item["image"])
             else:
-                check(item["image"] == PLACEHOLDER, slug)
+                existing.append(s[kind])
+        groups, names = set(), {}
+        for item, ref in zip(s["items"], old["items"], strict=True):
+            for key in ("group", "description"):
+                value = item.get(key)
+                check(isinstance(value, str) and value.strip() and
+                      not re.search(r"[?\ufffd]|\b(demo|placeholder|mô phỏng|thực đơn)\b", value, re.I), item["name"])
+                ref[key] = value
+            groups.add(item["group"])
+            names[item["referenceId"]] = item["name"]
+            if item["image"] == PLACEHOLDER:
                 expected.add((slug, item["name"], "item"))
-        for c in s["combos"]:
-            check(len(c["components"]) == 2, c["name"])
-            check(all(i["item"] in ids and i["quantity"] == 1 for i in c["components"]), "Combo mismatch")
+            else:
+                existing.append(item["image"])
+        check(len(groups) >= 2, f"Missing groups: {slug}")
+        for combo, ref in zip(s["combos"], old["combos"], strict=True):
+            ref["name"] = " + ".join(names.get(c["item"], "") for c in ref["components"])
+            existing.append(combo["image"])
+        check(s == old, f"Unapproved catalog change or combo label: {slug}")
     check(len(set(existing)) == len(existing) == 32, "Expected 32 distinct existing assets")
+    hashes = set()
     for url in existing:
         check(re.fullmatch(r"/catalog/[0-9a-f]{16}/[\w-]+\.(png|webp)", url), "Invalid asset path")
-        _, _, digest = inspect_file(PUBLIC / url[1:])
+        path = PUBLIC / url[1:]
+        digest = inspect_file(path)["sha256"] if decode else sha256(path.read_bytes()).hexdigest()
         check(url.split("/")[2] == digest[:16], "Existing asset changed " + url)
+        hashes.add(digest)
+    return expected, hashes
+
+
+def validate(stores, art, *, directory=IMPORT, decode=False, incoming=False, require_approved=False):
+    expected, hashes = validate_catalog(stores, decode)
+    check(len({a["filename"] for a in art}) == len(art) == 65, "Asset filename conflict")
+    check(Counter(a["kind"] for a in art) == {"logo": 7, "front": 9, "item": 42, "cover": 7}, "Asset count")
+    mapping = sorted((a["slug"], a["kind"], a["name"], a["filename"]) for a in art)
+    check(sha256(json.dumps(mapping).encode()).hexdigest() == ART_MAPPING_SHA, "Handoff filename changed")
     check(expected == {(a["slug"], a["name"], a["kind"]) for a in art}, "Manifest mismatch")
+    check(directory.is_dir() and not directory.is_symlink(), "Missing or linked import directory")
+    actual = {p.name for p in directory.iterdir()} - {".gitkeep"}
+    check(actual <= {a["filename"] for a in art}, "Unlisted file or case mismatch in import directory")
+    results = {}
     for a in art:
         filename, kind = a["filename"], a["kind"]
-        check(re.fullmatch(r"[a-z0-9-]+\.(png|webp)", filename) and filename.startswith(a["slug"]+"-"), filename)
-        if a["state"] == "PENDING_ART":
+        if incoming and filename not in actual:
             continue
-        check(a["state"] in ("PENDING_REVIEW", "APPROVED") and a["source"] and a["rights"], filename)
-        size, length, digest = inspect_file(PUBLIC / "catalog/goal3" / filename)
-        check((size, length, digest) == (a["pixels"], a["bytes"], a["sha256"]), filename)
-        if kind == "logo":
-            check(size in ("512x512", "1024x1024") and filename.endswith(".png"), filename)
-        else:
-            required, kb = {"cover": ("1600x600", 400), "item": ("1200x900", 200), "front": ("1200x800", 250)}[kind]
-            check(size == required and length < kb * 1000 and filename.endswith(".webp"), filename)
+        if not incoming:
+            check(not require_approved or a["state"] == "APPROVED", f"Approval missing: {filename}")
+            if a["state"] == "PENDING_ART":
+                check(filename not in actual, f"Unreviewed file in public directory: {filename}")
+                continue
+            check(a["state"] in ("PENDING_REVIEW", "APPROVED") and
+                  all(isinstance(a[k], str) and a[k].strip() for k in ("source", "rights")),
+                  f"Missing source, rights or state: {filename}")
+            check(filename in actual, f"Missing file: {filename}")
+        result = inspect_file(directory / filename, kind)
+        check(result["sha256"] not in hashes, f"Reused artwork: {filename}")
+        hashes.add(result["sha256"])
+        if not incoming:
+            check(all(a[key] == v for key, v in result.items()), f"Manifest metadata mismatch: {filename}")
+        results[filename] = result
+    if incoming:
+        check(results, "No matching artwork supplied")
+    return results
 
 
 if __name__ == "__main__":
-    validate(STORES, ART)
-    print("Catalog valid: 9/66/4, 32 original image paths, asset states", dict(Counter(a["state"] for a in ART)))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--decode", action="store_true", help="Fully decode all 32 original assets with Pillow")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--incoming", type=Path, help="Inspect a private batch and print measured fields without writing")
+    mode.add_argument("--require-approved", action="store_true", help="Require all 65 new entries to be APPROVED")
+    args = parser.parse_args()
+    try:
+        checks = validate(STORES, ART, directory=args.incoming or IMPORT, decode=args.decode,
+                          incoming=args.incoming is not None, require_approved=args.require_approved)
+    except (ValueError, OSError) as exc:
+        raise SystemExit(f"Catalog STOP: {ascii(str(exc))}")
+    if args.incoming:
+        print(json.dumps(checks, indent=2))
+        print(f"Incoming files checked: {len(checks)}/65. Approval and integration pending.")
+    else:
+        print("Catalog valid: 9/66/4, 32 originals, asset states", dict(Counter(a["state"] for a in ART)))
