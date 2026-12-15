@@ -64,6 +64,9 @@ class OrderTrackingRouteIntegrationTest {
 
     @BeforeEach
     void seedNewFixture() {
+        jdbc.update("""
+                UPDATE routing_quota_guard SET reconciled = TRUE, latest_day = DATE(UTC_TIMESTAMP() + INTERVAL 7 HOUR)
+                WHERE id = 1 AND reconciled = FALSE""", Map.of());
         int base = NEXT_FIXTURE.getAndAdd(10);
         owner = base + 1;
         stranger = base + 2;

@@ -3,7 +3,9 @@ import argparse
 import hashlib
 from pathlib import Path
 
+ROUTING = "V20261215_01__routing_quota.sql"
 EXPECTED = {
+    ROUTING: "297b4500f68fac8531aad54ede5659407094bdffa799e1bbc8307291c41a4a67",
     "V1__init.sql": "66150b5175a5259b2cfa5fd7a49996004b60eb2b59000c8a662fda9c81bb2171",
     "V20261026_01__seed_tai_khoan_demo.sql": "bd2bfb94f253268d927fac5912cb2db6c971fe37da776f0e21b330d42d560f4b",
     "V20261106_01__update_restaurant_approval_status.sql": "d4857e8652d324e959349965f27517d61d9563df04b3a3c09637bb0df004b6ff",
@@ -26,10 +28,10 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def prepare(source):
+def prepare(source, *, legacy=False):
     actual = {p.name for p in source.rglob("*.sql")}
-    if actual != set(EXPECTED) or len(list(source.rglob("*.sql"))) != 15:
-        raise ValueError("Require exactly the 15 original migration names")
+    if actual != set(EXPECTED) or len(list(source.rglob("*.sql"))) != len(EXPECTED):
+        raise ValueError("Require the 15 historical migrations and the V1 routing migration, each exactly once")
     verified = {}
     for name, checksum in EXPECTED.items():
         path = source / name
@@ -43,6 +45,9 @@ def prepare(source):
                 break
         else:
             raise ValueError("Content mismatch: " + name)
+    if legacy:
+        # CP1/CP2 fixtures deliberately replay their original version only after a full check.
+        del verified[ROUTING]
     return verified
 
 
@@ -53,7 +58,7 @@ def main():
     args = parser.parse_args()
     source = args.source.resolve(strict=True)
     verified = prepare(source)
-    print("Verified V2 migration bytes: 15/15")
+    print("Verified V1 migration bytes: 16/16")
     if args.export:
         target = args.export.resolve()
         for parent in [target, *target.parents]:
@@ -65,7 +70,7 @@ def main():
                 stream.write(raw)
         if any(digest((target / name).read_bytes()) != expected for name, expected in EXPECTED.items()):
             raise ValueError("Incomplete export. Do not run Flyway.")
-        print("Private export verified: 15/15. Never commit this directory.")
+        print("Private export verified: 16/16. Never commit this directory.")
 
 
 if __name__ == "__main__":
