@@ -1,6 +1,6 @@
-# Food Express • Chạy candidate Final V1
+# Food Express • Chạy candidate Goal 3 với V17
 
-Candidate Goal 3 V1 dùng An-DeloyFoodExpressVPS-V1 từ CP2 6eefe905. Đối chiếu SHA trong thông báo review trước khi chạy. Các hướng dẫn tuần trước và docker-compose.yml ở root vẫn được giữ để đối chiếu. Không dùng cấu hình VPS cho môi trường cá nhân.
+Chỉ dùng nhánh An-DeloyFoodExpressVPS-V1 sau khi đã nhận đúng commit có V17. HEAD a019c033 riêng lẻ chưa có V17. Đối chiếu SHA trong thông báo review trước khi chạy. Các hướng dẫn tuần trước và docker-compose.yml ở root vẫn được giữ để đối chiếu. Không dùng cấu hình VPS cho môi trường cá nhân.
 
 ## 1. Kiểm tra nguồn
 
@@ -16,7 +16,7 @@ python -B tools/handover/prepare_migrations.py backend/src/main/resources/db/mig
 if ($LASTEXITCODE -ne 0) { throw 'Dừng vì migration không khớp' }
 ```
 
-So HEAD với commit An thông báo. Cần 16/16, gồm 15 migration lịch sử và V20261215_01__routing_quota.sql. Bảng guard mặc định chặn Routing cho tới khi đối soát. Công cụ kiểm tra nội dung với SHA-256 đã nghiệm thu, chấp nhận khác biệt CRLF/LF nếu dựng lại được đúng bytes. Tùy chọn --export chỉ dành cho thư mục riêng ngoài repo. Backend tự đọc đủ SQL từ classpath. Không cần copy từ máy An. Không sửa SQL đã áp dụng, không chạy repair hoặc tắt kiểm tra checksum.
+So HEAD với commit An thông báo. Cần 17/17, gồm 15 migration lịch sử, V20261215_01__routing_quota.sql và V20261216_01__cod_checkout_receipts.sql. Bảng guard mặc định chặn Routing cho tới khi đối soát. Công cụ kiểm tra nội dung với SHA-256 đã nghiệm thu, chấp nhận khác biệt CRLF/LF nếu dựng lại được đúng bytes. Tùy chọn --export chỉ dành cho thư mục riêng ngoài repo. Backend tự đọc đủ SQL từ classpath. Không cần copy từ máy An. Không sửa SQL đã áp dụng, không chạy repair hoặc tắt kiểm tra checksum.
 
 ## 2. MySQL mới và Backend
 
@@ -141,7 +141,9 @@ Kiểm thử guard TLS offline từ root bằng `python -B -m unittest discover 
 - Driver Debug có thể dùng -PfoodexpressApiBaseUrl=http://10.0.2.2:15175/api/ nếu staging Web 15175 đã proxy cả API và ảnh. Với cặp port 8080 và 5173 trên emulator, riêng ảnh /catalog/ tải từ 5173. Không dùng HTTP cho Release.
 - Không đưa tài khoản test, private ENV, APK, báo cáo chứa dữ liệu cá nhân hoặc DB vào Git. Không gửi provider thật. Giữ Reverse OFF. Khởi tạo 9 quán chỉ là fixture local, không phải gói thay đổi dữ liệu production.
 
-## 10. Kiểm tra và review V1
+## 10. Kiểm tra và review
+
+Fixture lịch sử --v1 ở dưới chỉ tạo V16. CP1/CP2 chỉ dùng 15 migration. Công cụ xác minh cả 17 file trước khi lấy tập lịch sử. Để thử checkout V17, dùng MySQL local độc lập, để Flyway của Backend hiện hành chạy đủ 17 file và xác nhận bảng cod_checkout_receipts trước khi thử COD. Không chạy lại fixture cũ trên DB đã nâng cấp hoặc trên staging đang phục vụ.
 
 - Sau khi clone và kiểm tra đúng commit, tạo nhánh làm việc riêng từ SHA được review. Đưa thay đổi lên nhánh cá nhân và gửi PR so với nhánh tích hợp đã thống nhất. Không dùng force push, không đẩy trực tiếp lên main.
 - Với fixture V1, dùng môi trường Python có Pillow, JDK 21, JAR mới và chạy lần lượt từ root. Chỉ áp dụng trên schema mới sau khi plan khớp. Không dùng lệnh init cho database đang chạy.

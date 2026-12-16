@@ -4,7 +4,9 @@ import hashlib
 from pathlib import Path
 
 ROUTING = "V20261215_01__routing_quota.sql"
+RECEIPTS = "V20261216_01__cod_checkout_receipts.sql"
 EXPECTED = {
+    RECEIPTS: "05016c150f891011e4552b4a77218df597f3b896c1ff816d12429cd4c574ef77",
     ROUTING: "297b4500f68fac8531aad54ede5659407094bdffa799e1bbc8307291c41a4a67",
     "V1__init.sql": "66150b5175a5259b2cfa5fd7a49996004b60eb2b59000c8a662fda9c81bb2171",
     "V20261026_01__seed_tai_khoan_demo.sql": "bd2bfb94f253268d927fac5912cb2db6c971fe37da776f0e21b330d42d560f4b",
@@ -28,10 +30,12 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def prepare(source, *, legacy=False):
+def prepare(source, *, legacy=False, v1=False):
+    if legacy and v1:
+        raise ValueError("Select one historical fixture only")
     actual = {p.name for p in source.rglob("*.sql")}
     if actual != set(EXPECTED) or len(list(source.rglob("*.sql"))) != len(EXPECTED):
-        raise ValueError("Require the 15 historical migrations and the V1 routing migration, each exactly once")
+        raise ValueError("Require all 17 migrations including routing quota and COD receipts, each exactly once")
     verified = {}
     for name, checksum in EXPECTED.items():
         path = source / name
@@ -45,8 +49,10 @@ def prepare(source, *, legacy=False):
                 break
         else:
             raise ValueError("Content mismatch: " + name)
+    # Select a historical subset only after verifying every file in the current checkout.
+    if legacy or v1:
+        del verified[RECEIPTS]
     if legacy:
-        # CP1/CP2 fixtures deliberately replay their original version only after a full check.
         del verified[ROUTING]
     return verified
 
@@ -58,7 +64,7 @@ def main():
     args = parser.parse_args()
     source = args.source.resolve(strict=True)
     verified = prepare(source)
-    print("Verified V1 migration bytes: 16/16")
+    print("Verified migration bytes: 17/17")
     if args.export:
         target = args.export.resolve()
         for parent in [target, *target.parents]:
@@ -70,7 +76,7 @@ def main():
                 stream.write(raw)
         if any(digest((target / name).read_bytes()) != expected for name, expected in EXPECTED.items()):
             raise ValueError("Incomplete export. Do not run Flyway.")
-        print("Private export verified: 16/16. Never commit this directory.")
+        print("Private export verified: 17/17. Never commit this directory.")
 
 
 if __name__ == "__main__":

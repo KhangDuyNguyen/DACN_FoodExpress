@@ -30,6 +30,24 @@ public class OrderRepository {
 
     private final NamedParameterJdbcTemplate jdbc;
 
+    record Receipt(long orderId, String requestHash) {}
+
+    Optional<Receipt> findCheckout(long userId, String key) {
+        return jdbc.query("""
+                SELECT order_id, request_hash FROM cod_checkout_receipts
+                WHERE customer_id = :user AND checkout_key = :key
+                """, Map.of("user", userId, "key", key),
+                (rs, row) -> new Receipt(rs.getLong("order_id"), rs.getString("request_hash")))
+                .stream().findFirst();
+    }
+
+    void recordCheckout(long userId, String key, String hash, long orderId) {
+        jdbc.update("""
+                INSERT INTO cod_checkout_receipts(customer_id, checkout_key, request_hash, order_id)
+                VALUES (:user, :key, :hash, :order)
+                """, Map.of("user", userId, "key", key, "hash", hash, "order", orderId));
+    }
+
     public OrderRepository(NamedParameterJdbcTemplate jdbc) {
         this.jdbc = jdbc;
     }
