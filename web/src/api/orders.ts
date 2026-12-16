@@ -70,6 +70,7 @@ export interface OrderDriver {
 }
 
 export interface PriceBreakdown {
+  checkoutKey?: string
   subtotal: number
   deliveryFee: number
   discountAmount: number
@@ -163,6 +164,7 @@ export interface OrderDetail {
 
 // Khong gui mon hay gia: server lay mon tu gio va tu tinh tien
 export interface CreateOrderBody {
+  checkoutKey?: string
   receiverName: string
   receiverPhone: string
   deliveryAddress: string
@@ -188,7 +190,10 @@ export async function previewOrder(body: {
 }
 
 export async function createOrder(body: CreateOrderBody): Promise<CreatedOrder> {
-  const res = await api.post<CreatedOrder>('/orders', body)
+  const { checkoutKey, ...payload } = body
+  const res = checkoutKey && payload.paymentMethod === 'COD'
+    ? await api.post<CreatedOrder>('/orders', payload, { headers: { 'Idempotency-Key': checkoutKey } })
+    : await api.post<CreatedOrder>('/orders', payload)
   return res.data
 }
 

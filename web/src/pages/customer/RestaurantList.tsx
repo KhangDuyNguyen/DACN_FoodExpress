@@ -102,7 +102,7 @@ export default function RestaurantList() {
           <span><CuisineIcon name={c.name} /></span>{c.name}
         </button>)}
       </div>
-      <section aria-busy={isLoading}>
+      <section id="restaurant-results" tabIndex={-1} aria-busy={isLoading}>
         <div className="fe-section-heading">
           <h2>{userLocation ? 'Quán gần bạn' : filtered ? 'Kết quả tìm kiếm' : 'Đề xuất quán ngon'}</h2>
           {userLocation && !isError && <span role="status" className="text-sm">
