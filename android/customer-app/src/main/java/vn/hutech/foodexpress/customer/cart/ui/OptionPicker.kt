@@ -3,6 +3,11 @@ package vn.hutech.foodexpress.customer.cart.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.draw.clip
+import vn.hutech.foodexpress.customer.CatalogImage
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -57,11 +62,12 @@ import vn.hutech.foodexpress.customer.restaurants.data.model.MenuItemDto
 fun OptionPickerSheet(
     item: MenuItemDto,
     onDismiss: () -> Unit,
-    onConfirm: (optionIds: List<Long>, quantity: Int) -> Unit,
+    onConfirm: (optionIds: List<Long>, quantity: Int, note: String?) -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var selection by remember(item.id) { mutableStateOf(defaultSelection(item)) }
     var quantity by remember(item.id) { mutableIntStateOf(1) }
+    var note by remember(item.id) { mutableStateOf("") }
     var showErrors by remember(item.id) { mutableStateOf(false) }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = Color.White) {
         OptionPickerContent(
@@ -69,6 +75,8 @@ fun OptionPickerSheet(
             selection = selection,
             quantity = quantity,
             showErrors = showErrors,
+            note = note,
+            onNote = { note = it.take(255) },
             onToggle = { groupId, optionId ->
                 val group = item.optionGroups.first { it.id == groupId }
                 selection = selection + (groupId to toggleOption(group, selection[groupId].orEmpty(), optionId))
@@ -76,7 +84,7 @@ fun OptionPickerSheet(
             onQuantity = { quantity = it.coerceIn(1, 99) },
             onConfirm = {
                 if (selectionErrors(item, selection).isEmpty()) {
-                    onConfirm(selection.values.flatten(), quantity)
+                    onConfirm(selection.values.flatten(), quantity, note.trim().ifBlank { null })
                 } else {
                     showErrors = true
                 }
@@ -94,15 +102,24 @@ fun OptionPickerContent(
     onToggle: (groupId: Long, optionId: Long) -> Unit,
     onQuantity: (Int) -> Unit,
     onConfirm: () -> Unit,
+    note: String = "",
+    onNote: (String) -> Unit = {},
 ) {
     val errors = if (showErrors) selectionErrors(item, selection) else emptyMap()
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
-        Text(item.name, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        if (!item.description.isNullOrBlank()) {
-            Text(item.description, color = Color.Gray, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
-        }
-        Text(formatVnd(item.price), color = BrandOrange, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
+    Column(Modifier.fillMaxWidth().imePadding().padding(horizontal = 18.dp).padding(bottom = 16.dp)) {
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+            CatalogImage(
+                model = item.imageUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxWidth().height(148.dp).clip(RoundedCornerShape(16.dp)),
+            )
+            Spacer(Modifier.height(12.dp))
+            Text(item.name, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            if (!item.description.isNullOrBlank()) {
+                Text(item.description, color = Color.DarkGray, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
+            }
+            Text(formatVnd(item.price), color = BrandOrange, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
             item.optionGroups.forEach { group ->
                 Spacer(Modifier.height(12.dp))
                 HorizontalDivider(color = Color(0xFFEEEEEE))
@@ -150,22 +167,31 @@ fun OptionPickerContent(
                     }
                 }
             }
+            OutlinedTextField(
+                value = note, onValueChange = onNote,
+                label = { Text("Ghi chú cho món này") },
+                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                maxLines = 3,
+            )
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             QuantityStepper(quantity, onMinus = { onQuantity(quantity - 1) }, onPlus = { onQuantity(quantity + 1) })
             Spacer(Modifier.width(16.dp))
-            PrimaryButton(
-                "Thêm vào giỏ · ${formatVnd(unitPrice(item, selection) * quantity)}",
-                onClick = onConfirm,
+            Text(
+                formatVnd(unitPrice(item, selection) * quantity),
+                fontSize = 18.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f),
+                textAlign = androidx.compose.ui.text.style.TextAlign.End,
             )
         }
+        Spacer(Modifier.height(8.dp))
+        PrimaryButton("Thêm vào giỏ", onClick = onConfirm)
     }
 }
 
 @Composable
-fun QuantityStepper(quantity: Int, onMinus: () -> Unit, onPlus: () -> Unit, minusEnabled: Boolean = quantity > 1) {
+fun QuantityStepper(quantity: Int, onMinus: () -> Unit, onPlus: () -> Unit, minusEnabled: Boolean = quantity > 1, plusEnabled: Boolean = quantity < 99) {
     Row(
         Modifier.background(Color(0xFFF2F2F2), RoundedCornerShape(20.dp)),
         verticalAlignment = Alignment.CenterVertically,
@@ -174,8 +200,8 @@ fun QuantityStepper(quantity: Int, onMinus: () -> Unit, onPlus: () -> Unit, minu
             Icon(Icons.Filled.Remove, contentDescription = "Giảm", tint = if (minusEnabled) BrandOrange else Color.LightGray)
         }
         Text(quantity.toString(), fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 4.dp))
-        IconButton(onClick = onPlus, modifier = Modifier.size(36.dp)) {
-            Icon(Icons.Filled.Add, contentDescription = "Tăng", tint = BrandOrange)
+        IconButton(onClick = onPlus, enabled = plusEnabled, modifier = Modifier.size(36.dp)) {
+            Icon(Icons.Filled.Add, contentDescription = "Tăng", tint = if (plusEnabled) BrandOrange else Color.LightGray)
         }
     }
 }

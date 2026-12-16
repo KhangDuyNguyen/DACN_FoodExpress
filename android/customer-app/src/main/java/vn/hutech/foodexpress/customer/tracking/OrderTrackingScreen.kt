@@ -204,7 +204,9 @@ internal fun OrderTrackingScreen(
                     )
                     is OrderTrackingContent.Order -> {
                         OrderHeader(content)
-                        if (eta != null) OrderEtaCard(eta)
+                        if (eta != null && content.status != "CANCELLED" &&
+                            (content.status == "DELIVERED") == (eta.tone == vn.hutech.foodexpress.customer.orders.eta.EtaTone.Done)
+                        ) OrderEtaCard(eta)
                         val metrics = (route as? TrackingRouteUpdate.Ready)?.takeIf {
                             it.orderId == state.orderId && state.status == "DELIVERING" &&
                                 state.connection == TrackingConnection.Connected && it.distanceMeters != null && it.durationMs != null

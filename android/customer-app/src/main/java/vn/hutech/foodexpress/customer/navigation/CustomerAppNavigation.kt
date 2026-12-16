@@ -50,7 +50,7 @@ import vn.hutech.foodexpress.customer.restaurants.ui.list.RestaurantListScreen
 import vn.hutech.foodexpress.customer.tracking.CustomerOrderTracking
 
 private const val RESTAURANT_LIST_ROUTE = "restaurants"
-private const val RESTAURANT_DETAIL_ROUTE = "restaurants/{restaurantId}"
+private const val RESTAURANT_DETAIL_ROUTE = "restaurants/{restaurantId}?dish={dish}&combo={combo}"
 private const val MY_ORDERS_ROUTE = "orders"
 private const val NOTIFICATIONS_ROUTE = "notifications"
 private const val TRACKING_ROUTE = "orders/{orderId}/tracking"
@@ -139,7 +139,13 @@ fun CustomerAppNavigation(
     ) {
         // Man 1: Danh sach quan (xem khong can dang nhap)
         composable(RESTAURANT_LIST_ROUTE) {
+            val openDish: (Long, Long) -> Unit = { shop, dish ->
+                navController.navigate("restaurants/$shop?dish=$dish") { launchSingleTop = true }
+            }
             RestaurantListScreen(
+                onOpenDish = openDish,
+                onAddressClick = { navController.openAuthed(ADDRESS_BOOK_ROUTE, token) },
+                onOpenCombo = { shop, combo -> navController.navigate("restaurants/$shop?combo=$combo") },
                 onRestaurantClick = { restaurantId -> navController.navigate("restaurants/$restaurantId") },
                 onOrdersClick = { navController.openAuthed(MY_ORDERS_ROUTE, token) },
                 unreadNotifications = inbox.unreadCount,
@@ -148,8 +154,8 @@ fun CustomerAppNavigation(
                 onCartClick = { navController.openAuthed(CART_ROUTE, token) },
                 onProfileClick = { navController.openAuthed(PROFILE_ROUTE, token) },
                 onAssistantClick = { navController.navigate(CHAT_ROUTE) { launchSingleTop = true } },
-                header = {
-                    RecommendationsSection(token = token, onOpenRestaurant = { id -> navController.navigate("restaurants/$id") })
+                header = { shops, search ->
+                    RecommendationsSection(token = token, shops = shops, search = search, onOpenDish = openDish, onOpenRestaurant = { id -> navController.navigate("restaurants/$id") })
                 },
             )
         }
@@ -157,10 +163,16 @@ fun CustomerAppNavigation(
         // Man 2: Chi tiet quan + menu
         composable(
             route = RESTAURANT_DETAIL_ROUTE,
-            arguments = listOf(navArgument("restaurantId") { type = NavType.LongType }),
+            arguments = listOf(
+                navArgument("restaurantId") { type = NavType.LongType },
+                navArgument("dish") { type = NavType.LongType; defaultValue = 0L },
+                navArgument("combo") { type = NavType.LongType; defaultValue = 0L },
+            ),
         ) { entry ->
             val restaurantId = entry.arguments?.getLong("restaurantId") ?: 0L
             RestaurantDetailScreen(
+                initialItemId = entry.arguments?.getLong("dish")?.takeIf { it > 0 },
+                initialComboId = entry.arguments?.getLong("combo")?.takeIf { it > 0 },
                 onBack = { navController.popBackStack() },
                 onOpenCart = { navController.openAuthed(CART_ROUTE, token) },
                 onRequireLogin = { navController.navigate(loginRoute("restaurants/$restaurantId")) { popUpTo(RESTAURANT_DETAIL_ROUTE) { inclusive = true } } },

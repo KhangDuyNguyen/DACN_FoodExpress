@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -89,7 +90,7 @@ class CartViewModel @Inject constructor(private val repository: CartRepository) 
     }
 
     fun setQuantity(line: CartLine, quantity: Int) {
-        if (_state.value.busyLineId != null) return
+        if (_state.value.busyLineId != null || _state.value.loading || quantity !in 0..99) return
         _state.value = _state.value.copy(busyLineId = line.id)
         viewModelScope.launch { apply(repository.setQuantity(line, quantity)) }
     }
@@ -160,7 +161,7 @@ fun CartContent(
             )
         },
         snackbarHost = { SnackbarHost(snackbar) },
-        bottomBar = { if (cart != null && !cart.isEmpty) CheckoutBar(cart, onCheckout) },
+        bottomBar = { if (cart != null && !cart.isEmpty) CheckoutBar(cart, state.busyLineId != null || state.loading, onCheckout) },
         containerColor = ScreenBackground,
     ) { padding ->
         Box(Modifier.padding(padding)) {
@@ -178,7 +179,7 @@ fun CartContent(
                     items(cart.lines, key = { it.id }) { line ->
                         CartLineCard(
                             line = line,
-                            busy = state.busyLineId == line.id,
+                            busy = state.busyLineId != null || state.loading,
                             onQuantity = { onQuantity(line, it) },
                             onRemove = { onRemove(line) },
                         )
@@ -224,15 +225,16 @@ private fun CartLineCard(line: CartLine, busy: Boolean, onQuantity: (Int) -> Uni
                 onMinus = { onQuantity(line.quantity - 1) },
                 onPlus = { onQuantity(line.quantity + 1) },
                 minusEnabled = !busy,
+                plusEnabled = !busy && line.isAvailable && line.quantity < 99,
             )
         }
     }
 }
 
 @Composable
-private fun CheckoutBar(cart: Cart, onCheckout: () -> Unit) {
+private fun CheckoutBar(cart: Cart, busy: Boolean, onCheckout: () -> Unit) {
     val blocker = checkoutBlocker(cart)
-    Column(Modifier.fillMaxWidth().background(Color.White).padding(16.dp)) {
+    Column(Modifier.fillMaxWidth().background(Color.White).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("Tạm tính (${cart.itemCount} món)", color = Color.Gray)
             Text(formatVnd(cart.subtotal), fontWeight = FontWeight.Bold)
@@ -241,6 +243,6 @@ private fun CheckoutBar(cart: Cart, onCheckout: () -> Unit) {
             Text(blocker, color = ErrorRed, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
         }
         Spacer(Modifier.height(10.dp))
-        PrimaryButton("Đặt hàng", onClick = onCheckout, enabled = blocker == null)
+        PrimaryButton("Thanh toán", onClick = onCheckout, enabled = !busy && blocker == null)
     }
 }

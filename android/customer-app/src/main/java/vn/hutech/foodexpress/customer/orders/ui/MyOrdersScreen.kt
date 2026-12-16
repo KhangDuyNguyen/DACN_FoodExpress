@@ -403,7 +403,7 @@ private fun OrderCard(order: OrderSummary, onClick: () -> Unit, onReviewClick: (
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    "${order.itemCount} phần · ${String.format("%,.0f", order.totalAmount)}đ",
+                    "${order.itemCount} phần · ${vn.hutech.foodexpress.customer.common.formatVnd(order.totalAmount)}",
                     fontSize = 13.sp,
                     color = Color.Gray,
                 )
