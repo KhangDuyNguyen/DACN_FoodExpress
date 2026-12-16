@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -35,12 +37,13 @@ data class RestaurantDetailUiState(
 sealed interface PendingAdd {
     val name: String
     val quantity: Int
+    val note: String?
 
-    data class Item(val item: MenuItemDto, val optionIds: List<Long>, override val quantity: Int) : PendingAdd {
+    data class Item(val item: MenuItemDto, val optionIds: List<Long>, override val quantity: Int, override val note: String? = null) : PendingAdd {
         override val name: String get() = item.name
     }
 
-    data class Combo(val combo: ComboDto, override val quantity: Int) : PendingAdd {
+    data class Combo(val combo: ComboDto, override val quantity: Int, override val note: String? = null) : PendingAdd {
         override val name: String get() = combo.name
     }
 }
@@ -75,11 +78,11 @@ class RestaurantDetailViewModel @Inject constructor(
 
     fun consumeEvent() { _event.value = null }
 
-    fun addToCart(item: MenuItemDto, optionIds: List<Long>, quantity: Int, replace: Boolean = false) =
-        add(PendingAdd.Item(item, optionIds, quantity), replace)
+    fun addToCart(item: MenuItemDto, optionIds: List<Long>, quantity: Int, replace: Boolean = false, note: String? = null) =
+        add(PendingAdd.Item(item, optionIds, quantity, note), replace)
 
-    fun addCombo(combo: ComboDto, quantity: Int = 1, replace: Boolean = false) =
-        add(PendingAdd.Combo(combo, quantity), replace)
+    fun addCombo(combo: ComboDto, quantity: Int = 1, replace: Boolean = false, note: String? = null) =
+        add(PendingAdd.Combo(combo, quantity, note), replace)
 
     /** Them mon/combo vao gio. Gio dang co mon quan khac thi hoi truoc (replace = true sau khi khach dong y). */
     fun add(pending: PendingAdd, replace: Boolean = false) {
@@ -88,21 +91,34 @@ class RestaurantDetailViewModel @Inject constructor(
             _event.value = DetailEvent.NeedLogin
             return
         }
+        if (_uiState.value.restaurant?.openStatus != "OPEN") {
+            _event.value = DetailEvent.Message("Quán đang tạm đóng cửa")
+            return
+        }
         if (adding) return
         adding = true
         viewModelScope.launch {
             try {
                 if (!replace) {
-                    val current = cartRepository.snapshot()
-                        ?: (cartRepository.refresh() as? CartOutcome.Done)?.cart
+                    val current = cartRepository.snapshot() ?: when (val refreshed = cartRepository.refresh()) {
+                        is CartOutcome.Done -> refreshed.cart
+                        is CartOutcome.Failed -> {
+                            _event.value = DetailEvent.Message(refreshed.message)
+                            return@launch
+                        }
+                        CartOutcome.NeedLogin -> {
+                            _event.value = DetailEvent.NeedLogin
+                            return@launch
+                        }
+                    }
                     if (needsReplaceConfirmation(current, restaurantId)) {
-                        _event.value = DetailEvent.ConfirmReplace(pending, current?.restaurantName ?: "quán khác")
+                        _event.value = DetailEvent.ConfirmReplace(pending, current.restaurantName ?: "quán khác")
                         return@launch
                     }
                 }
                 val result = when (pending) {
-                    is PendingAdd.Item -> cartRepository.add(pending.item.id, pending.quantity, pending.optionIds, replace)
-                    is PendingAdd.Combo -> cartRepository.addCombo(pending.combo.id, pending.quantity, replace)
+                    is PendingAdd.Item -> cartRepository.add(pending.item.id, pending.quantity, pending.optionIds, replace, pending.note)
+                    is PendingAdd.Combo -> cartRepository.addCombo(pending.combo.id, pending.quantity, replace, pending.note)
                 }
                 _event.value = when (result) {
                     is CartOutcome.Done -> DetailEvent.Message("Đã thêm ${pending.quantity} × ${pending.name} vào giỏ")
@@ -131,7 +147,7 @@ class RestaurantDetailViewModel @Inject constructor(
         if (restaurantId != null) load()
     }
 
-    fun selectCategory(categoryId: Long) {
+    fun selectCategory(categoryId: Long?) {
         _uiState.value = _uiState.value.copy(selectedCategoryId = categoryId)
     }
 
@@ -140,17 +156,20 @@ class RestaurantDetailViewModel @Inject constructor(
         _uiState.value = RestaurantDetailUiState(isLoading = true)
         viewModelScope.launch {
             runCatching {
-                val detailDeferred = async { api.getRestaurantDetail(restaurantId) }
-                val menuDeferred = async { api.getRestaurantMenu(restaurantId) }
-                Pair(detailDeferred.await(), menuDeferred.await())
+                coroutineScope {
+                    val detailDeferred = async { api.getRestaurantDetail(restaurantId) }
+                    val menuDeferred = async { api.getRestaurantMenu(restaurantId) }
+                    Pair(detailDeferred.await(), menuDeferred.await())
+                }
             }.onSuccess { (detail, menu) ->
                 _uiState.value = RestaurantDetailUiState(
                     isLoading = false,
                     restaurant = detail,
                     menu = menu,
-                    selectedCategoryId = menu.categories.firstOrNull()?.id,
+                    selectedCategoryId = null,
                 )
             }.onFailure { err ->
+                if (err is CancellationException) throw err
                 _uiState.value = RestaurantDetailUiState(
                     isLoading = false,
                     error = err.userMessage("Không tải được thông tin quán"),

@@ -23,6 +23,7 @@ data class RestaurantSummaryDto(
     @field:SerializedName("prepTimeMinutes") val prepTimeMinutes: Int = 0,
     @field:SerializedName("openStatus")      val openStatus: String = "CLOSED",
     @field:SerializedName("cuisineName")     val cuisineName: String? = null,
+    val distanceKm: Double? = null,
 )
 
 data class PageResponse<T>(
@@ -88,6 +89,7 @@ data class ComboDto(
     @field:SerializedName("imageUrl")    val imageUrl: String? = null,
     @field:SerializedName("isAvailable") val isAvailable: Boolean = true,
     val items: List<ComboItemDto> = emptyList(),
+    val enabled: Boolean = true,
 )
 
 data class ComboItemDto(

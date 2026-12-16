@@ -45,7 +45,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import vn.hutech.foodexpress.customer.BuildConfig
+import vn.hutech.foodexpress.customer.R
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.withStyle
 import vn.hutech.foodexpress.customer.common.BrandOrange
 import vn.hutech.foodexpress.customer.common.ErrorRed
 import vn.hutech.foodexpress.customer.common.PrimaryButton
@@ -83,8 +86,14 @@ private fun AuthScaffold(title: String, onBack: (() -> Unit)?, content: @Composa
 
 @Composable
 private fun Brand(subtitle: String) {
-    Text("🍜", fontSize = 48.sp)
-    Text("FoodExpress", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = BrandOrange)
+    androidx.compose.foundation.Image(
+        androidx.compose.ui.res.painterResource(R.drawable.foodexpress_rider),
+        null, modifier = Modifier.height(52.dp),
+    )
+    Text(buildAnnotatedString {
+        append("Food")
+        withStyle(SpanStyle(color = BrandOrange)) { append("Express") }
+    }, fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Color(0xFF14243C))
     Spacer(Modifier.height(4.dp))
     Text(subtitle, color = Color.Gray, textAlign = TextAlign.Center)
     Spacer(Modifier.height(24.dp))
@@ -181,12 +190,7 @@ fun LoginContent(
         Spacer(Modifier.height(12.dp))
         PrimaryButton("Đăng nhập", onClick = submit, loading = state.submitting)
         TextButton(onClick = onRegister) { Text("Chưa có tài khoản? Đăng ký", color = BrandOrange) }
-        if (BuildConfig.DEBUG) {
-            Text(
-                "Tài khoản demo: 0911000001 · Demo@12345",
-                color = Color.Gray, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp),
-            )
-        }
+
     }
 }
 
