@@ -4,14 +4,14 @@ Ghi commit, thời gian, môi trường, vai trò, thao tác, mong đợi, kết
 
 ## Chuẩn bị
 
-- [ ] Đúng SHA được nhóm duyệt, 16 migration thành công, 47 bảng, có chat_daily_quota. Không có địa chỉ DB production hoặc credential thật.
+- [ ] Đúng SHA được nhóm duyệt, 17 migration thành công, 48 bảng trên schema mới gồm history, có chat_daily_quota và cod_checkout_receipts. Không có địa chỉ DB production hoặc credential thật.
 - [ ] Tạo tài khoản thử nghiệm riêng theo quy trình nghiệp vụ. Với fixture V1 cần 9 quán, 9 Merchant riêng, một Admin nội bộ, ba Driver được duyệt và một Customer. Nếu thiếu fixture, ghi BLOCKED kèm phần thiếu. Catalog seed khác catalog website.
 - [ ] Đăng nhập đúng vai trò và thử đường dẫn role khác. API phải từ chối truy cập trái quyền. Không lưu token vào ảnh hoặc báo cáo.
 - [ ] Đối chiếu kết quả nghiệp vụ từ UI qua API tới DB thử nghiệm. Ghi SIMULATED cho mock GPS hoặc provider stub.
 
 ## Android Retrofit • Chuẩn bị 5 ca tích hợp tùy chọn
 
-Dùng đúng MySQL mới từ 16 migration, Backend profile local và AI local mock theo TEAM_SETUP. Không đặt biến cho provider thật. Đây là các ca có ghi dữ liệu. Không dùng URL công khai.
+Dùng đúng MySQL mới từ 17 migration, Backend profile local và AI local mock theo TEAM_SETUP. Không đặt biến cho provider thật. Đây là các ca có ghi dữ liệu. Không dùng URL công khai.
 
 Dùng một DB khác dành riêng cho LiveApiFlowTest. Quán seed 13 đã ẩn trên fixture V1. Không mở lại quán để chạy test.
 

@@ -101,7 +101,7 @@ def main():
     if (args.cp2 or args.v1) and args.action == "init" and not ID.exists():
         ensure(not PRIVATE.exists() or not any(PRIVATE.iterdir()), "Fixture private directory already in use")
     # Never start a DB until the team's existing verifier approves the complete source.
-    resources = prepare(ROOT / "backend/src/main/resources/db/migration", legacy=not args.v1)
+    resources = prepare(ROOT / "backend/src/main/resources/db/migration", legacy=not args.v1, v1=args.v1)
     ensure(len(resources) == (16 if args.v1 else 15), "Verified migration set does not match selected fixture")
     if args.v1:
         ensure("V20261215_01__routing_quota.sql" in resources, "Missing verified routing quota migration")

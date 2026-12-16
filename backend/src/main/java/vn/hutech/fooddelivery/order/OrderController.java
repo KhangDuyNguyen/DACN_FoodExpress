@@ -55,11 +55,12 @@ public class OrderController {
     @Operation(summary = "Xem trước tạm tính, phí giao, tổng tiền của giỏ hiện tại đến điểm giao")
     public ResponseEntity<OrderPreviewResponse> preview(@AuthenticationPrincipal AuthUser user,
                                                         @Valid @RequestBody OrderPreviewRequest req) {
-        PriceBreakdown price = orderService.preview(user.id(), req);
+        var preview = orderService.preview(user.id(), req);
+        PriceBreakdown price = preview.price();
         OrderPreviewResponse body = etaService.estimateForCart(user.id(), price.distanceKm())
                 .map(eta -> new OrderPreviewResponse(price, eta.minutes(), eta.lowMinutes(), eta.highMinutes(),
-                        eta.method(), eta.methodLabel()))
-                .orElseGet(() -> OrderPreviewResponse.withoutEta(price));
+                        eta.method(), eta.methodLabel(), preview.checkoutKey()))
+                .orElseGet(() -> OrderPreviewResponse.withoutEta(price, preview.checkoutKey()));
         return ResponseEntity.ok(body);
     }
 
@@ -70,7 +71,8 @@ public class OrderController {
                                                            HttpServletRequest request) {
         // IP cua khach gui kem cho VNPay (vnp_IpAddr). Chay qua proxy cua Vite thi la IP may minh.
         String clientIp = request.getRemoteAddr();
-        return ResponseEntity.status(HttpStatus.CREATED).body(orderService.createOrder(user.id(), req, clientIp));
+        return ResponseEntity.status(HttpStatus.CREATED).body(orderService.createOrder(
+                user.id(), req, clientIp, request.getHeader("Idempotency-Key")));
     }
 
     @GetMapping

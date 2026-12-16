@@ -204,8 +204,71 @@ class OrderVoucherIntegrationTest {
     }
 
     /** Dat hang COD tu gio hien tai, extraJson la cac truong them (vi du voucherCode). */
+    @Test
+    void concurrentCodAndLostResponseConsumeOneVoucherAndDoNotTouchNextCart() throws Exception {
+        long before = countOrdersOfCustomer();
+        long voucher = insertVoucher("REPLAYV2", "FIXED", "15000", "0", null, 100, 5, null);
+        String key = preview("REPLAYV2").get("checkoutKey").asText();
+        assertEquals(64, key.length());
+        assertEquals(key, preview(null).get("checkoutKey").asText());
+        String extra = "\"voucherCode\":\"REPLAYV2\"";
+        var sync = new java.util.concurrent.CyclicBarrier(2);
+        java.util.concurrent.Callable<Long> submit = () -> {
+            sync.await(10, java.util.concurrent.TimeUnit.SECONDS);
+            return submitCod(key, extra);
+        };
+        long id;
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var first = pool.submit(submit);
+            var second = pool.submit(submit);
+            id = first.get(30, java.util.concurrent.TimeUnit.SECONDS);
+            assertEquals(id, second.get(30, java.util.concurrent.TimeUnit.SECONDS));
+        }
+        assertEquals(0, countCartItems());
+        assertEquals(id, submitCod(key, extra));
+        placeOrder(key, extra + ",\"note\":\"changed\"").andExpect(status().isConflict());
+        fillCart();
+        String nextKey = preview(null).get("checkoutKey").asText();
+        org.junit.jupiter.api.Assertions.assertNotEquals(key, nextKey);
+        assertEquals(id, submitCod(key, extra));
+        assertEquals(1, countCartItems());
+        assertEquals(before + 1, countOrdersOfCustomer());
+        assertEquals(1, usedCount(voucher));
+        for (String table : java.util.List.of("cod_checkout_receipts", "voucher_usages", "order_items")) {
+            assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM " + table + " WHERE order_id = :id",
+                    Map.of("id", id), Integer.class));
+        }
+        org.junit.jupiter.api.Assertions.assertNotEquals(id, submitCod(nextKey, extra));
+        assertEquals(before + 2, countOrdersOfCustomer());
+        assertEquals(2, usedCount(voucher));
+    }
+
+    @Test
+    void uncommittedStalePreviewCannotBuyAnotherCart() throws Exception {
+        long before = countOrdersOfCustomer();
+        String stale = preview(null).get("checkoutKey").asText();
+        fillCart();
+        placeOrder(stale, "\"note\":null").andExpect(status().isConflict());
+        placeOrder("invalid", "\"note\":null").andExpect(status().isConflict());
+        assertEquals(before, countOrdersOfCustomer());
+        assertEquals(1, countCartItems());
+    }
+
+    private long submitCod(String key, String extra) throws Exception {
+        var response = placeOrder(key, extra).andExpect(status().isCreated()).andReturn().getResponse();
+        var order = objectMapper.readTree(response.getContentAsString());
+        assertMoney("15000", order, "discountAmount");
+        return order.get("id").asLong();
+    }
+
     private ResultActions placeOrder(String extraJson) throws Exception {
-        return mockMvc.perform(post("/api/orders").header("Authorization", token)
+        return placeOrder(null, extraJson);
+    }
+
+    private ResultActions placeOrder(String key, String extraJson) throws Exception {
+        var request = post("/api/orders").header("Authorization", token);
+        if (key != null) request.header("Idempotency-Key", key);
+        return mockMvc.perform(request
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                         {"receiverName":"Khách Test","receiverPhone":"0911000001",
