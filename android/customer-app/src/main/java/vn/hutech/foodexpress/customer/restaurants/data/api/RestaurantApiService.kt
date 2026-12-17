@@ -19,6 +19,8 @@ interface RestaurantApiService {
         @Query("cuisineId") cuisineId: Int?,
         @Query("page")      page: Int,
         @Query("size")      size: Int,
+        @Query("lat")       lat: Double? = null,
+        @Query("lng")       lng: Double? = null,
     ): RestaurantPageResponse
 
     @GET("restaurants/{id}")

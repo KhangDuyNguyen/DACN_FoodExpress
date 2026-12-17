@@ -1,13 +1,13 @@
-# Food Express • Chạy nhánh tích hợp V2
+# Food Express • Chạy candidate Goal 3 với V17
 
-Candidate Goal 3 dùng feature/an-final-release, từ Goal 2 b66dc2e. Các hướng dẫn tuần trước và docker-compose.yml ở root vẫn được giữ để đối chiếu. Không dùng cấu hình VPS cho môi trường cá nhân.
+Chỉ dùng nhánh An-DeloyFoodExpressVPS-V1 sau khi đã nhận đúng commit có V17. HEAD a019c033 riêng lẻ chưa có V17. Đối chiếu SHA trong thông báo review trước khi chạy. Các hướng dẫn tuần trước và docker-compose.yml ở root vẫn được giữ để đối chiếu. Không dùng cấu hình VPS cho môi trường cá nhân.
 
 ## 1. Kiểm tra nguồn
 
 Dùng PowerShell 5.1 trở lên, Git, Docker Desktop Linux containers, JDK 21 với JAVA_HOME, Python 3.12, Node 22.14+ hoặc 24 và npm. Android cần SDK 36 và emulator API 26 trở lên. Dùng máy cá nhân, terminal mới, không nạp ENV dự án khác. Các lệnh tải thư viện từ registry cần Internet trong lần đầu. Khi đã có cache dùng Maven và Gradle offline, npm ci --offline.
 
 ```powershell
-git clone --branch feature/an-final-release --single-branch https://github.com/KhangDuyNguyen/DACN_FoodExpress.git FoodExpress-Team
+git clone --branch An-DeloyFoodExpressVPS-V1 --single-branch https://github.com/KhangDuyNguyen/DACN_FoodExpress.git FoodExpress-Team
 Set-Location FoodExpress-Team
 git config core.hooksPath .githooks
 git rev-parse HEAD
@@ -16,7 +16,7 @@ python -B tools/handover/prepare_migrations.py backend/src/main/resources/db/mig
 if ($LASTEXITCODE -ne 0) { throw 'Dừng vì migration không khớp' }
 ```
 
-So HEAD với commit An thông báo. Cần 15/15. Công cụ kiểm tra nội dung với SHA-256 đã nghiệm thu, chấp nhận khác biệt CRLF/LF nếu dựng lại được đúng bytes. Tùy chọn --export chỉ dành cho thư mục riêng ngoài repo. Backend tự đọc đủ SQL từ classpath. Không cần copy từ máy An. Không sửa SQL đã áp dụng, không chạy repair hoặc tắt kiểm tra checksum.
+So HEAD với commit An thông báo. Cần 17/17, gồm 15 migration lịch sử, V20261215_01__routing_quota.sql và V20261216_01__cod_checkout_receipts.sql. Bảng guard mặc định chặn Routing cho tới khi đối soát. Công cụ kiểm tra nội dung với SHA-256 đã nghiệm thu, chấp nhận khác biệt CRLF/LF nếu dựng lại được đúng bytes. Tùy chọn --export chỉ dành cho thư mục riêng ngoài repo. Backend tự đọc đủ SQL từ classpath. Không cần copy từ máy An. Không sửa SQL đã áp dụng, không chạy repair hoặc tắt kiểm tra checksum.
 
 ## 2. MySQL mới và Backend
 
@@ -130,13 +130,32 @@ Stub nhận POST /reverse gồm lat, lng và trả JSON có addressLine từ d�
 
 ## 8. Giao diện và dữ liệu
 
-Banner phụ thuộc menu và quán hiện có. Ảnh mặt tiền tạm dùng ảnh cover của catalog theo tên file logo. Clone mới có 32 ảnh nhưng dữ liệu seed không tương đương catalog trên VPS. Không nhập dump để tạo dữ liệu minh họa. Không đặt khóa client thật khi kiểm thử offline. Khi thử màn hình chọn điểm bằng trình duyệt, chặn request đi ngoài loopback hoặc dùng tài nguyên bản đồ nội bộ.
+Banner phụ thuộc menu và quán hiện có. Ánh xạ 9 ảnh mặt tiền theo logo, dự phòng bằng cover. Có 97 ảnh hoạt động và 2 logo cũ để rollback. Ảnh chỉ là minh họa cho đồ án. Tuy nhiên dữ liệu seed không tương đương catalog trên VPS. Không nhập dump để tạo dữ liệu minh họa. Không đặt khóa client thật khi kiểm thử offline. Khi thử màn hình chọn điểm bằng trình duyệt, chặn request đi ngoài loopback hoặc dùng tài nguyên bản đồ nội bộ.
 
 Kiểm thử guard TLS offline từ root bằng `python -B -m unittest discover -s tools/renewal`. Đây là bản adapter dành cho đợt vận hành đã duyệt riêng, chưa nối cron. Không chạy Certbot khi dựng môi trường nhóm.
 
 ## 9. Candidate Goal 3
 
-- Không dùng MySQL 13326 đang phục vụ test thủ công để seed. Làm theo [hướng dẫn catalog](../../tools/catalog/README.md) cho DB mới 13327. Cần JAR Backend tương ứng, JDK 21 và Docker Desktop. Chạy backend riêng trên 18083 nếu dùng trực tiếp, hoặc proxy /api và /ws qua cùng origin Web. Không để Vite của candidate trỏ nhầm 8080 nếu đang dùng hai bộ cùng lúc.
+- Không dùng MySQL 13326 đang phục vụ test thủ công để seed. Làm theo [hướng dẫn catalog](../../tools/catalog/README.md) với cờ --v1 cho DB mới 13329, volume foodexpress-goal3-v1-data, chỉ trên Docker Desktop của máy phát triển. Các cổng 13327, 13328 thuộc phiên bản lịch sử. Cần JAR Backend tương ứng, JDK 21 và Docker Desktop. Chạy backend riêng trên 18083 nếu dùng trực tiếp, hoặc proxy /api và /ws qua cùng origin Web. Không để Vite của candidate trỏ nhầm 8080 nếu đang dùng hai bộ cùng lúc.
 - DB mới dùng +07:00. Không đổi múi giờ trên DB cũ có DATETIME hoặc cộng thêm giờ bằng SQL. Timestamp đơn hàng và ETA không offset trong JSON mang giờ Việt Nam. Giá trị có offset được chuyển đúng một lần tại client.
-- Driver Debug có thể dùng -PfoodexpressApiBaseUrl=http://10.0.2.2:15173/api/ nếu staging Web 15173 đã proxy cả API và ảnh. Với cặp port 8080 và 5173 trên emulator, riêng ảnh /catalog/ tải từ 5173. Không dùng HTTP cho Release.
+- Driver Debug có thể dùng -PfoodexpressApiBaseUrl=http://10.0.2.2:15175/api/ nếu staging Web 15175 đã proxy cả API và ảnh. Với cặp port 8080 và 5173 trên emulator, riêng ảnh /catalog/ tải từ 5173. Không dùng HTTP cho Release.
 - Không đưa tài khoản test, private ENV, APK, báo cáo chứa dữ liệu cá nhân hoặc DB vào Git. Không gửi provider thật. Giữ Reverse OFF. Khởi tạo 9 quán chỉ là fixture local, không phải gói thay đổi dữ liệu production.
+
+## 10. Kiểm tra và review
+
+Fixture lịch sử --v1 ở dưới chỉ tạo V16. CP1/CP2 chỉ dùng 15 migration. Công cụ xác minh cả 17 file trước khi lấy tập lịch sử. Để thử checkout V17, dùng MySQL local độc lập, để Flyway của Backend hiện hành chạy đủ 17 file và xác nhận bảng cod_checkout_receipts trước khi thử COD. Không chạy lại fixture cũ trên DB đã nâng cấp hoặc trên staging đang phục vụ.
+
+- Sau khi clone và kiểm tra đúng commit, tạo nhánh làm việc riêng từ SHA được review. Đưa thay đổi lên nhánh cá nhân và gửi PR so với nhánh tích hợp đã thống nhất. Không dùng force push, không đẩy trực tiếp lên main.
+- Với fixture V1, dùng môi trường Python có Pillow, JDK 21, JAR mới và chạy lần lượt từ root. Chỉ áp dụng trên schema mới sau khi plan khớp. Không dùng lệnh init cho database đang chạy.
+
+~~~powershell
+python -B tools/catalog/check_assets.py --decode --require-approved
+python -B tools/catalog/local.py init --v1
+python -B tools/catalog/local.py plan --v1
+python -B tools/catalog/local.py apply --v1
+python -B tools/catalog/local.py verify --v1
+~~~
+
+- Đọc file tài khoản sinh riêng trên máy theo hướng dẫn catalog. Không chuyển cả file cho người thử. Kiểm tra role và URL đúng môi trường. Bật scheduler gán đơn riêng khi thử COD. Đặt TRACKING_ROUTE_ENABLED=false, CHAT_LIVE_ENABLED=false và giữ credential provider trống. Production lock yêu cầu trả lỗi khi AI tắt. Mặc định không gọi dịch vụ thật.
+- Phân biệt ứng dụng test với bản ký chính thức. Khi proxy staging 15175 có sẵn, dùng android/driver-app/build-staging-debug.bat cho emulator. Cổng này không tự khởi động cùng Vite. Không cài đè nếu chữ ký khác.
+- Trong đợt vận hành sau, chỉ dùng manifest đã ghim SHA và overlay cuối đúng phiên bản. Adapter renewal không sửa cron trên máy phát triển.

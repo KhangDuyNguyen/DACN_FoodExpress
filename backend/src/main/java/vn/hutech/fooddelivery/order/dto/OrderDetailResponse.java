@@ -46,7 +46,7 @@ public record OrderDetailResponse(
                 row.status(),
                 row.customerName(),
                 new OrderRestaurantResponse(row.restaurantId(), row.restaurantName(),
-                        row.restaurantPhone(), row.restaurantAddress()),
+                        row.restaurantPhone(), row.restaurantAddress(), row.restaurantLogoUrl()),
                 row.driverId() == null ? null : new OrderDriverResponse(row.driverName(), row.driverPhone(),
                         row.driverVehicleType(), row.driverLicensePlate()),
                 row.receiverName(),

@@ -199,7 +199,7 @@ class AddAddressViewModel @Inject constructor(
 
 /** One deadline across GPS/network. Cancellation never publishes a late fix. */
 @SuppressLint("MissingPermission")
-private fun requestCurrentLocation(context: Context, onResult: (Location?) -> Unit): () -> Unit {
+internal fun requestCurrentLocation(context: Context, onResult: (Location?) -> Unit): () -> Unit {
     val manager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
     val handler = Handler(Looper.getMainLooper())
     val signals = mutableListOf<CancellationSignal>()

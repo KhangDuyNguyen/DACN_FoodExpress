@@ -21,9 +21,13 @@ import retrofit2.http.GET
 import retrofit2.http.Header
 import retrofit2.http.Path
 
-internal data class TrackingDetailWire(val id: Long?, val driver: TrackingDriverWire?, val deliveryAddress: String?, val totalAmount: BigDecimal?)
+internal data class TrackingDetailWire(val id: Long?, val driver: TrackingDriverWire?, val deliveryAddress: String?, val totalAmount: BigDecimal?,
+    val restaurant: TrackingRestaurantWire? = null)
+internal data class TrackingRestaurantWire(val name: String?, val logoUrl: String?)
 internal data class TrackingDriverWire(val name: String?, val licensePlate: String?)
 internal interface TrackingDetailApi {
+    @GET("orders/{id}/driver-photo")
+    suspend fun photo(@Path("id") id: Long, @Header("Authorization") bearer: String): okhttp3.ResponseBody
     @GET("orders/{id}")
     suspend fun read(@Path("id") id: Long, @Header("Authorization") bearer: String): TrackingDetailWire
 }
@@ -47,8 +51,21 @@ internal class TrackingOrderDetailsLoader @Inject constructor(retrofit: Retrofit
             catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { return@launch }
             if (generation == expected && result.id == orderId) {
-                state.value = TrackingOrderDetails(orderId, result.driver?.name, result.driver?.licensePlate,
-                    result.deliveryAddress, result.totalAmount)
+                val info = TrackingOrderDetails(orderId, result.driver?.name, result.driver?.licensePlate,
+                    result.deliveryAddress, result.totalAmount, result.restaurant?.name, result.restaurant?.logoUrl)
+                state.value = info
+                if (result.driver == null) return@launch
+                val photo = try {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        api.photo(orderId, "Bearer $token").use { body ->
+                            val options = android.graphics.BitmapFactory.Options().apply { inSampleSize = 2 }
+                            android.graphics.BitmapFactory.decodeStream(body.byteStream(), null, options)
+                        }
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) { null }
+                if (generation == expected && photo != null) state.value = info.copy(avatar = photo)
             }
         }
     }
@@ -61,7 +78,12 @@ internal fun rememberTrackingOrderDetails(orderId: Long, tokens: StateFlow<Strin
     val loader: TrackingOrderDetailsLoader = hiltViewModel()
     val token by tokens.collectAsStateWithLifecycle()
     val details by loader.state.collectAsStateWithLifecycle()
-    LaunchedEffect(orderId, token, refreshStatus) { loader.select(orderId, token) }
+    LaunchedEffect(orderId, token, refreshStatus) {
+        // Wait for the authorized snapshot. Loading also on the initial null status
+        // duplicated the detail request and could start an unnecessary photo read.
+        if (refreshStatus != null && !token.isNullOrBlank()) loader.select(orderId, token)
+        else loader.clear()
+    }
     DisposableEffect(loader, orderId) { onDispose { loader.clear() } }
     return details?.takeIf { !token.isNullOrBlank() && loader.forSelection(orderId, token) === it }
 }

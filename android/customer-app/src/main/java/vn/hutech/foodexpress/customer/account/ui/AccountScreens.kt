@@ -70,6 +70,8 @@ private fun AccountScaffold(
     title: String,
     onBack: () -> Unit,
     snackbar: SnackbarHostState? = null,
+    refreshing: Boolean = false,
+    refresh: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Scaffold(
@@ -83,11 +85,15 @@ private fun AccountScaffold(
         snackbarHost = { snackbar?.let { SnackbarHost(it) } },
         containerColor = ScreenBackground,
     ) { padding ->
-        Column(
-            Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
+        val body: @Composable () -> Unit = {
+            Column(
+            Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             content = content,
-        )
+            )
+        }
+        if (refresh == null) Box(Modifier.padding(padding)) { body() }
+        else androidx.compose.material3.pulltorefresh.PullToRefreshBox(refreshing, refresh, Modifier.padding(padding)) { body() }
     }
 }
 
@@ -153,7 +159,7 @@ fun AddressBookScreen(onBack: () -> Unit, onAdd: () -> Unit, viewModel: AddressB
     val state by viewModel.state.collectAsStateWithLifecycle()
     // Tai lai moi lan quay ve (vd vua them dia chi moi)
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.load() }
-    AddressBookContent(state, onBack, onAdd, viewModel::setDefault, viewModel::delete, viewModel::consumeMessage)
+    AddressBookContent(state, onBack, onAdd, viewModel::setDefault, viewModel::delete, viewModel::consumeMessage, viewModel::load)
 }
 
 @Composable
@@ -164,6 +170,7 @@ fun AddressBookContent(
     onSetDefault: (Long) -> Unit,
     onDelete: (Long) -> Unit,
     onMessageShown: () -> Unit = {},
+    onRefresh: (() -> Unit)? = null,
 ) {
     val snackbar = remember { SnackbarHostState() }
     var deleting by remember { mutableStateOf<Address?>(null) }
@@ -177,7 +184,7 @@ fun AddressBookContent(
             dismissButton = { TextButton(onClick = { deleting = null }) { Text("Hủy") } },
         )
     }
-    AccountScaffold("Sổ địa chỉ", onBack, snackbar) {
+    AccountScaffold("Sổ địa chỉ", onBack, snackbar, state.loading, onRefresh) {
         if (state.loading && state.addresses.isEmpty()) {
             Box(Modifier.fillMaxWidth().height(200.dp)) { LoadingBox() }
         } else if (state.addresses.isEmpty()) {

@@ -46,7 +46,7 @@ internal fun OrderEtaCard(eta: EtaView, modifier: Modifier = Modifier) {
             TrackingIconTile(look.icon, tint = look.ink, background = look.tile)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
-                    "Thời gian giao dự kiến",
+                    if (eta.tone == EtaTone.Done) "Thời gian giao thực tế" else "Thời gian giao dự kiến",
                     style = MaterialTheme.typography.labelMedium,
                     color = TrackingColors.Secondary,
                 )
@@ -57,8 +57,8 @@ internal fun OrderEtaCard(eta: EtaView, modifier: Modifier = Modifier) {
                     color = if (eta.tone == EtaTone.Normal) TrackingColors.Ink else look.ink,
                 )
                 Text(eta.detail, style = MaterialTheme.typography.bodyMedium, color = TrackingColors.Ink)
-                eta.note?.let {
-                    Text(it, style = MaterialTheme.typography.bodySmall, color = TrackingColors.Secondary)
+                eta.note?.takeIf { eta.tone != EtaTone.Done }?.let {
+                    Text("Thời gian có thể thay đổi theo tình hình giao hàng.", style = MaterialTheme.typography.bodySmall, color = TrackingColors.Secondary)
                 }
             }
         }

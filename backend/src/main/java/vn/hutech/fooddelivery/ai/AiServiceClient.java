@@ -191,11 +191,11 @@ public class AiServiceClient {
         } catch (RestClientResponseException ex) {
             String detail = extractSafeErrorDetail(ex.getResponseBodyAsString());
             if (ex.getStatusCode().value() == 429 && detail != null && detail.startsWith("Đã hết lượt")) {
-                throw new vn.hutech.fooddelivery.common.TooManyRequestsException(detail);
+                throw new vn.hutech.fooddelivery.common.TooManyRequestsException("Đã hết lượt tư vấn AI hôm nay. Vui lòng quay lại lúc 00:00 giờ Việt Nam.");
             }
             log.warn("AI service lỗi HTTP {} khi xử lý chat tại {}", ex.getStatusCode().value(), aiServiceUrl);
             throw new ServiceUnavailableException(
-                    detail != null ? detail : "Trợ lý AI hiện không phản hồi từ nhà cung cấp LLM. Vui lòng thử lại sau."
+                    "Trợ lý AI hiện không phản hồi từ nhà cung cấp LLM. Vui lòng thử lại sau."
             );
         } catch (Exception ex) {
             log.warn("Không thể kết nối AI service khi xử lý chat ({}): {}", aiServiceUrl, ex.getClass().getSimpleName());

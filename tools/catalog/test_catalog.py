@@ -1,4 +1,5 @@
 import copy
+import json
 import unittest
 
 from importlib.util import find_spec
@@ -46,16 +47,36 @@ class CatalogTests(unittest.TestCase):
     def test_cp1_cp2_fixture_isolation(self):
         import local
 
-        def profile(cp2):
-            local.select_fixture(cp2)
+        def profile(cp2, v1=False):
+            local.select_fixture(cp2, v1)
             return (local.NAME, local.VOLUME, local.PORT, local.PRIVATE, local.DB_ENV,
                     local.ID, local.LABEL, local.CATALOG)
         cp1 = profile(False)
         cp2 = profile(True)
         self.assertTrue(all(a != b for a, b in zip(cp1, cp2)))
         self.assertEqual(("13327", "13328"), (cp1[2], cp2[2]))
-        self.assertEqual(("catalog.cp1.json", "catalog.json"), (cp1[-1].name, cp2[-1].name))
+        self.assertEqual(("catalog.cp1.json", "catalog.cp2.json"), (cp1[-1].name, cp2[-1].name))
+        v1 = profile(False, True)
+        self.assertTrue(all(a != b and b != c and a != c for a, b, c in zip(cp1, cp2, v1)))
+        self.assertEqual(("13329", "catalog.json"), (v1[2], v1[-1].name))
         self.assertEqual(cp1, profile(False))
+
+    def test_v1_asset_identity(self):
+        self.assertEqual(67, len(validate(self.stores, self.art)))
+        self.assertEqual(2, sum(a["replacement"] for a in self.art))
+        self.assertTrue(all(a["state"] == "APPROVED" for a in self.art))
+        for field, invalid in (("url", "/elsewhere"), ("sha256", "0"*64), ("mime", "image/jpeg"),
+                               ("replacement", True)):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                changed = copy.deepcopy(self.art)
+                changed[0][field] = invalid
+                validate(self.stores, changed)
+
+    def test_v1_opaque_logo_rollback_requires_old_fixture(self):
+        old = json.loads(Path(__file__).with_name("catalog.cp2.json").read_text(encoding="utf-8"))
+        self.stores[0]["logo"] = old[0]["logo"]
+        with self.assertRaisesRegex(ValueError, "image mapping"):
+            validate(self.stores, self.art)
 
     def test_price_id_quantity_and_images_frozen(self):
         for key, value in (("price", 35001), ("referenceId", 999), ("image", self.stores[0]["items"][1]["image"])):
@@ -91,10 +112,14 @@ class CatalogTests(unittest.TestCase):
             validate(self.stores, self.art)
 
     def test_public_placeholder_is_not_approval(self):
+        for row in self.art:
+            row["state"] = "PENDING_ART"
         with self.assertRaisesRegex(ValueError, "Approval missing"):
             validate(self.stores, self.art, require_approved=True)
 
     def test_unlisted_or_unreviewed_file_rejected(self):
+        for row in self.art:
+            row["state"] = "PENDING_ART"
         with TemporaryDirectory() as tmp:
             batch = Path(tmp)
             path = batch / self.art[0]["filename"]
@@ -106,6 +131,8 @@ class CatalogTests(unittest.TestCase):
                 validate(self.stores, self.art, directory=batch, incoming=True)
 
     def test_batch_metadata_must_match_before_approval(self):
+        for row in self.art:
+            row["state"] = "PENDING_ART"
         # Exercise state transitions with synthetic metadata only. Actual pixel checks below.
         with TemporaryDirectory() as tmp, patch("check_assets.inspect_file") as inspect:
             batch = Path(tmp)
@@ -138,7 +165,9 @@ class DecoderTests(unittest.TestCase):
         validate(STORES, ART, decode=True)
 
     def test_wrong_format_wrong_size_and_opaque_logo(self):
-        logo = PUBLIC / STORES[0]["logo"][1:]
+        old = json.loads(Path(__file__).with_name("catalog.cp2.json").read_text(encoding="utf-8"))
+        logo = PUBLIC / old[0]["logo"][1:]
+        inspect_file(PUBLIC / STORES[0]["logo"][1:], "logo")
         cover = PUBLIC / STORES[0]["cover"][1:]
         self.assertEqual(inspect_file(cover, "cover")["pixels"], "1600x600")
         with self.assertRaisesRegex(ValueError, "transparent"):

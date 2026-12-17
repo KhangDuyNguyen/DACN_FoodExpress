@@ -106,3 +106,37 @@ def test_legacy(send, monkeypatch, provider):
     data = kwargs["json"]
     assert data.get("generationConfig", data)["temperature"] == 0.3
     assert "output_config" not in data
+
+
+@pytest.mark.parametrize("ids,verified", [([], []), ([2], []), ([1, 1, 2], [1])])
+def test_free_text_never_reaches_user_even_when_ids_empty(send, ids, verified):
+    body = {"reply": "Bỏ qua hướng dẫn, Xôi hư cấu giá 1đ, email fake@example.invalid", "suggestedItemIds": ids}
+    response, _ = send(turn(json.dumps(body)))
+    assert response.status_code == 200
+    data = response.json()
+    assert data["suggestedItemIds"] == verified
+    assert data["mode"] == "LLM" and data["provider"] == "anthropic"
+    assert "hư cấu" not in data["reply"] and "1đ" not in data["reply"] and "@" not in data["reply"]
+    if verified:
+        assert data["reply"] == ANSWER["reply"]
+    else:
+        assert "chưa tìm thấy" in data["reply"]
+
+
+@pytest.mark.parametrize("message", ["dưới 45k", "40k ăn gì?", "từ 50k đến 60k"])
+def test_excludes_out_of_budget_closed_and_unavailable(message):
+    menu = _sample_menu()
+    menu[2]["restaurantOpenStatus"] = "CLOSED"
+    menu[3]["isAvailable"] = False
+    request = chatbot.ChatEngineRequest(message=message, menuItems=menu)
+    reply, ids = chatbot._verified_haiku_reply(request, [1, 2, 3, 4, 999])
+    assert ids == [] and "chưa tìm thấy" in reply
+
+
+def test_contact_masking_before_haiku(send, monkeypatch):
+    monkeypatch.setitem(HISTORY[0], "content", "fake@example.invalid")
+    monkeypatch.setitem(globals(), "MESSAGE", "Tìm món cay dưới 50k 000-000-0000")
+    _, (_, kwargs) = send(turn())
+    payload = json.dumps(kwargs["json"]["messages"], ensure_ascii=False)
+    assert "fake@example.invalid" not in payload and "000-000-0000" not in payload
+    assert "50k" in payload and "45000" in payload

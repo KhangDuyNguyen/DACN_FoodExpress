@@ -4,14 +4,16 @@ Ghi commit, thời gian, môi trường, vai trò, thao tác, mong đợi, kết
 
 ## Chuẩn bị
 
-- [ ] Đúng SHA được nhóm duyệt, 15 migration thành công, 43 bảng, có chat_daily_quota. Không có địa chỉ DB production hoặc credential thật.
-- [ ] Tạo tài khoản thử nghiệm riêng theo quy trình nghiệp vụ. Cần hai quán, hai Merchant, một Admin nội bộ, ba Driver được duyệt và một Customer. Nếu thiếu fixture, ghi BLOCKED kèm phần thiếu. Catalog seed khác catalog website.
+- [ ] Đúng SHA được nhóm duyệt, 17 migration thành công, 48 bảng trên schema mới gồm history, có chat_daily_quota và cod_checkout_receipts. Không có địa chỉ DB production hoặc credential thật.
+- [ ] Tạo tài khoản thử nghiệm riêng theo quy trình nghiệp vụ. Với fixture V1 cần 9 quán, 9 Merchant riêng, một Admin nội bộ, ba Driver được duyệt và một Customer. Nếu thiếu fixture, ghi BLOCKED kèm phần thiếu. Catalog seed khác catalog website.
 - [ ] Đăng nhập đúng vai trò và thử đường dẫn role khác. API phải từ chối truy cập trái quyền. Không lưu token vào ảnh hoặc báo cáo.
 - [ ] Đối chiếu kết quả nghiệp vụ từ UI qua API tới DB thử nghiệm. Ghi SIMULATED cho mock GPS hoặc provider stub.
 
 ## Android Retrofit • Chuẩn bị 5 ca tích hợp tùy chọn
 
-Dùng đúng MySQL mới từ 15 migration, Backend profile local và AI local mock theo TEAM_SETUP. Không đặt biến cho provider thật. Đây là các ca có ghi dữ liệu. Không dùng URL công khai.
+Dùng đúng MySQL mới từ 17 migration, Backend profile local và AI local mock theo TEAM_SETUP. Không đặt biến cho provider thật. Đây là các ca có ghi dữ liệu. Không dùng URL công khai.
+
+Dùng một DB khác dành riêng cho LiveApiFlowTest. Quán seed 13 đã ẩn trên fixture V1. Không mở lại quán để chạy test.
 
 1. Sau Flyway, mở chi tiết quán số 13 và đối chiếu tên Cơm Nhà Demo - Chi nhánh Quận 1. Nếu không đúng, dừng kiểm tra fixture. Test LiveApiFlowTest dùng cố định ID này.
 2. Dùng tài khoản Merchant thử của quán theo fixture trong ComboIntegrationTest. Trong quản lý combo, tạo một combo đang bán gồm hai món khác nhau, còn bán, không cần tùy chọn, mỗi món một phần. Giá đề xuất bằng 90% tổng giá hai món. Có thể dùng API Merchant POST /api/merchant/restaurants/13/combos với cùng dữ liệu. Không chèn SQL hoặc sửa migration.
@@ -79,3 +81,11 @@ Dùng đúng MySQL mới từ 15 migration, Backend profile local và AI local m
 3. Driver dùng ba tài khoản thử riêng. Kiểm tra quyền, offline, GPS cũ, lời mời từ chối, chờ hết hạn, nhận, lấy món, giao COD, trở về sẵn sàng và thu nhập 80% phí gốc. Đối chiếu ảnh trong chi tiết. Trước giao lấy vị trí 5s/gửi 20s, DELIVERING 2s/2s. Không chỉnh tần suất.
 4. Admin xem ba tab Giám sát. Kiểm tra GPS thiếu, cũ, camera, polling, dữ liệu quyết định và kết quả mời. Lab không ghi đơn hoặc gọi provider. So sánh MESSAGE trên topic vị trí với đơn và bản tin Driver thật hoặc mô phỏng có nhãn.
 5. Chạy regression và profile mạng như CI, giữ lý do skip. Ghi riêng emulator, thiết bị thật, API staging và production. Chưa có duyệt thiết bị, provider, cutover hoặc signing thì đánh dấu BLOCKED/NOT RUN cho phần tương ứng. Bảo toàn Customer Android.
+
+## Gate V1 bổ sung
+
+- [ ] Đủ 25 nhóm, 66 món, 4 combo, 9 logo, 9 mặt tiền và 9 cover, giữ hai logo cũ. So sánh giá với cart và chi tiết đơn. Dùng ảnh gốc khi đối chiếu SHA, không suy ra thành phần từ ảnh.
+- [ ] Kiểm thử staging ba tài xế, đủ ba tab, phân biệt lời mời và người nhận. Đo GPS theo trạng thái, không tăng tần suất. Ghi số mẫu, số mất, median và p95 với đồng hồ đã đồng bộ.
+- [ ] Kiểm tra quota Routing bằng MySQL cách ly, mặc định chặn khi chưa đối soát. Thử mất DB, song song, restart, qua ngày và cache. Không gọi thật để kiểm tra hạn mức. Kiểm tra công cụ bằng python -B -m unittest discover -s tools/routing.
+- [ ] Chatbot phải từ chối nội dung chưa xác minh ở Backend và AI. Khi tắt, kiểm tra lỗi 503, không thêm lịch sử sai. Dùng stub riêng trong test. Không dùng kết quả stub để nghiệm thu model thật.
+- [ ] Tách staging, thiết bị thật và production thành ba cột kết quả. Thiếu quyền, quota, khóa ký hoặc review thì giữ BLOCKED hạng mục tương ứng.

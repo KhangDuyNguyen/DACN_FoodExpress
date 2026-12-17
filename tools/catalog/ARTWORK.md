@@ -1,20 +1,20 @@
-# Bàn giao 65 ảnh Goal 3
+# Bàn giao 67 ảnh Goal 3
 
 Dùng tên file bên dưới, khớp từng ký tự với [assets.json](assets.json). Mỗi hàng quản lý một ảnh riêng. [Các bước nhận, kiểm tra và tích hợp](README.md#nhận-và-kiểm-tra-ảnh). Thư mục đích sau khi được phép xem thử là `web/public/catalog/goal3/`.
 
 | Loại | Số lượng | MIME | Kích thước | Dung lượng | Kiểm tra trực quan |
 |---|---:|---|---|---|---|
 | item | 42 | image/webp | 1200×900 | < 200.000 byte | Đúng món cả món phụ và đồ uống. Đặt chủ thể đủ xa mép để cắt khung 16:10 |
-| logo | 7 | image/png | 512×512 hoặc 1024×1024 | Chưa quy định | Nền trong suốt, rõ tên quán khi thu nhỏ |
+| logo | 9 | image/png | 512×512 hoặc 1024×1024 | Chưa quy định | Nền trong suốt, rõ tên quán khi thu nhỏ |
 | cover | 7 | image/webp | 1600×600 | < 400.000 byte | Giữ vùng chính trong khung desktop và mobile, không chèn ưu đãi |
 | front | 9 | image/webp | 1200×800 | < 250.000 byte | Đúng tên biển hiệu, minh họa rõ ràng, không giả mạo địa chỉ thật |
 
-## Hai logo cũ ngoài 65 mục
+## Hai logo thay thế đã được An cho phép tích hợp
 
-Quan sát hai ảnh gốc 512×512 cho thấy chữ **Demo** và nền đục. An/Khang cần xác nhận bản sửa chữ và nền trước khi thay. Giữ nguyên file cũ và URL có hash, không ghi đè trực tiếp. Bản thay thế nếu có cần đường dẫn mới và bản đối chiếu riêng.
+Bản thay thế dùng đường dẫn mới và nền trong suốt. Giữ nguyên hai file cũ có chữ Demo cùng URL có hash để hoàn nguyên. Không đổi hai ảnh cover hiện có.
 
-- [Bếp Việt](../../web/public/catalog/da06496d92821828/restaurant-16-demo-bep-viet-logo.png) cần duyệt chữ “Bếp Việt”.
-- [Mì & Cơm](../../web/public/catalog/b8f5dee9c8e01f9a/restaurant-17-demo-mi-com-logo.png) cần duyệt chữ “Mì & Cơm”.
+- Bếp Việt dùng [bản mới](../../web/public/catalog/goal3/bepviet-logo.png), giữ [bản cũ](../../web/public/catalog/da06496d92821828/restaurant-16-demo-bep-viet-logo.png).
+- Mì & Cơm dùng [bản mới](../../web/public/catalog/goal3/micom-logo.png), giữ [bản cũ](../../web/public/catalog/b8f5dee9c8e01f9a/restaurant-17-demo-mi-com-logo.png).
 
 ## Kiểm tra từng đợt
 
@@ -31,12 +31,14 @@ Quan sát hai ảnh gốc 512×512 cho thấy chữ **Demo** và nền đục. A
 | Loại | Chủ thể | Filename |
 |---|---|---|
 | front | Bếp Việt | `bepviet-front.webp` |
+| logo | Bếp Việt | `bepviet-logo.png` |
 
 ### Mì & Cơm
 
 | Loại | Chủ thể | Filename |
 |---|---|---|
 | front | Mì & Cơm | `micom-front.webp` |
+| logo | Mì & Cơm | `micom-logo.png` |
 
 ### Bếp Nướng
 

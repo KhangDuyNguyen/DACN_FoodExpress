@@ -16,20 +16,24 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "tools/handover"))
 from prepare_migrations import prepare
 
-def select_fixture(cp2):
+def select_fixture(cp2, v1=False):
     global NAME, VOLUME, PORT, PRIVATE, DB_ENV, ID, LABEL, SCOPE, CATALOG
-    NAME = "foodexpress-goal3-cp2" if cp2 else "foodexpress-goal3-catalog"
+    ensure(not (cp2 and v1), "Choose one isolated fixture")
+    if v1:
+        NAME, PORT, SCOPE = "foodexpress-goal3-v1", "13329", "goal3-v1-isolated"
+        folder, fixture = "v1", "catalog.json"
+    elif cp2:
+        NAME, PORT, SCOPE = "foodexpress-goal3-cp2", "13328", "goal3-cp2-isolated"
+        folder, fixture = "cp2", "catalog.cp2.json"
+    else:
+        NAME, PORT, SCOPE = "foodexpress-goal3-catalog", "13327", "goal3-isolated"
+        folder, fixture = "", "catalog.cp1.json"
     VOLUME = NAME + "-data"
-    PORT = "13328" if cp2 else "13327"
-    PRIVATE = Path("D:/FoodExpress_Private/deployment/goal3")
-    if cp2:
-        PRIVATE = PRIVATE / "cp2"
+    PRIVATE = Path("D:/FoodExpress_Private/deployment/goal3") / folder
     DB_ENV = PRIVATE / "db.env"
     ID = PRIVATE / "mysql.id"
-    SCOPE = "goal3-cp2-isolated" if cp2 else "goal3-isolated"
     LABEL = "foodexpress.scope=" + SCOPE
-    CATALOG = HERE / ("catalog.json" if cp2 else "catalog.cp1.json")
-
+    CATALOG = HERE / fixture
 
 
 DOCKER = ["docker", "--context", "desktop-linux"]
@@ -87,14 +91,20 @@ def guard():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["init", "plan", "apply", "verify"])
-    parser.add_argument("--cp2", action="store_true", help="Use separate CP2 local volume, port and private directory")
+    fixture = parser.add_mutually_exclusive_group()
+    fixture.add_argument("--v1", action="store_true", help="Isolated V1, requires 16 verified migrations and Pillow")
+    fixture.add_argument("--cp2", action="store_true", help="Use separate CP2 local volume, port and private directory")
     parser.add_argument("--jar", type=Path, default=ROOT / "backend/target/food-delivery-backend-0.0.1-SNAPSHOT.jar")
     args = parser.parse_args()
-    select_fixture(args.cp2)
-    validate(STORES, ART)
-    if args.cp2 and args.action == "init" and not ID.exists():
-        ensure(not PRIVATE.exists() or not any(PRIVATE.iterdir()), "CP2 private directory already in use")
-    resources = prepare(ROOT / "backend/src/main/resources/db/migration")
+    select_fixture(args.cp2, args.v1)
+    validate(STORES, ART, decode=args.v1, require_approved=args.v1)
+    if (args.cp2 or args.v1) and args.action == "init" and not ID.exists():
+        ensure(not PRIVATE.exists() or not any(PRIVATE.iterdir()), "Fixture private directory already in use")
+    # Never start a DB until the team's existing verifier approves the complete source.
+    resources = prepare(ROOT / "backend/src/main/resources/db/migration", legacy=not args.v1, v1=args.v1)
+    ensure(len(resources) == (16 if args.v1 else 15), "Verified migration set does not match selected fixture")
+    if args.v1:
+        ensure("V20261215_01__routing_quota.sql" in resources, "Missing verified routing quota migration")
     with tempfile.TemporaryDirectory(prefix="goal3-flyway-") as temp:
         lib = Path(temp, "lib")
         lib.mkdir()

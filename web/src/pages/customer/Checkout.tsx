@@ -1,5 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { isAxiosError } from 'axios'
+import { useRef, useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { addressesQueryKey, fetchMyAddresses } from '../../api/addresses'
 import { getApiError } from '../../api/apiError'
@@ -68,7 +69,7 @@ export default function Checkout() {
 
   // Doi dia chi hoac doi ma giam gia thi tinh lai tien (server tinh, client chi hien thi)
   const preview = useQuery({
-    queryKey: ['order-preview', selected?.lat, selected?.lng, appliedCode],
+    queryKey: ['order-preview', selected?.lat, selected?.lng, appliedCode, cart?.items.map(({ id, quantity, unitPrice }) => [id, quantity, unitPrice])],
     queryFn: () =>
       previewOrder({ deliveryLat: selected!.lat, deliveryLng: selected!.lng, voucherCode: appliedCode ?? undefined }),
     enabled: !!cart && cart.items.length > 0 && !!selected,
@@ -94,8 +95,20 @@ export default function Checkout() {
     setAppliedCode(trimmed || null)
   }
 
+  // A second click can precede React's pending render. Never retry an ambiguous POST.
+  const submitting = useRef(false)
+  const [unknownOutcome, setUnknownOutcome] = useState(false)
   const orderMutation = useMutation({
     mutationFn: createOrder,
+    retry: false,
+    onError: (error) => {
+      const status = isAxiosError(error) ? error.response?.status : undefined
+      if (status && status >= 400 && status < 500 && status !== 408) {
+        submitting.current = false
+      } else {
+        setUnknownOutcome(true)
+      }
+    },
     onSuccess: (order) => {
       // VNPay, MoMo: chuyen ca trang sang cong thanh toan. Tra xong cong dua ve /payment/vnpay-return
       // hoac /payment/momo-return. (Khong lam moi gio o day: gio rong se dua trang ve /cart truoc khi kip roi trang.)
@@ -111,7 +124,8 @@ export default function Checkout() {
   })
 
   function placeOrder() {
-    if (!selected) return
+    if (!selected || !preview.data || preview.isFetching || preview.isPlaceholderData || preview.isError || submitting.current || unknownOutcome) return
+    submitting.current = true
     orderMutation.mutate({
       receiverName: selected.receiverName,
       receiverPhone: selected.receiverPhone,
@@ -122,11 +136,13 @@ export default function Checkout() {
       // Chi gui ma da duoc xem truoc xac nhan; server van kiem tra lai va tu tinh so tien giam
       voucherCode: appliedVoucherCode ?? undefined,
       paymentMethod,
+      checkoutKey: paymentMethod === 'COD' ? preview.data.checkoutKey : undefined,
     })
   }
 
   function buttonText() {
     if (redirecting) return `Đang chuyển sang ${GATEWAY_NAME[paymentMethod]}...`
+    if (unknownOutcome) return 'Chờ xác minh đơn hàng'
     if (orderMutation.isPending) return 'Đang đặt hàng...'
     return paymentMethod === 'COD' ? 'Đặt hàng' : `Đặt hàng và thanh toán ${GATEWAY_NAME[paymentMethod]}`
   }
@@ -329,13 +345,19 @@ export default function Checkout() {
             )}
           </div>
 
-          {orderMutation.isError && (
+          {unknownOutcome && (
+            <div role="alert" className="mt-3 rounded bg-amber-50 p-2 text-sm text-amber-900">
+              Chưa xác định được kết quả đặt hàng. Vui lòng kiểm tra đơn trước khi đặt lại để tránh trùng đơn.{' '}
+              <Link to="/orders" className="font-semibold underline">Xem đơn hàng của tôi</Link>
+            </div>
+          )}
+          {orderMutation.isError && !unknownOutcome && (
             <p className="mt-3 rounded bg-red-50 p-2 text-sm text-red-700">{getApiError(orderMutation.error).message}</p>
           )}
 
           <button
             onClick={placeOrder}
-            disabled={orderMutation.isPending || redirecting || !preview.data || !selected}
+            disabled={unknownOutcome || orderMutation.isPending || redirecting || preview.isFetching || preview.isPlaceholderData || preview.isError || !preview.data || !selected}
             className="mt-4 w-full rounded-lg bg-orange-600 py-2 font-medium text-white hover:bg-orange-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {buttonText()}

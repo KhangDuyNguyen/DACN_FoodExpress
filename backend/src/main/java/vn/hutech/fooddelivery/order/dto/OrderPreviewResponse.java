@@ -12,9 +12,10 @@ public record OrderPreviewResponse(
         Integer estimatedMinutesLow,
         Integer estimatedMinutesHigh,
         String etaMethod,
-        String etaMethodLabel
+        String etaMethodLabel,
+        String checkoutKey
 ) {
-    public static OrderPreviewResponse withoutEta(PriceBreakdown price) {
-        return new OrderPreviewResponse(price, null, null, null, null, null);
+    public static OrderPreviewResponse withoutEta(PriceBreakdown price, String checkoutKey) {
+        return new OrderPreviewResponse(price, null, null, null, null, null, checkoutKey);
     }
 }
