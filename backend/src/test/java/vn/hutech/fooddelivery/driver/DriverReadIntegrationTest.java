@@ -139,6 +139,37 @@ class DriverReadIntegrationTest {
         return json.readTree(response.andExpect(status().isOk()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
     }
 
+    @Test void receiptMatchesDeliveryAndLedgerWithoutPersonalFields() throws Exception {
+        long own = order(f.firstDriver(), "DELIVERED", START);
+        long active = order(f.secondDriver(), "DELIVERING", null);
+        var args = Map.of("id", own);
+        jdbc.update("UPDATE orders SET subtotal=45000,total_amount=60000,payment_method='COD' WHERE id=:id", args);
+        jdbc.update("""
+                INSERT INTO order_items(order_id,item_name,quantity,unit_price,note)
+                VALUES (:id,'Combo',1,45000,'Hidden note')
+                """, args);
+        jdbc.update("""
+                INSERT INTO order_item_options(order_item_id,option_name,extra_price)
+                SELECT id,'Option',0 FROM order_items WHERE order_id=:id
+                """, args);
+        String path = HISTORY + "/" + own;
+        assertTrue(body(request(get(path), f.firstUser())).path("amount").isNull());
+        earning(f.firstDriver(), own, 12000, 0, START);
+        var receipt = body(request(get(path), f.firstUser()));
+        assertEquals(own, receipt.path("orderId").asLong());
+        assertEquals("COD", receipt.path("paymentMethod").asText());
+        assertEquals(60000, receipt.path("totalAmount").asInt());
+        assertEquals(15000, receipt.path("deliveryFee").asInt());
+        assertEquals(12000, receipt.path("amount").asInt());
+        assertEquals("Option", receipt.at("/items/0/options/0/name").asText());
+        assertFalse(receipt.toString().contains("Hidden note"));
+        assertFalse(receipt.toString().contains("Private"));
+        assertFalse(receipt.has("receiverPhone"));
+        assertEquals(12000, body(request(get(HISTORY), f.firstUser())).at("/items/0/income").asInt());
+        request(get(path), f.secondUser()).andExpect(status().isNotFound());
+        request(get(HISTORY + "/" + active), f.secondUser()).andExpect(status().isNotFound());
+    }
+
     @Test void storedAmountsAndBonusBelongOnlyToCurrentDriverAndAreNotRecalculated() throws Exception {
         long own = order(f.firstDriver(), "DELIVERED", START - 2 * 86400), other = order(f.secondDriver(), "DELIVERED", START);
         earning(f.firstDriver(), own, 123, 7, START);
@@ -230,7 +261,7 @@ class DriverReadIntegrationTest {
         assertEquals(first, page1.path("items").get(0).path("orderId").asLong());
         assertEquals(0, page2.path("items").size());
         Set<String> fields = new HashSet<>(); page0.path("items").get(0).fieldNames().forEachRemaining(fields::add);
-        assertEquals(Set.of("orderId", "orderCode", "restaurantId", "restaurantName", "status", "deliveredAt"), fields);
+        assertEquals(Set.of("orderId", "orderCode", "restaurantId", "restaurantName", "status", "deliveredAt", "logoUrl", "income"), fields);
     }
 
     @Test void historyPreservesLegacyNullDeliveryTimeAtTheEnd() throws Exception {

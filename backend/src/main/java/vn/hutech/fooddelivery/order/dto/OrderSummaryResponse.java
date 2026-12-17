@@ -18,6 +18,7 @@ public record OrderSummaryResponse(
         String receiverName,
         String deliveryAddress,
         String driverName,
-        LocalDateTime createdAt
+        LocalDateTime createdAt,
+        String restaurantLogoUrl
 ) {
 }

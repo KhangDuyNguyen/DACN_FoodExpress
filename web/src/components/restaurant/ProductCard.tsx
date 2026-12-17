@@ -16,7 +16,10 @@ export default function ProductCard({ item, open }: { item: Dish; open: () => vo
   return <article className="fe-dish fe-card">
     <button className="fe-dish-title" onClick={open}>
       <span className="fe-photo">
-        {item.imageUrl && <img src={item.imageUrl} loading="lazy" className={blocked ? 'opacity-50' : ''} alt="" />}
+        {item.imageUrl && <img key={item.imageUrl} src={item.imageUrl}
+          onError={e => { e.currentTarget.hidden = true }}
+          onLoad={e => { e.currentTarget.hidden = false }}
+          loading="lazy" className={blocked ? 'opacity-50' : ''} alt="" />}
         {blocked && <span className="fe-status">{blocked}</span>}
       </span>
       <strong>{item.name}</strong>

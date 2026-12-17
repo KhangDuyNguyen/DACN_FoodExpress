@@ -100,8 +100,11 @@ class AddressBookViewModel @Inject constructor(
     private val _state = MutableStateFlow(AddressBookState())
     val state: StateFlow<AddressBookState> = _state.asStateFlow()
 
+    private var reading: kotlinx.coroutines.Job? = null
     fun load() {
-        viewModelScope.launch {
+        if (reading?.isActive == true || _state.value.busyId != null) return
+        _state.value = _state.value.copy(loading = true)
+        reading = viewModelScope.launch {
             val list = session.authed({ msg -> _state.value = _state.value.copy(message = msg) }, "Không tải được địa chỉ") { api.addresses(it) }
             _state.value = _state.value.copy(loading = false, addresses = list ?: _state.value.addresses)
         }
@@ -117,7 +120,7 @@ class AddressBookViewModel @Inject constructor(
     fun consumeMessage() { _state.value = _state.value.copy(message = null) }
 
     private fun mutate(id: Long, call: suspend (String) -> Any) {
-        if (_state.value.busyId != null) return
+        if (_state.value.busyId != null || _state.value.loading) return
         _state.value = _state.value.copy(busyId = id)
         viewModelScope.launch {
             session.authed({ msg -> _state.value = _state.value.copy(message = msg) }, "Không cập nhật được địa chỉ") { call(it) }

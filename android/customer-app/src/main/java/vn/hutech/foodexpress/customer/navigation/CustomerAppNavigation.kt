@@ -294,7 +294,7 @@ fun CustomerAppNavigation(
         composable(NOTIFICATIONS_ROUTE) {
             RequireLogin(token, NOTIFICATIONS_ROUTE, navController) {
                 LaunchedEffect(Unit) { notification.inbox.refresh() }
-                InboxScreen(inbox, Color(0xFFDF490F),
+                InboxScreen(inbox, Color(0xFFDF490F), pullRefresh = true,
                     onBack = { navController.popBackStack() }, onFilter = notification.inbox::filter,
                     onRetry = notification.inbox::refresh, onMore = notification.inbox::more,
                     onOpen = { id -> notification.inbox.open(id) { item, _ -> customerOrderId(item)?.let(openOrder) } },

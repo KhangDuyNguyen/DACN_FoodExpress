@@ -142,6 +142,12 @@ class RestaurantListViewModel @Inject constructor(
         loadRestaurants(reset = false, keyword = state.keyword, cuisineId = state.selectedCuisineId)
     }
 
+    fun refreshVisible() {
+        val state = _uiState.value
+        if (!state.isLoading && !state.menusLoading)
+            loadRestaurants(reset = true, keyword = state.keyword, cuisineId = state.selectedCuisineId, preserve = true)
+    }
+
     fun retry() {
         val state = _uiState.value
         if (state.cuisines.isEmpty()) loadCuisines()
@@ -156,12 +162,12 @@ class RestaurantListViewModel @Inject constructor(
     }
 
     // Fix 3: keyword và cuisineId truyền trực tiếp — không đọc từ stale state snapshot
-    private fun loadRestaurants(reset: Boolean, keyword: String, cuisineId: Int?, typing: Boolean = false) {
+    private fun loadRestaurants(reset: Boolean, keyword: String, cuisineId: Int?, typing: Boolean = false, preserve: Boolean = false) {
         restaurantRequest?.cancel()
         val currentPage = if (reset) 0 else _uiState.value.page
         val currentList = if (reset) emptyList() else _uiState.value.restaurants
 
-        if (reset) {
+        if (reset && !preserve) {
             menuRequest?.cancel()
             _uiState.value = _uiState.value.copy(
                 restaurants = emptyList(), menus = emptyMap(), menusLoading = false,
@@ -185,6 +191,7 @@ class RestaurantListViewModel @Inject constructor(
                 ensureActive()
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
+                    menus = if (preserve) emptyMap() else _uiState.value.menus,
                     restaurants = (currentList + resp.data).distinctBy { it.id },
                     page = currentPage + 1,
                     // Fix 4: dùng totalPages thay vì so sánh size

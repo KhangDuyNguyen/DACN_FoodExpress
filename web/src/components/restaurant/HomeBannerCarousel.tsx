@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQueries } from '@tanstack/react-query'
-import { ArrowRightOutlined, LeftOutlined, PauseOutlined, CaretRightOutlined, RightOutlined } from '@ant-design/icons'
+import { ArrowRightOutlined, LeftOutlined, RightOutlined } from '@ant-design/icons'
 import { fetchRestaurantMenu, type RestaurantSummaryDTO } from '../../api/restaurants'
 import { comboSaving } from './combo'
 import { AUTOPLAY_MS, bannerSlides, nextSlide, swipeStep } from './banner'
@@ -24,13 +24,21 @@ export default function HomeBannerCarousel({ restaurants }: { restaurants: Resta
   const [touching, setTouching] = useState(false)
   const [hidden, setHidden] = useState(document.hidden)
   const [reduced, setReduced] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+  // An explicit opt-in can resume slides without restoring motion effects.
+  const [optedIn, setOptedIn] = useState(false)
+  const stopped = paused || (reduced && !optedIn)
+  const motionAction = stopped ? 'Bật tự chuyển' : 'Dừng tự chuyển'
+  function toggleAutoplay() {
+    setOptedIn(reduced && stopped)
+    setPaused(!stopped)
+  }
   const start = useRef<{x: number; y: number} | null>(null)
   const count = slides.length
   const move = (delta: number) => setIndex(i => nextSlide(i, delta, count))
 
   useEffect(() => {
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
-    function onMotion() { setReduced(motion.matches) }
+    function onMotion() { setReduced(motion.matches); setOptedIn(false) }
     function onVisibility() { setHidden(document.hidden) }
     motion.addEventListener('change', onMotion)
     document.addEventListener('visibilitychange', onVisibility)
@@ -40,10 +48,10 @@ export default function HomeBannerCarousel({ restaurants }: { restaurants: Resta
     }
   }, [])
   useEffect(() => {
-    if (reduced || paused || focused || hover || touching || hidden) return
+    if (stopped || focused || hover || touching || hidden) return
     const timer = setTimeout(() => setIndex(i => nextSlide(i, 1, count)), AUTOPLAY_MS)
     return () => clearTimeout(timer)
-  }, [index, count, reduced, paused, focused, hover, touching, hidden])
+  }, [index, count, stopped, focused, hover, touching, hidden])
 
   return <section aria-label="Khám phá Food Express" aria-roledescription="Trình chiếu" className="fe-carousel"
     onPointerEnter={e => setHover(e.pointerType === 'mouse')} onPointerLeave={() => setHover(false)}
@@ -84,9 +92,13 @@ export default function HomeBannerCarousel({ restaurants }: { restaurants: Resta
     <button className="fe-prev" onClick={() => move(-1)} aria-label="Ảnh trước"><LeftOutlined /></button>
     <button className="fe-next" onClick={() => move(1)} aria-label="Ảnh tiếp theo"><RightOutlined /></button>
     <div className="fe-dots">
-      {slides.map((s, i) => <button key={s.id} aria-label={s.title} aria-current={i === index} onClick={() => setIndex(i)} />)}
-      {!reduced && <button onClick={() => setPaused(!paused)} aria-label={paused ? 'Tiếp tục trình chiếu' : 'Tạm dừng trình chiếu'}>
-        {paused ? <CaretRightOutlined /> : <PauseOutlined />}
+      {slides.map((s, i) => <button key={s.id}
+        aria-label={i === index ? s.title + ' · ' + motionAction : s.title}
+        title={i === index ? motionAction : s.title}
+        aria-current={i === index}
+        onClick={() => i === index ? toggleAutoplay() : setIndex(i)} />)}
+      {(stopped || reduced || focused) && <button className="fe-motion-choice" onClick={toggleAutoplay}>
+        {motionAction}
       </button>}
     </div>
   </section>

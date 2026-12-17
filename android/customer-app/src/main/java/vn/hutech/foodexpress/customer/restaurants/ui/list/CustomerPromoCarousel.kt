@@ -62,7 +62,8 @@ fun CustomerPromoCarousel(
     val pressed by touch.collectIsPressedAsState()
     val current = pager.currentPage % slides.size
     var holding by remember { mutableStateOf(false) }
-    val autoplay = !holding && !paused && !drag && !pressed && lifecycle == Lifecycle.State.RESUMED
+    val reduced = (scope.coroutineContext[androidx.compose.ui.MotionDurationScale]?.scaleFactor ?: 1f) == 0f
+    val autoplay = !reduced && !holding && !paused && !drag && !pressed && lifecycle == Lifecycle.State.RESUMED
     // A programmatic animation also changes isScrollInProgress and currentPage.
     // Keying this effect on either would cancel its own transition mid-frame.
     LaunchedEffect(pager, autoplay) {
@@ -109,16 +110,19 @@ fun CustomerPromoCarousel(
         Box(Modifier.fillMaxWidth()) {
             Row(Modifier.align(Alignment.Center)) {
                 slides.forEachIndexed { i, slide ->
-                    IconButton(onClick = { scope.launch { pager.animateScrollToPage(pager.currentPage - current + i) } },
-                        modifier = Modifier.semantics { contentDescription = "${i+1} / 4 · ${slide.title}" }) {
+                    IconButton(onClick = {
+                        if (i == current && !reduced) paused = !paused
+                        else scope.launch { pager.animateScrollToPage(pager.currentPage - current + i) }
+                    },
+                        modifier = Modifier.semantics { contentDescription = "${i+1} / 4 · ${slide.title}" +
+                            if (i != current || reduced) "" else if (paused) " · Tiếp tục chuyển banner" else " · Tạm dừng chuyển banner" }) {
                         Box(Modifier.size(if (i == current) 22.dp else 8.dp, 8.dp)
                             .background(if (i == current) Color(0xFFEA5400) else Color(0xFFD6D9DD), CircleShape))
                     }
                 }
             }
-            IconButton({ paused = !paused }, Modifier.align(Alignment.CenterEnd)) {
-                Icon(if (paused) Icons.Default.PlayArrow else Icons.Default.Pause,
-                    if (paused) "Tiếp tục chuyển banner" else "Tạm dừng chuyển banner")
+            if (paused && !reduced) androidx.compose.material3.TextButton(onClick = { paused = false }, modifier = Modifier.align(Alignment.CenterEnd)) {
+                Text("Tiếp tục", fontSize = 12.sp)
             }
         }
     }

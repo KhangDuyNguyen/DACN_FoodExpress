@@ -55,6 +55,13 @@ public class DriverOrderService {
                 paymentProjection(h), orders.findDetailsItems(orderId));
     }
 
+    @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW, isolation = Isolation.REPEATABLE_READ)
+    public DeliveredReceipt receipt(long userId, long orderId) {
+        var receipt = orders.findDriverId(userId).flatMap(id -> orders.findReceipt(id, orderId))
+                .orElseThrow(() -> new NotFoundException("Không tìm thấy đơn đã giao"));
+        return receipt.withItems(orders.findDetailsItems(orderId));
+    }
+
     // Khang review required before merge. This conservative projection does not settle COD/payment/refund.
     static DriverOrderDetailsResponse.Payment paymentProjection(DriverOrderRepository.DetailsHeader h) {
         String status = h.paymentStatus();

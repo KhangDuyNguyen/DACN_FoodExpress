@@ -36,6 +36,7 @@ public record OrderRow(
         String driverName,
         String driverPhone,
         String driverVehicleType,
-        String driverLicensePlate
+        String driverLicensePlate,
+        String restaurantLogoUrl
 ) {
 }

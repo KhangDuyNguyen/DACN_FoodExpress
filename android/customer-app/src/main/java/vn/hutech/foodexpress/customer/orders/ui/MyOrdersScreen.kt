@@ -276,14 +276,24 @@ fun MyOrdersScreen(
         },
         containerColor = Color(0xFFF8F9FA),
     ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(listOf(null to "Tất cả", "DELIVERING" to "Đang giao", "DELIVERED" to "Đã giao", "CANCELLED" to "Đã hủy")) {
+                    androidx.compose.material3.FilterChip(selected = state.status == it.first,
+                        onClick = { viewModel.filter(it.first) }, enabled = !state.isLoading, label = { Text(it.second) })
+                }
+            }
+            androidx.compose.material3.pulltorefresh.PullToRefreshBox(state.isLoading && state.orders.isNotEmpty(),
+                { viewModel.loadPage(state.page) }, Modifier.weight(1f)) {
         when {
-            state.isLoading -> Box(
-                Modifier.fillMaxSize().padding(padding),
+            state.isLoading && state.orders.isEmpty() -> Box(
+                Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center,
             ) { CircularProgressIndicator(color = Orange) }
 
-            state.error != null -> Column(
-                Modifier.fillMaxSize().padding(padding).padding(32.dp),
+            state.error != null && state.orders.isEmpty() -> Column(
+                Modifier.fillMaxSize().padding(32.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
@@ -298,7 +308,7 @@ fun MyOrdersScreen(
             }
 
             state.orders.isEmpty() -> Column(
-                Modifier.fillMaxSize().padding(padding).padding(32.dp),
+                Modifier.fillMaxSize().padding(32.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
@@ -308,10 +318,13 @@ fun MyOrdersScreen(
             }
 
             else -> LazyColumn(
-                modifier = Modifier.fillMaxSize().padding(padding),
+                modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                if (state.error != null) item {
+                    TextButton(onClick = { viewModel.loadPage(state.page) }) { Text("Chưa làm mới được · Thử lại") }
+                }
                 items(state.orders, key = { it.id }) { order ->
                     OrderCard(
                         order = order,
@@ -349,6 +362,8 @@ fun MyOrdersScreen(
         }
     }
 
+        }
+    }
     // Review dialog
     reviewingOrder?.let { order ->
         ReviewDialog(
@@ -361,7 +376,7 @@ fun MyOrdersScreen(
 }
 
 @Composable
-private fun OrderCard(order: OrderSummary, onClick: () -> Unit, onReviewClick: () -> Unit) {
+internal fun OrderCard(order: OrderSummary, onClick: () -> Unit, onReviewClick: () -> Unit) {
     val (textColor, bgColor) = statusColor(order.status)
     Box(
         modifier = Modifier
@@ -375,6 +390,9 @@ private fun OrderCard(order: OrderSummary, onClick: () -> Unit, onReviewClick: (
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Top,
             ) {
+                vn.hutech.foodexpress.customer.CatalogImage(order.restaurantLogoUrl, null,
+                    androidx.compose.ui.layout.ContentScale.Fit, Modifier.width(44.dp).height(44.dp))
+                Spacer(Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         order.restaurantName,
@@ -383,7 +401,11 @@ private fun OrderCard(order: OrderSummary, onClick: () -> Unit, onReviewClick: (
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Text(order.code, fontSize = 12.sp, color = Color.Gray)
+                    Text(order.code, fontSize = 12.sp, color = Color.DarkGray)
+                    runCatching { java.time.LocalDateTime.parse(order.createdAt) }.getOrNull()?.let {
+                        Text("Đặt lúc " + it.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm · dd/MM/yyyy")),
+                            fontSize = 12.sp, color = Color.DarkGray)
+                    }
                 }
                 Spacer(Modifier.width(8.dp))
                 Box(
@@ -405,7 +427,8 @@ private fun OrderCard(order: OrderSummary, onClick: () -> Unit, onReviewClick: (
                 Text(
                     "${order.itemCount} phần · ${vn.hutech.foodexpress.customer.common.formatVnd(order.totalAmount)}",
                     fontSize = 13.sp,
-                    color = Color.Gray,
+                    modifier = Modifier.weight(1f),
+                    color = Color.DarkGray,
                 )
                 if (order.status == "DELIVERED") {
                     Button(

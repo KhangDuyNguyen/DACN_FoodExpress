@@ -17,6 +17,7 @@ import javax.inject.Inject
 
 data class MyOrdersUiState(
     val isLoading: Boolean = false,
+    val status: String? = null,
     val orders: List<OrderSummary> = emptyList(),
     val page: Int = 0,
     val totalPages: Int = 0,
@@ -56,7 +57,15 @@ class MyOrdersViewModel @Inject constructor(
 
     fun loadPage(page: Int) = loadOrders(page)
 
+    fun filter(status: String?) {
+        if (status == _uiState.value.status || _uiState.value.isLoading) return
+        _uiState.value = MyOrdersUiState(status = status)
+        loadOrders(0)
+    }
+
     private fun loadOrders(page: Int) {
+        if (_uiState.value.isLoading) return
+        val selected = _uiState.value.status
         _uiState.value = _uiState.value.copy(isLoading = true, error = null)
         val sent = bearer
         viewModelScope.launch {
@@ -65,11 +74,12 @@ class MyOrdersViewModel @Inject constructor(
                     authorization = sent,
                     page = page,
                     size = 10,
-                    status = null,
+                    status = selected,
                 )
             }.onSuccess { resp ->
                 _uiState.value = MyOrdersUiState(
                     isLoading = false,
+                    status = selected,
                     orders = resp.items,
                     page = resp.page,
                     totalPages = resp.totalPages,

@@ -191,7 +191,7 @@ public class OrderRepository {
     public Optional<OrderRow> findById(long orderId) {
         String sql = """
                 SELECT o.id, o.code, o.customer_id, u.full_name AS customer_name, o.restaurant_id,
-                       r.name AS restaurant_name, r.phone AS restaurant_phone, r.address AS restaurant_address,
+                       r.name AS restaurant_name, r.phone AS restaurant_phone, r.address AS restaurant_address, r.logo_url,
                        o.status, o.receiver_name, o.receiver_phone, o.delivery_address, o.note,
                        o.subtotal, o.delivery_fee, o.discount_amount, o.total_amount, o.payment_method,
                        o.distance_km, o.cancel_reason, UNIX_TIMESTAMP(o.created_at) AS created_at_epoch,
@@ -236,7 +236,8 @@ public class OrderRepository {
                 rs.getString("driver_name"),
                 rs.getString("driver_phone"),
                 rs.getString("vehicle_type"),
-                rs.getString("license_plate")
+                rs.getString("license_plate"),
+                rs.getString("logo_url")
         )).stream().findFirst();
     }
 
@@ -304,13 +305,14 @@ public class OrderRepository {
             rs.getString("receiver_name"),
             rs.getString("delivery_address"),
             rs.getString("driver_name"),
-            OrderTime.read(rs, "created_at_epoch")
+            OrderTime.read(rs, "created_at_epoch"),
+            rs.getString("logo_url")
     );
 
     /** Don cua 1 khach, moi nhat truoc. status null = moi trang thai. */
     public List<OrderSummaryResponse> findSummariesByCustomer(long customerId, String status, int limit, long offset) {
         String sql = """
-                SELECT o.id, o.code, o.restaurant_id, r.name AS restaurant_name, o.status, o.total_amount,
+                SELECT o.id, o.code, o.restaurant_id, r.name AS restaurant_name, r.logo_url, o.status, o.total_amount,
                        (SELECT COALESCE(SUM(oi.quantity), 0) FROM order_items oi WHERE oi.order_id = o.id) AS item_count,
                        o.receiver_name, o.delivery_address, UNIX_TIMESTAMP(o.created_at) AS created_at_epoch, du.full_name AS driver_name
                 FROM orders o
@@ -350,7 +352,7 @@ public class OrderRepository {
     public List<OrderSummaryResponse> findSummariesByOwner(long ownerUserId, Long restaurantId, String status,
                                                            int limit, long offset) {
         String sql = """
-                SELECT o.id, o.code, o.restaurant_id, r.name AS restaurant_name, o.status, o.total_amount,
+                SELECT o.id, o.code, o.restaurant_id, r.name AS restaurant_name, r.logo_url, o.status, o.total_amount,
                        (SELECT COALESCE(SUM(oi.quantity), 0) FROM order_items oi WHERE oi.order_id = o.id) AS item_count,
                        o.receiver_name, o.delivery_address, UNIX_TIMESTAMP(o.created_at) AS created_at_epoch, du.full_name AS driver_name
                 FROM orders o

@@ -47,7 +47,7 @@ internal class TrackingRoutePlanner(private val nowMillis: () -> Long) {
         val destination = state.deliveryPoint?.takeIf { it.isValid }
         val fix = state.latestLocation?.takeIf { it.point().isValid }
         val activeTrip = if (state.orderId != null && destination != null && fix != null &&
-            state.problem == null && state.connection == TrackingConnection.Connected && state.status == "DELIVERING"
+            !state.expiredFix && state.problem == null && state.connection == TrackingConnection.Connected && state.status == "DELIVERING"
         ) Trip(state.orderId, destination) else null
         if (activeTrip != trip) {
             trip = activeTrip

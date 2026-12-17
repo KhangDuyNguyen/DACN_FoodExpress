@@ -52,6 +52,13 @@ public class DriverOrderController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.getCurrentOrder(user.id()));
     }
 
+    @GetMapping("/history/{orderId}")
+    @Operation(summary = "Chi tiết đơn đã giao và thu nhập của chính tài xế")
+    public ResponseEntity<DeliveredReceipt> receipt(
+            @Parameter(hidden = true) @AuthenticationPrincipal AuthUser user, @PathVariable long orderId) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.receipt(user.id(), orderId));
+    }
+
     @GetMapping("/{orderId}/details")
     @Operation(summary = "Đọc thanh toán và món của đơn đang thực hiện",
             description = "Chỉ Driver được gắn đúng đơn hoạt động. Snapshot giá/tùy chọn; ảnh Menu hiện tại. "
