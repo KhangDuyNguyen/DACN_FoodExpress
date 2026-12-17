@@ -168,11 +168,6 @@ fun RestaurantDetailScreen(
         topBar = {
             TopAppBar(
                 title = { Text(state.restaurant?.name ?: "Chi tiết quán", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                actions = {
-                    IconButton(onClick = viewModel::retry, enabled = !state.isLoading) {
-                        Icon(Icons.Filled.Refresh, contentDescription = "Tải lại thực đơn")
-                    }
-                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Quay lại")
@@ -184,14 +179,14 @@ fun RestaurantDetailScreen(
         containerColor = Color(0xFFF8F9FA),
     ) { padding ->
         when {
-            state.isLoading -> Box(
+            state.isLoading && state.restaurant == null -> Box(
                 Modifier.fillMaxSize().padding(padding),
                 contentAlignment = Alignment.Center,
             ) {
                 CircularProgressIndicator(color = Orange)
             }
 
-            state.error != null -> Column(
+            state.error != null && state.restaurant == null -> Column(
                 Modifier.fillMaxSize().padding(padding).padding(32.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
@@ -217,150 +212,155 @@ fun RestaurantDetailScreen(
                     if (selected != null) emptyList()
                     else menu?.comboList.orEmpty().filter { menuSearchKey(it.name).contains(filter) }
                 }
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize().padding(padding),
-                    contentPadding = PaddingValues(bottom = 24.dp),
-                ) {
-                    // Cover image
-                    item {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(152.dp)
-                                .background(Color(0xFFE0E0E0)),
-                        ) {
-                            if (restaurant.coverUrl != null) {
-                                CatalogImage(
-                                    model = restaurant.coverUrl,
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize().alpha(if (open) 1f else 0.55f),
-                                )
-                            }
-                            // Open status badge
-                            val isOpen = restaurant.openStatus == "OPEN"
+                androidx.compose.material3.pulltorefresh.PullToRefreshBox(state.isLoading, viewModel::retry, Modifier.padding(padding)) {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = 24.dp),
+                    ) {
+                        if (state.error != null) item {
+                            TextButton(onClick = viewModel::retry) { Text("Chưa cập nhật được thực đơn · Thử lại") }
+                        }
+                        // Cover image
+                        item {
                             Box(
                                 modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(12.dp)
-                                    .background(
-                                        if (isOpen) Color(0xFF2E7D32) else Color(0xFFC62828),
-                                        RoundedCornerShape(8.dp),
-                                    )
-                                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                                    .fillMaxWidth()
+                                    .height(152.dp)
+                                    .background(Color(0xFFE0E0E0)),
                             ) {
+                                if (restaurant.coverUrl != null) {
+                                    CatalogImage(
+                                        model = restaurant.coverUrl,
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize().alpha(if (open) 1f else 0.55f),
+                                    )
+                                }
+                                // Open status badge
+                                val isOpen = restaurant.openStatus == "OPEN"
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(12.dp)
+                                        .background(
+                                            if (isOpen) Color(0xFF2E7D32) else Color(0xFFC62828),
+                                            RoundedCornerShape(8.dp),
+                                        )
+                                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                                ) {
+                                    Text(
+                                        if (isOpen) "Đang mở" else "Tạm đóng cửa",
+                                        color = Color.White,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
+                            }
+                        }
+
+                        // Info section
+                        item {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(Color.White)
+                                    .padding(16.dp),
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    CatalogImage(restaurant.logoUrl, null, ContentScale.Fit,
+                                        Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)))
+                                    Spacer(Modifier.width(12.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(restaurant.name, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                                        if (restaurant.cuisines.isNotEmpty()) {
+                                            Text(restaurant.cuisines.joinToString(" · ") { it.name }, color = Orange, fontSize = 13.sp)
+                                        }
+                                    }
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                val facts = listOfNotNull(
+                                    if (restaurant.ratingCount > 0) "★ %.1f (%d)".format(restaurant.avgRating, restaurant.ratingCount) else null,
+                                    restaurant.prepTimeMinutes.takeIf { it > 0 }?.let { "Chuẩn bị $it phút" },
+                                    restaurant.minOrderAmount.takeIf { it > 0 }?.let { "Tối thiểu ${formatVnd(it)}" },
+                                )
+                                if (facts.isNotEmpty()) Text(facts.joinToString("  ·  "), fontSize = 13.sp)
+                                Text(restaurant.address, fontSize = 13.sp, color = Color.DarkGray)
+                                if (!restaurant.phone.isNullOrBlank()) {
+                                    Text("📞 ${restaurant.phone}", fontSize = 13.sp, color = Color.Gray)
+                                }
+                                if (!restaurant.description.isNullOrBlank()) {
+                                    Spacer(Modifier.height(8.dp))
+                                    Text(restaurant.description, fontSize = 13.sp, color = Color(0xFF555555))
+                                }
+                            }
+                        }
+
+                        item {
+                            OutlinedTextField(
+                                value = query, onValueChange = { query = it },
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                                shape = RoundedCornerShape(18.dp), singleLine = true,
+                                placeholder = { Text("Tìm trong thực đơn") },
+                                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                                trailingIcon = {
+                                    if (query.isNotEmpty()) IconButton(onClick = { query = "" }) {
+                                        Icon(Icons.Filled.Close, contentDescription = "Xóa tìm kiếm")
+                                    }
+                                },
+                            )
+                            Row(
+                                Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                MenuFilter("Tất cả", selected == null) { viewModel.selectCategory(null) }
+                                categories.forEach { cat ->
+                                    MenuFilter(cat.name, selected == cat.id) { viewModel.selectCategory(cat.id) }
+                                }
+                            }
+                        }
+                        if (menu != null && combos.isNotEmpty()) {
+                            item {
                                 Text(
-                                    if (isOpen) "Đang mở" else "Tạm đóng cửa",
-                                    color = Color.White,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
+                                    "Combo",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 16.sp,
+                                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 2.dp),
+                                )
+                            }
+                            items(combos, key = { "combo-${it.id}" }) { combo ->
+                                ComboCard(
+                                    combo = combo,
+                                    saving = comboSaving(combo, menu),
+                                    onAdd = { comboPicking = combo },
+                                    open = open,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                                 )
                             }
                         }
-                    }
 
-                    // Info section
-                    item {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(Color.White)
-                                .padding(16.dp),
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                CatalogImage(restaurant.logoUrl, null, ContentScale.Fit,
-                                    Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)))
-                                Spacer(Modifier.width(12.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text(restaurant.name, fontWeight = FontWeight.Bold, fontSize = 20.sp)
-                                    if (restaurant.cuisines.isNotEmpty()) {
-                                        Text(restaurant.cuisines.joinToString(" · ") { it.name }, color = Orange, fontSize = 13.sp)
-                                    }
-                                }
-                            }
-                            Spacer(Modifier.height(8.dp))
-                            val facts = listOfNotNull(
-                                if (restaurant.ratingCount > 0) "★ %.1f (%d)".format(restaurant.avgRating, restaurant.ratingCount) else null,
-                                restaurant.prepTimeMinutes.takeIf { it > 0 }?.let { "Chuẩn bị $it phút" },
-                                restaurant.minOrderAmount.takeIf { it > 0 }?.let { "Tối thiểu ${formatVnd(it)}" },
-                            )
-                            if (facts.isNotEmpty()) Text(facts.joinToString("  ·  "), fontSize = 13.sp)
-                            Text(restaurant.address, fontSize = 13.sp, color = Color.DarkGray)
-                            if (!restaurant.phone.isNullOrBlank()) {
-                                Text("📞 ${restaurant.phone}", fontSize = 13.sp, color = Color.Gray)
-                            }
-                            if (!restaurant.description.isNullOrBlank()) {
-                                Spacer(Modifier.height(8.dp))
-                                Text(restaurant.description, fontSize = 13.sp, color = Color(0xFF555555))
+                        if (selectedItems.isNotEmpty()) {
+                            item {
+                                Text("Thực đơn · ${selectedItems.size} món", fontWeight = FontWeight.Bold,
+                                    fontSize = 16.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
                             }
                         }
-                    }
-
-                    item {
-                        OutlinedTextField(
-                            value = query, onValueChange = { query = it },
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                            shape = RoundedCornerShape(18.dp), singleLine = true,
-                            placeholder = { Text("Tìm trong thực đơn") },
-                            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                            trailingIcon = {
-                                if (query.isNotEmpty()) IconButton(onClick = { query = "" }) {
-                                    Icon(Icons.Filled.Close, contentDescription = "Xóa tìm kiếm")
-                                }
-                            },
-                        )
-                        Row(
-                            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            MenuFilter("Tất cả", selected == null) { viewModel.selectCategory(null) }
-                            categories.forEach { cat ->
-                                MenuFilter(cat.name, selected == cat.id) { viewModel.selectCategory(cat.id) }
-                            }
-                        }
-                    }
-                    if (menu != null && combos.isNotEmpty()) {
-                        item {
-                            Text(
-                                "Combo",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 16.sp,
-                                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 2.dp),
-                            )
-                        }
-                        items(combos, key = { "combo-${it.id}" }) { combo ->
-                            ComboCard(
-                                combo = combo,
-                                saving = comboSaving(combo, menu),
-                                onAdd = { comboPicking = combo },
+                        items(selectedItems, key = { it.id }) { item ->
+                            MenuItemCard(
+                                item = item,
                                 open = open,
+                                onAdd = { picking = item },
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                             )
                         }
-                    }
 
-                    if (selectedItems.isNotEmpty()) {
-                        item {
-                            Text("Thực đơn · ${selectedItems.size} món", fontWeight = FontWeight.Bold,
-                                fontSize = 16.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-                        }
-                    }
-                    items(selectedItems, key = { it.id }) { item ->
-                        MenuItemCard(
-                            item = item,
-                            open = open,
-                            onAdd = { picking = item },
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                        )
-                    }
-
-                    if (selectedItems.isEmpty() && combos.isEmpty() && !state.isLoading) {
-                        item {
-                            Text(
-                                if (filter.isNotEmpty()) "Không tìm thấy món phù hợp." else "Hiện chưa có món.",
-                                color = Color.Gray,
-                                modifier = Modifier.padding(16.dp),
-                            )
+                        if (selectedItems.isEmpty() && combos.isEmpty() && !state.isLoading) {
+                            item {
+                                Text(
+                                    if (filter.isNotEmpty()) "Không tìm thấy món phù hợp." else "Hiện chưa có món.",
+                                    color = Color.Gray,
+                                    modifier = Modifier.padding(16.dp),
+                                )
+                            }
                         }
                     }
                 }

@@ -2,6 +2,9 @@ package vn.hutech.foodexpress.customer.tracking
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -209,14 +212,23 @@ internal fun OrderTrackingScreen(
                         ) OrderEtaCard(eta)
                         val metrics = (route as? TrackingRouteUpdate.Ready)?.takeIf {
                             it.orderId == state.orderId && state.status == "DELIVERING" &&
-                                state.connection == TrackingConnection.Connected && it.distanceMeters != null && it.durationMs != null
+                                !state.expiredFix && state.connection == TrackingConnection.Connected && it.distanceMeters != null && it.durationMs != null
                         }
                         if (metrics != null) Text(
                             "Tuyến đường lúc tính: %.2f km · %.1f phút".format(java.util.Locale.forLanguageTag("vi-VN"),
                                 metrics.distanceMeters!! / 1000.0, metrics.durationMs!! / 60_000.0),
                             color = TrackingColors.Secondary,
                         )
-                        OrderTrackingMap(content, mapHeight, mapStatus, onRetryMap, mapContent)
+                        if (content.status.endsTracking) {
+                            Surface(color = Color.White, shape = RoundedCornerShape(16.dp)) {
+                                Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                                    Text("Đã kết thúc theo dõi", color = TrackingColors.Ink, fontWeight = FontWeight.Bold)
+                                    Text("Không còn cập nhật vị trí trực tiếp.", color = TrackingColors.Secondary)
+                                }
+                            }
+                        } else {
+                            OrderTrackingMap(content, mapHeight, mapStatus, onRetryMap, mapContent)
+                        }
                         OrderDetailsCard(content.details)
                     }
                 }
@@ -229,15 +241,13 @@ internal fun OrderTrackingScreen(
 private fun OrderHeader(order: OrderTrackingContent.Order?) {
     val shape = RoundedCornerShape(16.dp)
     Surface(shape = shape, color = Color.White, border = BorderStroke(1.dp, Color(0xFFF2DFD3))) {
-        Row(
+        Column(
             modifier = Modifier.fillMaxWidth()
                 .background(Brush.horizontalGradient(listOf(Color(0xFFFFF3EB), Color.White)))
                 .padding(14.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            TrackingIconTile(Icons.Outlined.Description, background = Color(0xFFFFE4D2))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 if (order == null) {
                     SkeletonBar(78, 8)
                     SkeletonBar(112, 11)
@@ -245,7 +255,7 @@ private fun OrderHeader(order: OrderTrackingContent.Order?) {
                     OrderCaption("Mã đơn hàng")
                     Text(
                         "#${order.orderCode.removePrefix("#")}",
-                        style = MaterialTheme.typography.titleLarge,
+                        style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = TrackingColors.Ink,
                     )
@@ -289,7 +299,10 @@ private fun OrderDetailsCard(details: TrackingOrderDetails?, isLoading: Boolean 
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TrackingIconTile(Icons.Outlined.PersonOutline, circular = true)
+                val avatar = details?.avatar
+                if (avatar == null) TrackingIconTile(Icons.Outlined.PersonOutline, circular = true)
+                else androidx.compose.foundation.Image(avatar.asImageBitmap(), contentDescription = null,
+                    modifier = Modifier.size(48.dp).clip(CircleShape), contentScale = ContentScale.Crop)
                 Column(Modifier.weight(1f)) {
                     OrderValue("Tài xế giao hàng", details?.driverName, isLoading)
                 }
@@ -310,6 +323,15 @@ private fun OrderDetailsCard(details: TrackingOrderDetails?, isLoading: Boolean 
                     }
                 }
             }
+            details?.restaurantName?.takeIf { it.isNotBlank() }?.let { name ->
+                HorizontalDivider(color = TrackingColors.Border)
+                Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    vn.hutech.foodexpress.customer.CatalogImage(details.logoUrl, null, ContentScale.Fit,
+                        Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)))
+                    OrderValue("Quán · Điểm lấy hàng", name, isLoading)
+                }
+            }
             HorizontalDivider(color = TrackingColors.Border)
             Row(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
@@ -320,6 +342,9 @@ private fun OrderDetailsCard(details: TrackingOrderDetails?, isLoading: Boolean 
                 Column(Modifier.weight(1f)) {
                     OrderValue("Địa chỉ giao", details?.deliveryAddress, isLoading)
                 }
+            }
+            HorizontalDivider(color = TrackingColors.Border)
+            Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.End) {
                 Column(horizontalAlignment = Alignment.End) {
                     if (isLoading) {
                         SkeletonBar(76, 9)

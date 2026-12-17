@@ -144,7 +144,7 @@ class RestaurantDetailViewModel @Inject constructor(
     }
 
     fun retry() {
-        if (restaurantId != null) load()
+        if (restaurantId != null && !_uiState.value.isLoading) load()
     }
 
     fun selectCategory(categoryId: Long?) {
@@ -153,7 +153,7 @@ class RestaurantDetailViewModel @Inject constructor(
 
     private fun load() {
         if (restaurantId == null) return
-        _uiState.value = RestaurantDetailUiState(isLoading = true)
+        _uiState.value = _uiState.value.copy(isLoading = true, error = null)
         viewModelScope.launch {
             runCatching {
                 coroutineScope {
@@ -166,11 +166,11 @@ class RestaurantDetailViewModel @Inject constructor(
                     isLoading = false,
                     restaurant = detail,
                     menu = menu,
-                    selectedCategoryId = null,
+                    selectedCategoryId = _uiState.value.selectedCategoryId?.takeIf { id -> menu.categories.any { it.id == id } },
                 )
             }.onFailure { err ->
                 if (err is CancellationException) throw err
-                _uiState.value = RestaurantDetailUiState(
+                _uiState.value = _uiState.value.copy(
                     isLoading = false,
                     error = err.userMessage("Không tải được thông tin quán"),
                 )

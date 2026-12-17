@@ -126,113 +126,115 @@ fun RestaurantListScreen(
         },
         containerColor = Color(0xFFF7F8FA),
     ) { padding ->
-        LazyColumn(
-            state = list, modifier = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding(),
-            contentPadding = PaddingValues(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            item("search") {
-                Row(Modifier.padding(start = 14.dp, end = 8.dp, top = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(
-                        value = state.keyword, onValueChange = viewModel::onKeywordChange,
-                        modifier = Modifier.weight(1f).background(Color.White, RoundedCornerShape(16.dp)),
-                        placeholder = { Text("Tìm món, quán…", maxLines = 1, fontSize = 14.sp) },
-                        leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                        trailingIcon = if (state.keyword.isBlank()) null else ({
-                            IconButton(onClick = { viewModel.onKeywordChange("") }) { Icon(Icons.Rounded.Close, "Xóa") }
-                        }),
-                        singleLine = true, shape = RoundedCornerShape(16.dp),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
-                    )
-                    NearbyControl(state.nearby, viewModel::setNearby)
-                }
-            }
-            item("campaigns") {
-                CustomerPromoCarousel(
-                    onExplore = explore,
-                    onCombo = state.combo?.let { (shop, id) ->
-                        { onOpenCombo?.invoke(shop, id) ?: onRestaurantClick(shop) }
-                    },
-                    onVoucher = onCartClick ?: explore,
-                    onOrders = onOrdersClick,
-                )
-            }
-            item("cuisine") {
-                Row(
-                    Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    val colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = Ink, selectedLabelColor = Color.White, containerColor = Color.White,
-                    )
-                    FilterChip(state.selectedCuisineId == null, { viewModel.onCuisineSelected(null) },
-                        { Text("Tất cả") }, colors = colors, shape = CircleShape)
-                    state.cuisines.forEach { cuisine ->
-                        FilterChip(state.selectedCuisineId == cuisine.id, { viewModel.onCuisineSelected(cuisine.id) },
-                            { Text(cuisine.name) }, colors = colors, shape = CircleShape)
+        androidx.compose.material3.pulltorefresh.PullToRefreshBox(state.isLoading && state.restaurants.isNotEmpty(), viewModel::refreshVisible, Modifier.padding(padding)) {
+            LazyColumn(
+                state = list, modifier = Modifier.fillMaxSize().consumeWindowInsets(padding).imePadding(),
+                contentPadding = PaddingValues(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                item("search") {
+                    Row(Modifier.padding(start = 14.dp, end = 8.dp, top = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = state.keyword, onValueChange = viewModel::onKeywordChange,
+                            modifier = Modifier.weight(1f).background(Color.White, RoundedCornerShape(16.dp)),
+                            placeholder = { Text("Tìm món, quán…", maxLines = 1, fontSize = 14.sp) },
+                            leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                            trailingIcon = if (state.keyword.isBlank()) null else ({
+                                IconButton(onClick = { viewModel.onKeywordChange("") }) { Icon(Icons.Rounded.Close, "Xóa") }
+                            }),
+                            singleLine = true, shape = RoundedCornerShape(16.dp),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+                        )
+                        NearbyControl(state.nearby, viewModel::setNearby)
                     }
                 }
-                SectionTitle(if (state.nearby) "Quán gần bạn" else "Khám phá quán")
-                if (state.nearby) Text("Khoảng cách đường chim bay", color = Muted, fontSize = 12.sp,
-                    modifier = Modifier.padding(horizontal = 16.dp))
-            }
-            if (state.error != null) item {
-                Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(state.error.orEmpty(), Modifier.weight(1f))
-                    TextButton(onClick = viewModel::retry) { Text("Thử lại") }
+                item("campaigns") {
+                    CustomerPromoCarousel(
+                        onExplore = explore,
+                        onCombo = state.combo?.let { (shop, id) ->
+                            { onOpenCombo?.invoke(shop, id) ?: onRestaurantClick(shop) }
+                        },
+                        onVoucher = onCartClick ?: explore,
+                        onOrders = onOrdersClick,
+                    )
                 }
-            }
-            if (state.isLoading) item { LinearProgressIndicator(Modifier.fillMaxWidth(), color = Orange) }
-            if (state.restaurants.isEmpty() && !state.isLoading && state.error == null) item {
-                Text("Chưa có quán phù hợp. Hãy thử từ khóa hoặc danh mục khác.",
-                    color = Muted, modifier = Modifier.padding(16.dp))
-            }
-            if (state.restaurants.isNotEmpty()) {
-                item("shops") {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+                item("cuisine") {
+                    Row(
+                        Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        items(state.restaurants, key = { it.id }) { shop ->
-                            RestaurantCard(shop) { onRestaurantClick(shop.id) }
-                        }
-                        if (state.hasMore) item {
-                            TextButton(onClick = viewModel::loadMore, enabled = !state.isLoading) { Text("Xem thêm quán") }
+                        val colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = Ink, selectedLabelColor = Color.White, containerColor = Color.White,
+                        )
+                        FilterChip(state.selectedCuisineId == null, { viewModel.onCuisineSelected(null) },
+                            { Text("Tất cả") }, colors = colors, shape = CircleShape)
+                        state.cuisines.forEach { cuisine ->
+                            FilterChip(state.selectedCuisineId == cuisine.id, { viewModel.onCuisineSelected(cuisine.id) },
+                                { Text(cuisine.name) }, colors = colors, shape = CircleShape)
                         }
                     }
+                    SectionTitle(if (state.nearby) "Quán gần bạn" else "Khám phá quán")
+                    if (state.nearby) Text("Khoảng cách đường chim bay", color = Muted, fontSize = 12.sp,
+                        modifier = Modifier.padding(horizontal = 16.dp))
                 }
-                if (header != null) item("suggestions") { header(state.restaurants, state.keyword) }
-                item("discover") { SectionTitle("Khám phá món ngon") }
-                items(dishes.chunked(2), key = { "dish-" + it.first().second.id }) { row ->
-                    Row(Modifier.padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        row.forEach { (shop, dish) ->
-                            Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(Color.White)
-                                .clickable { onOpenDish?.invoke(shop.id, dish.id) ?: onRestaurantClick(shop.id) }) {
-                                CatalogImage(dish.imageUrl, dish.name, ContentScale.Crop, Modifier.fillMaxWidth().aspectRatio(1.6f))
-                                Column(Modifier.padding(10.dp)) {
-                                    Text(dish.name, color = Ink, fontWeight = FontWeight.Bold, fontSize = 14.sp,
-                                        maxLines = 2, minLines = 2, lineHeight = 18.sp, overflow = TextOverflow.Ellipsis)
-                                    Text(shop.name, color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.clickable { onRestaurantClick(shop.id) })
-                                    Text(formatVnd(dish.price), color = Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                if (state.error != null) item {
+                    Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(state.error.orEmpty(), Modifier.weight(1f))
+                        TextButton(onClick = viewModel::retry) { Text("Thử lại") }
+                    }
+                }
+                if (state.isLoading) item { LinearProgressIndicator(Modifier.fillMaxWidth(), color = Orange) }
+                if (state.restaurants.isEmpty() && !state.isLoading && state.error == null) item {
+                    Text("Chưa có quán phù hợp. Hãy thử từ khóa hoặc danh mục khác.",
+                        color = Muted, modifier = Modifier.padding(16.dp))
+                }
+                if (state.restaurants.isNotEmpty()) {
+                    item("shops") {
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            items(state.restaurants, key = { it.id }) { shop ->
+                                RestaurantCard(shop) { onRestaurantClick(shop.id) }
+                            }
+                            if (state.hasMore) item {
+                                TextButton(onClick = viewModel::loadMore, enabled = !state.isLoading) { Text("Xem thêm quán") }
+                            }
+                        }
+                    }
+                    if (header != null) item("suggestions") { header(state.restaurants, state.keyword) }
+                    item("discover") { SectionTitle("Khám phá món ngon") }
+                    items(dishes.chunked(2), key = { "dish-" + it.first().second.id }) { row ->
+                        Row(Modifier.padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            row.forEach { (shop, dish) ->
+                                Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(Color.White)
+                                    .clickable { onOpenDish?.invoke(shop.id, dish.id) ?: onRestaurantClick(shop.id) }) {
+                                    CatalogImage(dish.imageUrl, dish.name, ContentScale.Crop, Modifier.fillMaxWidth().aspectRatio(1.6f))
+                                    Column(Modifier.padding(10.dp)) {
+                                        Text(dish.name, color = Ink, fontWeight = FontWeight.Bold, fontSize = 14.sp,
+                                            maxLines = 2, minLines = 2, lineHeight = 18.sp, overflow = TextOverflow.Ellipsis)
+                                        Text(shop.name, color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.clickable { onRestaurantClick(shop.id) })
+                                        Text(formatVnd(dish.price), color = Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                    }
                                 }
                             }
+                            if (row.size == 1) Spacer(Modifier.weight(1f))
                         }
-                        if (row.size == 1) Spacer(Modifier.weight(1f))
                     }
-                }
-                item("more") {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        when {
-                            state.menusLoading -> LinearProgressIndicator(color = Orange)
-                            state.menuFailed -> {
-                                Text("Một số thực đơn chưa tải được.", color = Muted)
-                                TextButton(onClick = { viewModel.loadMenus() }) { Text("Thử lại") }
-                            }
-                            else -> {
-                                if (dishes.isEmpty()) Text("Chưa có món phù hợp trong thực đơn đã tải.", color = Muted)
-                                if (state.restaurants.count { it.openStatus == "OPEN" } > state.menuLimit) {
-                                    OutlinedButton(onClick = { viewModel.loadMenus(more = true) }) { Text("Xem thêm món", color = Orange) }
+                    item("more") {
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            when {
+                                state.menusLoading -> LinearProgressIndicator(color = Orange)
+                                state.menuFailed -> {
+                                    Text("Một số thực đơn chưa tải được.", color = Muted)
+                                    TextButton(onClick = { viewModel.loadMenus() }) { Text("Thử lại") }
+                                }
+                                else -> {
+                                    if (dishes.isEmpty()) Text("Chưa có món phù hợp trong thực đơn đã tải.", color = Muted)
+                                    if (state.restaurants.count { it.openStatus == "OPEN" } > state.menuLimit) {
+                                        OutlinedButton(onClick = { viewModel.loadMenus(more = true) }) { Text("Xem thêm món", color = Orange) }
+                                    }
                                 }
                             }
                         }

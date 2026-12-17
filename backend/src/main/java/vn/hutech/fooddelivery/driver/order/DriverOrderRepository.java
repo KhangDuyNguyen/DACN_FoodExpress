@@ -38,15 +38,34 @@ public class DriverOrderRepository {
     public List<DriverOrderHistoryItem> findDeliveredHistory(long driverId, int limit, long offset) {
         return jdbc.query("""
                 SELECT o.id, o.code, r.id AS restaurant_id, r.name AS restaurant_name, o.status,
-                       UNIX_TIMESTAMP(o.delivered_at) AS delivered_at_epoch
+                       UNIX_TIMESTAMP(o.delivered_at) AS delivered_at_epoch, r.logo_url, e.amount + e.bonus AS income
                 FROM orders o JOIN restaurants r ON r.id = o.restaurant_id
+                LEFT JOIN driver_earnings e ON e.order_id = o.id AND e.driver_id = o.driver_id
                 WHERE o.driver_id = :driverId AND o.status = 'DELIVERED'
                 ORDER BY o.delivered_at DESC, o.id DESC
                 LIMIT :limit OFFSET :offset
                 """, Map.of("driverId", driverId, "limit", limit, "offset", offset), (rs, i) ->
                 new DriverOrderHistoryItem(rs.getLong("id"), rs.getString("code"), rs.getLong("restaurant_id"),
                         rs.getString("restaurant_name"), rs.getString("status"),
-                        DriverReadTime.vietnamTime(rs, "delivered_at_epoch")));
+                        DriverReadTime.vietnamTime(rs, "delivered_at_epoch"),
+                        rs.getString("logo_url"), rs.getBigDecimal("income")));
+    }
+
+    Optional<DeliveredReceipt> findReceipt(long driverId, long orderId) {
+        return jdbc.query("""
+                SELECT o.id, o.code, r.name, r.logo_url, UNIX_TIMESTAMP(o.delivered_at) AS delivered,
+                       o.subtotal, o.delivery_fee, o.discount_amount, o.total_amount, o.payment_method,
+                       e.amount, e.bonus, UNIX_TIMESTAMP(e.created_at) AS earned
+                FROM orders o JOIN restaurants r ON r.id = o.restaurant_id
+                LEFT JOIN driver_earnings e ON e.order_id = o.id AND e.driver_id = o.driver_id
+                WHERE o.driver_id = :driver AND o.id = :id AND o.status = 'DELIVERED'
+                """, Map.of("driver", driverId, "id", orderId), (rs, i) -> new DeliveredReceipt(
+                        rs.getLong("id"), rs.getString("code"), rs.getString("name"), rs.getString("logo_url"),
+                        DriverReadTime.vietnamTime(rs, "delivered"), rs.getBigDecimal("subtotal"),
+                        rs.getBigDecimal("delivery_fee"), rs.getBigDecimal("discount_amount"),
+                        rs.getBigDecimal("total_amount"), rs.getString("payment_method"),
+                        rs.getBigDecimal("amount"), rs.getBigDecimal("bonus"),
+                        DriverReadTime.vietnamTime(rs, "earned"), List.of())).stream().findFirst();
     }
 
     List<DriverCurrentOrderResponse.CurrentOrder> findCurrentOrders(long driverId) {
