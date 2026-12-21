@@ -97,6 +97,10 @@ def test_network(send, error, expected):
 def test_legacy(send, monkeypatch, provider):
     monkeypatch.setenv("LLM_PROVIDER", provider)
     monkeypatch.setenv("LLM_MODEL", "legacy-fixture")
+    if provider == "anthropic":
+        # Sau khi gop voi main: model cu o local/test di duong SDK. Test nay kiem tra duong HTTP (guarded) cua An
+        # (production dung duong nay cho moi model) nen ep _call_anthropic chon duong guarded.
+        monkeypatch.setattr(chatbot, "_call_anthropic_sdk", chatbot._call_anthropic_guarded)
     text = json.dumps(ANSWER)
     bodies = {"openai": {"choices":[{"message":{"content":text}}]},
               "gemini": {"candidates":[{"content":{"parts":[{"text":text}]}}]},
