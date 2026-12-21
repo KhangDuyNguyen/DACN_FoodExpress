@@ -1,3 +1,5 @@
+import asyncio
+import time
 import logging
 import httpx
 import pytest
@@ -251,3 +253,264 @@ def test_chat_llm_timeout_returns_504_without_leaking_key(
     assert res.status_code == 504
     assert secret_key not in res.text
     assert secret_key not in caplog.text
+
+
+# ---------------------------------------------------------------------------
+# Claude (Anthropic) qua SDK chinh thuc: thay client SDK bang client gia de kiem tra
+# yeu cau gui di va cach doc phan hoi, khong goi mang that.
+# ---------------------------------------------------------------------------
+import types
+
+import anthropic
+import httpx2
+
+from app import chatbot
+
+CLAUDE_TEST_KEY = "sk-ant-api03-test-secret-key-do-not-leak"
+
+
+def _use_claude(monkeypatch: pytest.MonkeyPatch, **env: str) -> None:
+    """Cau hinh nhu file .env chi co LLM_API_KEY cua Claude; khong de bien moi truong may chay lot vao."""
+    monkeypatch.setenv("LLM_API_KEY", CLAUDE_TEST_KEY)
+    monkeypatch.setenv("LLM_PROVIDER", "auto")
+    for name in ("LLM_MODEL", "LLM_BASE_URL", "LLM_TIMEOUT_SECONDS"):
+        monkeypatch.delenv(name, raising=False)
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+
+
+def _claude_response(text: str, stop_reason: str = "end_turn"):
+    """Phan hoi giong API that: model hien tai co the tra khoi thinking truoc khoi text."""
+    return types.SimpleNamespace(
+        stop_reason=stop_reason,
+        content=[
+            types.SimpleNamespace(type="thinking", thinking="", signature="sig"),
+            types.SimpleNamespace(type="text", text=text),
+        ],
+    )
+
+
+def _install_fake_claude(monkeypatch: pytest.MonkeyPatch, outcome) -> dict:
+    """outcome: phan hoi tra ve, hoac exception se nem ra khi goi API."""
+    captured: dict = {}
+
+    class FakeBetaMessages:
+        async def create(self, **kwargs):
+            captured["create"] = kwargs
+            if isinstance(outcome, BaseException):
+                raise outcome
+            return outcome
+
+    class FakeAsyncAnthropic:
+        def __init__(self, **kwargs):
+            captured["client"] = kwargs
+            self.beta = types.SimpleNamespace(messages=FakeBetaMessages())
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return False
+
+    monkeypatch.setattr(chatbot.anthropic, "AsyncAnthropic", FakeAsyncAnthropic)
+    return captured
+
+
+def _claude_status_error(status: int, error_type: str, message: str) -> anthropic.APIStatusError:
+    request = httpx2.Request("POST", "https://api.anthropic.com/v1/messages")
+    response = httpx2.Response(status, request=request, headers={"request-id": "req_test_123"})
+    body = {"type": "error", "error": {"type": error_type, "message": message}}
+    return anthropic.APIStatusError(message, response=response, body=body)
+
+
+def test_chat_claude_sends_current_request_and_reads_text_after_thinking(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+):
+    _use_claude(monkeypatch)
+    captured = _install_fake_claude(
+        monkeypatch,
+        _claude_response('{"reply":"Bạn thử Bún bò Huế cay giá 45.000đ nhé!","suggestedItemIds":[1, 9999]}'),
+    )
+
+    with caplog.at_level(logging.DEBUG):
+        res = client.post(
+            "/chat",
+            json={
+                "message": "Gợi ý món cay dưới 50k",
+                "history": [
+                    {"role": "USER", "content": "Chào bạn"},
+                    {"role": "ASSISTANT", "content": "Chào bạn, mình giúp gì được?"},
+                ],
+                "menuItems": _sample_menu(),
+            },
+        )
+
+    assert res.status_code == 200
+    data = res.json()
+    assert data["mode"] == "LLM"
+    assert data["provider"] == "anthropic"
+    assert data["reply"] == "Bạn thử Bún bò Huế cay giá 45.000đ nhé!"
+    assert data["suggestedItemIds"] == [1]  # id 9999 khong co trong menu phai bi loai
+
+    assert captured["client"]["api_key"] == CLAUDE_TEST_KEY
+    assert captured["client"]["base_url"] == "https://api.anthropic.com"
+    sent = captured["create"]
+    assert sent["model"] == "claude-opus-5-5"
+    # Model Claude hien tai tra loi 400 neu gui temperature/top_p/top_k.
+    assert not {"temperature", "top_p", "top_k"} & set(sent)
+    assert sent["output_config"] == {"effort": "low"}
+    assert sent["max_tokens"] >= 2048  # con cho cho phan thinking
+    assert sent["betas"] == ["server-side-fallback-2026-07-01"]
+    assert sent["fallbacks"] == "default"
+    assert [m["role"] for m in sent["messages"]] == ["user", "assistant", "user"]
+    assert "Gợi ý món cay dưới 50k" in sent["messages"][-1]["content"]
+    assert CLAUDE_TEST_KEY not in res.text
+    assert CLAUDE_TEST_KEY not in caplog.text
+
+
+def test_chat_status_reports_claude_default_model(monkeypatch: pytest.MonkeyPatch):
+    _use_claude(monkeypatch)
+
+    res = client.get("/chat/status")
+
+    assert res.status_code == 200
+    assert res.json() == {
+        "mode": "LLM",
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "apiKeyConfigured": True,
+    }
+    assert CLAUDE_TEST_KEY not in res.text
+
+
+def test_chat_claude_history_starts_with_user_and_alternates(monkeypatch: pytest.MonkeyPatch):
+    _use_claude(monkeypatch)
+    captured = _install_fake_claude(monkeypatch, _claude_response('{"reply":"Có ngay!","suggestedItemIds":[]}'))
+
+    res = client.post(
+        "/chat",
+        json={
+            "message": "Còn món nào khác không?",
+            "history": [
+                {"role": "ASSISTANT", "content": "Lời chào cũ bị cắt nửa"},
+                {"role": "USER", "content": "Món cay"},
+                {"role": "USER", "content": "dưới 50k"},
+                {"role": "ASSISTANT", "content": "Bạn thử Bún bò Huế nhé"},
+            ],
+            "menuItems": _sample_menu(),
+        },
+    )
+
+    assert res.status_code == 200
+    messages = captured["create"]["messages"]
+    assert [m["role"] for m in messages] == ["user", "assistant", "user"]
+    assert messages[0]["content"] == "Món cay\n\ndưới 50k"
+
+
+def test_chat_claude_older_haiku_gets_no_effort(monkeypatch: pytest.MonkeyPatch):
+    # LLM_BASE_URL kieu cau hinh cu co duoi /v1 van phai dung duoc.
+    _use_claude(monkeypatch, LLM_MODEL="claude-haiku-4-5", LLM_BASE_URL="https://api.anthropic.com/v1")
+    captured = _install_fake_claude(monkeypatch, _claude_response('{"reply":"Ok","suggestedItemIds":[]}'))
+
+    res = client.post("/chat", json={"message": "Gợi ý món trưa", "menuItems": _sample_menu()})
+
+    assert res.status_code == 200
+    assert captured["create"]["model"] == "claude-haiku-4-5"
+    assert "output_config" not in captured["create"]
+    assert captured["client"]["base_url"] == "https://api.anthropic.com"
+
+
+def test_chat_claude_haiku_5_5_sends_effort_but_no_fallbacks(monkeypatch: pytest.MonkeyPatch):
+    # Haiku khong co server-side fallback: khong gui tham so fallbacks (va header beta cua no).
+    _use_claude(monkeypatch, LLM_MODEL="claude-haiku-5-5")
+    captured = _install_fake_claude(monkeypatch, _claude_response('{"reply":"Ok","suggestedItemIds":[]}'))
+
+    res = client.post("/chat", json={"message": "Gợi ý món trưa", "menuItems": _sample_menu()})
+
+    assert res.status_code == 200
+    sent = captured["create"]
+    assert sent["model"] == "claude-haiku-5-5"
+    assert sent["output_config"] == {"effort": "low"}
+    assert "fallbacks" not in sent
+    assert "betas" not in sent
+
+
+@pytest.mark.parametrize(
+    ("status", "error_type", "message"),
+    [
+        (401, "authentication_error", "invalid x-api-key"),
+        (400, "invalid_request_error", "Your credit balance is too low to access the Anthropic API."),
+        (404, "not_found_error", "model: claude-3-5-haiku-latest"),
+    ],
+)
+def test_chat_claude_api_error_returns_502_and_logs_reason_without_key(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    status: int,
+    error_type: str,
+    message: str,
+):
+    _use_claude(monkeypatch)
+    _install_fake_claude(monkeypatch, _claude_status_error(status, error_type, f"{message} ({CLAUDE_TEST_KEY})"))
+
+    with caplog.at_level(logging.DEBUG):
+        res = client.post("/chat", json={"message": "Gợi ý món trưa", "menuItems": _sample_menu()})
+
+    assert res.status_code == 502
+    # Ghi log du de biet sai o dau (key, het credit, sai model) nhung khong lo key.
+    assert f"status={status}" in caplog.text
+    assert f"type={error_type}" in caplog.text
+    assert "request_id=req_test_123" in caplog.text
+    assert message in caplog.text
+    assert CLAUDE_TEST_KEY not in caplog.text
+    assert CLAUDE_TEST_KEY not in res.text
+
+
+def test_chat_claude_timeout_returns_504(monkeypatch: pytest.MonkeyPatch):
+    _use_claude(monkeypatch)
+    request = httpx2.Request("POST", "https://api.anthropic.com/v1/messages")
+    _install_fake_claude(monkeypatch, anthropic.APITimeoutError(request=request))
+
+    res = client.post("/chat", json={"message": "Gợi ý món trưa", "menuItems": _sample_menu()})
+
+    assert res.status_code == 504
+
+
+def test_chat_claude_slow_api_is_cut_at_configured_timeout(monkeypatch: pytest.MonkeyPatch):
+    _use_claude(monkeypatch, LLM_TIMEOUT_SECONDS="1")
+    captured: dict = {}
+
+    class SlowBetaMessages:
+        async def create(self, **kwargs):
+            await asyncio.sleep(10)
+
+    class SlowAsyncAnthropic:
+        def __init__(self, **kwargs):
+            captured["client"] = kwargs
+            self.beta = types.SimpleNamespace(messages=SlowBetaMessages())
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return False
+
+    monkeypatch.setattr(chatbot.anthropic, "AsyncAnthropic", SlowAsyncAnthropic)
+
+    started = time.monotonic()
+    res = client.post("/chat", json={"message": "Gợi ý món trưa", "menuItems": _sample_menu()})
+
+    assert res.status_code == 504
+    assert time.monotonic() - started < 5
+    assert captured["client"]["timeout"] == 1.0
+
+
+@pytest.mark.parametrize("stop_reason", ["refusal", "max_tokens"])
+def test_chat_claude_refusal_or_cut_off_answer_returns_502(monkeypatch: pytest.MonkeyPatch, stop_reason: str):
+    _use_claude(monkeypatch)
+    _install_fake_claude(monkeypatch, _claude_response('{"reply":"Bạn thử', stop_reason=stop_reason))
+
+    res = client.post("/chat", json={"message": "Gợi ý món trưa", "menuItems": _sample_menu()})
+
+    assert res.status_code == 502
+    assert '{"reply"' not in res.text
