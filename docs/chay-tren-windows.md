@@ -44,7 +44,7 @@ notepad .env
   - `JWT_SECRET`: chuỗi bất kỳ, dài ít nhất 32 ký tự.
 - **MySQL chỉ nhận mật khẩu ở lần tạo đầu tiên.** Đổi `DB_PASSWORD` sau khi MySQL đã chạy thì phải xóa DB rồi tạo lại (mục 11, lỗi `Access denied`).
 - Các key sau không bắt buộc, không có vẫn demo được:
-  - `LLM_API_KEY` trong `.env`: chatbot trả lời bằng LLM thật. Để trống thì chatbot chạy chế độ mock, vẫn gợi ý từ thực đơn thật.
+  - `LLM_API_KEY` trong `.env`: chatbot trả lời bằng Claude. Cách lấy key, chi phí và cách xử lý lỗi: [chatbot-claude.md](chatbot-claude.md). Để trống thì chatbot chạy chế độ mock, vẫn gợi ý từ thực đơn thật.
   - `VITE_VIETMAP_TILEMAP_KEY` trong `web\.env.local` (chép từ `web\.env.example`): bản đồ theo dõi đơn trên web.
   - `VIETMAP_TILEMAP_KEY` trong `android\local.properties`: bản đồ trong app.
   - VNPay/MoMo sandbox: thanh toán online. Demo bằng COD thì không cần.
@@ -141,6 +141,8 @@ Hôm demo vẫn cần Internet: ảnh món ăn lấy từ `placehold.co`, bản 
 | `npm run dev` báo `Port 5173 is in use, trying another one...` | Đang có một web khác chạy. Tắt nó rồi chạy lại, vì backend chỉ cho phép cổng 5173 |
 | Web báo lỗi khi đặt hàng hoặc tính phí | Mở bằng `http://localhost:5173`. Kiểm tra cửa sổ backend còn chạy |
 | Tài xế không thấy đơn, hoặc được mời nhận đơn mã `MOCK-ORD-...` | Mục 4 của [demo-tuan8.md](demo-tuan8.md) |
+| Đã điền `LLM_API_KEY` mà chatbot vẫn ghi *(Chế độ Mock ...)* | Chạy `docker compose up -d --build ai-service` (không dùng `restart`), rồi xem mục 6 của [chatbot-claude.md](chatbot-claude.md) |
+| Chatbot báo `Nhà cung cấp AI tạm thời không phản hồi hợp lệ` | Xem log bằng `docker compose logs --tail 30 ai-service`, tra bảng ở mục 8 của [chatbot-claude.md](chatbot-claude.md) |
 
 ## 12. Tắt sau khi demo
 
