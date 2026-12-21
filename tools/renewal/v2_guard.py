@@ -29,6 +29,15 @@ OVERLAYS = ("compose.yml", "compose.vps-private.yml", "compose.vps-fcm.yml",
             "compose.full04g.yml", "compose.review.yml", "compose.team-preview.yml")
 
 
+def manifest_file(gate):
+    channel = gate.get("releaseChannel", "team-preview")
+    require(channel in ("team-preview", "final-v1"), "Unknown release channel")
+    if channel == "final-v1":
+        require("releaseManifestSha256" in gate, "Missing final manifest pin")
+        return "FINAL_RELEASE_MANIFEST.json"
+    return "TEAM_PREVIEW_MANIFEST.json"
+
+
 def validate_release(containers, manifest_bytes, gate):
     """The operator pins the reviewed manifest in a separate trusted gate, never from Docker."""
     require(gate["releaseManifestSha256"] == hashlib.sha256(manifest_bytes).hexdigest(),
@@ -44,7 +53,12 @@ def validate_release(containers, manifest_bytes, gate):
     config = containers[0]["Config"]
     require(config["Image"] == web["tag"], "Unexpected Web tag")
     files = config["Labels"][LABEL+"project.config_files"].split(",")
-    require(files == [str(PREVIEW_ROOT / name) for name in OVERLAYS], "Unexpected Compose overlays")
+    overlays = OVERLAYS
+    if manifest_file(gate) == "FINAL_RELEASE_MANIFEST.json":
+        require(web["tag"] == "foodexpress-web:final-v1-" + manifest["commit"][:12],
+                "Unexpected final tag")
+        overlays += ("compose.final-v1.yml",)
+    require(files == [str(PREVIEW_ROOT / name) for name in overlays], "Unexpected Compose overlays")
     mounts = {**MOUNTS, "/etc/nginx/conf.d/default.conf": PREVIEW_ROOT / "deploy/nginx/https.conf"}
     return _validate(containers, web["id"], gate, PREVIEW_ROOT, mounts)
 
@@ -87,8 +101,9 @@ def guard(service):
     reports = HostPath(ROOT / "reports")
     gate = json.loads((reports / "PUBLIC_SECURITY_GATE_04.json").read_text())
     containers = json.loads(command(["docker", "inspect", ids[0]]))
+    name = manifest_file(gate)
     if "releaseManifestSha256" in gate:
-        return validate_release(containers, (reports / "TEAM_PREVIEW_MANIFEST.json").read_bytes(), gate)
+        return validate_release(containers, (reports / name).read_bytes(), gate)
     return validate(containers, json.loads((reports / "v2-images.json").read_text()), gate)
 
 

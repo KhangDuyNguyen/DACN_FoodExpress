@@ -21,6 +21,7 @@ data class DriverReportsState(
     val history: List<DriverHistoryOrder> = emptyList(), val historyLoading: Boolean = false,
     val historyError: String? = null, val historyPage: Int = -1, val totalPages: Int = 0,
     val totalItems: Long? = null, val selectedEarning: DriverEarning? = null,
+    val receipt: ReceiptDto? = null, val receiptLoading: Boolean = false,
     val selectedHistory: DriverHistoryOrder? = null, val sessionExpired: Boolean = false, val accessDenied: Boolean = false,
 )
 fun DriverReportsState.forReportOwner(id: Long?): DriverReportsState = when {
@@ -38,6 +39,7 @@ class DriverReportsViewModel(private val source: DriverReportsSource, private va
     private var authenticated = false
     private var foreground = false
     private var visible = DriverReportsPage.NONE
+    private var receiptJob: Job? = null
     private var earningJob: Job? = null
     private var historyJob: Job? = null
     private var earningGeneration = 0L
@@ -82,13 +84,36 @@ class DriverReportsViewModel(private val source: DriverReportsSource, private va
     fun selectEarning(id: Long): Boolean {
         val item = state.value.earnings?.items?.find { it.orderId == id } ?: return false
         if (!canRead()) return false
-        mutableState.value = state.value.copy(selectedEarning = item); return true
+        mutableState.value = state.value.copy(selectedEarning = item, selectedHistory = null)
+        fetchReceipt(id, item.orderCode)
+        return true
     }
     fun selectHistoryOrder(id: Long): Boolean {
         val item = state.value.history.find { it.orderId == id } ?: return false
         if (!canRead()) return false
-        mutableState.value = state.value.copy(selectedHistory = item); return true
+        mutableState.value = state.value.copy(selectedHistory = item, selectedEarning = null)
+        fetchReceipt(id, item.orderCode)
+        return true
     }
+    private fun fetchReceipt(id: Long, code: String) {
+        val expectedOwner = owner
+        receiptJob?.cancel()
+        mutableState.value = state.value.copy(receipt = null, receiptLoading = true)
+        receiptJob = viewModelScope.launch {
+            val result = source.receipt(id)
+            ensureActive()
+            if (!canRead() || owner != expectedOwner) return@launch
+            when (result) {
+                ReportsResult.AuthRequired -> expire()
+                ReportsResult.Forbidden -> denyAccess()
+                is ReportsResult.Loaded -> mutableState.value = state.value.copy(
+                    receiptLoading = false,
+                    receipt = result.value.takeIf { it.orderId == id && it.orderCode == code })
+                is ReportsResult.Failed -> mutableState.value = state.value.copy(receiptLoading = false)
+            }
+        }
+    }
+
     fun invalidateAfterDelivery() {
         cancelReads()
         mutableState.value = state.value.copy(earnings = null, history = emptyList(), historyPage = -1,
@@ -166,6 +191,8 @@ class DriverReportsViewModel(private val source: DriverReportsSource, private va
             historySelected = state.value.historySelected, accessDenied = true)
     }
     private fun cancelReads() {
+        receiptJob?.cancel()
+        mutableState.value = state.value.copy(receiptLoading = false)
         earningGeneration++; historyGeneration++
         earningJob?.cancel(); historyJob?.cancel(); earningJob = null; historyJob = null
         mutableState.value = state.value.copy(earningsLoading = false, historyLoading = false)

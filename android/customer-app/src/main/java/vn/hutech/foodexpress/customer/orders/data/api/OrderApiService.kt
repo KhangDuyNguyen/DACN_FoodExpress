@@ -22,6 +22,7 @@ data class OrderSummary(
     val status: String = "",
     val totalAmount: Double = 0.0,
     val itemCount: Int = 0,
+    val restaurantLogoUrl: String? = null,
     val createdAt: String = "",
 )
 

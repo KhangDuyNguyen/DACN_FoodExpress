@@ -98,6 +98,42 @@ class DriverOrderDetailsApiIntegrationTest {
         assertTrue(item.path("menuItemId").isNull()); assertEquals("Snapshot meal",item.path("name").asText());
     }
 
+    @Test void comboIllustrationIsScopedAndDoesNotReplaceSnapshotOrCod() {
+        sql("INSERT INTO combos(id,restaurant_id,name,price,image_url) VALUES (501,91,'Updated combo',999999,'/qa/combo.webp')");
+        sql("UPDATE order_items SET combo_id=501 WHERE id=701");
+        var response = get(42,301);
+        assertEquals(200,response.getStatusCode().value());
+        var details = response.getBody();
+        assertNotNull(details);
+        var item = details.at("/items/0");
+        assertEquals("/qa/combo.webp",item.path("imageUrl").asText());
+        assertTrue(item.path("menuItemId").isNull());
+        assertEquals("Snapshot meal",item.path("name").asText());
+        assertEquals(47000,item.path("unitPrice").asInt());
+        assertEquals(2,item.path("quantity").asInt());
+        assertEquals(2,item.path("options").size());
+        assertEquals(99000,details.at("/payment/amountToCollect").asInt());
+        sql("DELETE FROM combos WHERE id=501");
+        item = get(42,301).getBody().at("/items/0");
+        assertTrue(item.path("imageUrl").isNull());
+        assertEquals(94000,item.path("lineTotal").asInt());
+    }
+
+    @Test void unrelatedRestaurantImagesAreNotUsedEvenForInconsistentReferences() {
+        sql("INSERT INTO restaurants(id,merchant_id,name,address,lat,lng) SELECT 92,merchant_id,'Second shop',address,lat,lng FROM restaurants WHERE id=91");
+        sql("INSERT INTO combos(id,restaurant_id,name,price,image_url) VALUES (502,92,'Other combo',50000,'/qa/other-combo.webp')");
+        sql("INSERT INTO menu_categories(id,restaurant_id,name) VALUES(92,92,'Other category')");
+        sql("INSERT INTO menu_items(id,category_id,name,price,image_url) VALUES(102,92,'Other meal',99000,'/qa/other-meal.webp')");
+        sql("UPDATE order_items SET combo_id=502 WHERE id=701");
+        sql("UPDATE order_items SET menu_item_id=102 WHERE id=702");
+        var details = get(42,301).getBody();
+        assertNotNull(details);
+        assertEquals(2,details.path("items").size());
+        assertTrue(details.at("/items/0/imageUrl").isNull());
+        assertTrue(details.at("/items/1/imageUrl").isNull());
+        assertEquals("Second snapshot",details.at("/items/1/name").asText());
+    }
+
     @Test void onlineRefundAndMismatchFixtures() {
         for (String method : List.of("MOMO", "VNPAY")) {
             sql("DELETE FROM refunds"); sql("DELETE FROM payments");

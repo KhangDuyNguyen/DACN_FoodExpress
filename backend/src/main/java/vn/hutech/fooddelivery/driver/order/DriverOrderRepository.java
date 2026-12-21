@@ -38,15 +38,34 @@ public class DriverOrderRepository {
     public List<DriverOrderHistoryItem> findDeliveredHistory(long driverId, int limit, long offset) {
         return jdbc.query("""
                 SELECT o.id, o.code, r.id AS restaurant_id, r.name AS restaurant_name, o.status,
-                       UNIX_TIMESTAMP(o.delivered_at) AS delivered_at_epoch
+                       UNIX_TIMESTAMP(o.delivered_at) AS delivered_at_epoch, r.logo_url, e.amount + e.bonus AS income
                 FROM orders o JOIN restaurants r ON r.id = o.restaurant_id
+                LEFT JOIN driver_earnings e ON e.order_id = o.id AND e.driver_id = o.driver_id
                 WHERE o.driver_id = :driverId AND o.status = 'DELIVERED'
                 ORDER BY o.delivered_at DESC, o.id DESC
                 LIMIT :limit OFFSET :offset
                 """, Map.of("driverId", driverId, "limit", limit, "offset", offset), (rs, i) ->
                 new DriverOrderHistoryItem(rs.getLong("id"), rs.getString("code"), rs.getLong("restaurant_id"),
                         rs.getString("restaurant_name"), rs.getString("status"),
-                        DriverReadTime.vietnamTime(rs, "delivered_at_epoch")));
+                        DriverReadTime.vietnamTime(rs, "delivered_at_epoch"),
+                        rs.getString("logo_url"), rs.getBigDecimal("income")));
+    }
+
+    Optional<DeliveredReceipt> findReceipt(long driverId, long orderId) {
+        return jdbc.query("""
+                SELECT o.id, o.code, r.name, r.logo_url, UNIX_TIMESTAMP(o.delivered_at) AS delivered,
+                       o.subtotal, o.delivery_fee, o.discount_amount, o.total_amount, o.payment_method,
+                       e.amount, e.bonus, UNIX_TIMESTAMP(e.created_at) AS earned
+                FROM orders o JOIN restaurants r ON r.id = o.restaurant_id
+                LEFT JOIN driver_earnings e ON e.order_id = o.id AND e.driver_id = o.driver_id
+                WHERE o.driver_id = :driver AND o.id = :id AND o.status = 'DELIVERED'
+                """, Map.of("driver", driverId, "id", orderId), (rs, i) -> new DeliveredReceipt(
+                        rs.getLong("id"), rs.getString("code"), rs.getString("name"), rs.getString("logo_url"),
+                        DriverReadTime.vietnamTime(rs, "delivered"), rs.getBigDecimal("subtotal"),
+                        rs.getBigDecimal("delivery_fee"), rs.getBigDecimal("discount_amount"),
+                        rs.getBigDecimal("total_amount"), rs.getString("payment_method"),
+                        rs.getBigDecimal("amount"), rs.getBigDecimal("bonus"),
+                        DriverReadTime.vietnamTime(rs, "earned"), List.of())).stream().findFirst();
     }
 
     List<DriverCurrentOrderResponse.CurrentOrder> findCurrentOrders(long driverId) {
@@ -103,11 +122,17 @@ public class DriverOrderRepository {
     List<DriverOrderDetailsResponse.Item> findDetailsItems(long orderId) {
         var rows = new LinkedHashMap<Long, DriverOrderDetailsResponse.Item>();
         jdbc.query("""
-                SELECT i.id, i.menu_item_id, i.item_name, i.quantity, i.unit_price, i.note, m.image_url,
+                SELECT i.id, i.menu_item_id, i.item_name, i.quantity, i.unit_price, i.note,
+                       CASE WHEN i.menu_item_id IS NULL THEN c.image_url
+                            WHEN i.combo_id IS NULL AND mc.id IS NOT NULL THEN m.image_url
+                       END AS image_url,
                        io.id AS option_row_id, io.option_name, io.extra_price
                 FROM order_items i
+                JOIN orders o ON o.id = i.order_id
                 LEFT JOIN order_item_options io ON io.order_item_id = i.id
                 LEFT JOIN menu_items m ON m.id = i.menu_item_id
+                LEFT JOIN menu_categories mc ON mc.id = m.category_id AND mc.restaurant_id = o.restaurant_id
+                LEFT JOIN combos c ON c.id = i.combo_id AND c.restaurant_id = o.restaurant_id
                 WHERE i.order_id = :orderId ORDER BY i.id, io.id
                 """, Map.of("orderId", orderId), (org.springframework.jdbc.core.RowCallbackHandler) rs -> {
             long id = rs.getLong("id");

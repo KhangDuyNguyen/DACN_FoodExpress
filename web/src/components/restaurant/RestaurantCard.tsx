@@ -8,14 +8,20 @@ export default function RestaurantCard({ restaurant: r }: { restaurant: Restaura
   const { front } = restaurantArt(r.logoUrl)
   return <Link to={'/restaurants/' + r.id} className="fe-restaurant fe-card">
     <span className="fe-photo">
-      <img src={front} alt="" className={open ? '' : 'opacity-50'} />
+      <img key={front} src={front}
+        onError={e => { e.currentTarget.hidden = true }}
+        onLoad={e => { e.currentTarget.hidden = false }}
+        alt="" className={open ? '' : 'opacity-50'} />
       <span className={'fe-status' + (open ? ' is-open' : '')}>
         {open ? 'Đang mở' : r.openStatus === 'TEMP_CLOSED' ? 'Tạm đóng cửa' : 'Quán đóng cửa'}
       </span>
     </span>
     <div className="fe-info-shop">
       <div className="fe-shop-title">
-        {r.logoUrl && <img src={r.logoUrl} alt="" />}
+        {r.logoUrl && <img key={r.logoUrl} src={r.logoUrl}
+          onError={e => { e.currentTarget.hidden = true }}
+          onLoad={e => { e.currentTarget.hidden = false }}
+          alt="" />}
         <div><h3>{r.name}</h3><p>{r.cuisineName}</p></div>
       </div>
       <div className="fe-stats">

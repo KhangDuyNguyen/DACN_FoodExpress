@@ -51,6 +51,7 @@ data class PriceBreakdown(
     val estimatedMinutesHigh: Int? = null,
     val etaMethod: String? = null,
     val etaMethodLabel: String? = null,
+    val checkoutKey: String? = null,
 )
 
 class CreateOrderRequest(
@@ -93,7 +94,11 @@ interface CheckoutApi {
     suspend fun preview(@Header("Authorization") authorization: String, @Body body: PreviewRequest): PriceBreakdown
 
     @POST("orders")
-    suspend fun createOrder(@Header("Authorization") authorization: String, @Body body: CreateOrderRequest): CreatedOrder
+    suspend fun createOrder(
+        @Header("Authorization") authorization: String,
+        @Body body: CreateOrderRequest,
+        @Header("Idempotency-Key") checkoutKey: String? = null,
+    ): CreatedOrder
 }
 
 @Module

@@ -21,7 +21,7 @@ public record DriverOrderDetailsResponse(long orderId, String orderStatus, Local
                           @Schema(allowableValues = {"COLLECT_CASH", "NO_COLLECTION", "UNCONFIRMED"}) String collectionStatus,
                           @Schema(types = {"number", "null"}, nullable = true) BigDecimal amountToCollect) {}
 
-    /** unitPrice already includes every selected option; imageUrl is current Menu illustration only. */
+    /** unitPrice already includes every selected option; imageUrl is a current menu or combo illustration from the same restaurant, if available. */
     @Schema(name = "DriverOrderFoodItem", requiredProperties = {"orderItemId", "menuItemId", "name", "quantity", "unitPrice",
             "lineTotal", "imageUrl", "note", "options"})
     public record Item(long orderItemId, @Schema(types = {"integer", "null"}, nullable = true) Long menuItemId,
