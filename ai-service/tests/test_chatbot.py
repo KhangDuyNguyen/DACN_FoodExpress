@@ -155,7 +155,7 @@ def test_chat_rejects_blank_message():
 def test_chat_llm_mode_filters_hallucinated_ids_and_hides_api_key(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ):
-    secret_key = "AIzaTestSecretKeyShouldNeverLeak999"
+    secret_key = "fixture-for-redaction-only"
     monkeypatch.setenv("LLM_API_KEY", secret_key)
     monkeypatch.setenv("LLM_PROVIDER", "gemini")
 
@@ -423,6 +423,11 @@ def test_chat_claude_older_haiku_gets_no_effort(monkeypatch: pytest.MonkeyPatch)
 def test_chat_claude_haiku_5_5_sends_effort_but_no_fallbacks(monkeypatch: pytest.MonkeyPatch):
     # Haiku khong co server-side fallback: khong gui tham so fallbacks (va header beta cua no).
     _use_claude(monkeypatch, LLM_MODEL="claude-haiku-5-5")
+    # Sau khi gop voi nhanh cua An: claude-haiku-5-5 mac dinh di duong HTTP co kiem chung (_call_anthropic_guarded).
+    # Test nay kiem tra tham so cua duong SDK nen ep dispatcher dung SDK.
+    monkeypatch.setattr(
+        chatbot, "_call_anthropic_guarded", lambda settings, req, subject=None: chatbot._call_anthropic_sdk(settings, req)
+    )
     captured = _install_fake_claude(monkeypatch, _claude_response('{"reply":"Ok","suggestedItemIds":[]}'))
 
     res = client.post("/chat", json={"message": "Gợi ý món trưa", "menuItems": _sample_menu()})

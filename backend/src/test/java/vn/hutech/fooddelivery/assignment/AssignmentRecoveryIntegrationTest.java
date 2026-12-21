@@ -64,7 +64,7 @@ import static org.mockito.Mockito.doThrow;
 class AssignmentRecoveryIntegrationTest {
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 11, 5, 12, 0);
     @Container @ServiceConnection
-    static MySQLContainer<?> mysql = new MySQLContainer<>("mysql:8.4");
+    static MySQLContainer<?> mysql = new vn.hutech.fooddelivery.deploy.DeployTestMySql();
 
     @Autowired NamedParameterJdbcTemplate jdbc;
     @Autowired DataSource dataSource;
@@ -516,6 +516,52 @@ class AssignmentRecoveryIntegrationTest {
             System.out.printf("MYSQL_RECOVERY_RACE %s connections=%s isolation=%s offered=%d%n",
                     race, connections, isolations, offeredCount());
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"PREPARING", "READY_FOR_PICKUP"})
+    void scheduledExpiryActuallyReassignsWhileMerchantProgressIsPreserved(String state) {
+        driver(7); driver(8);
+        // State/expired offer are input fixtures in this disposable container, not the target operation.
+        jdbc.update("UPDATE orders SET status=:state WHERE id=301", Map.of("state", state));
+        offer(401, 301, 7, "OFFERED", NOW);
+        schedulerContext(recovery).run(context -> {
+            awaitDatabase(() -> "EXPIRED".equals(offerStatus(401)) && offeredCount()==1);
+            assertEquals(8L, jdbc.queryForObject("SELECT driver_id FROM order_assignments WHERE status='OFFERED'", Map.of(), Long.class));
+            assertEquals(state, orderRow(301).get("status"));
+            assertEquals(null, orderRow(301).get("driver_id"));
+            assertEquals(1, context.getBeansOfType(AssignmentScheduler.class).size());
+        });
+    }
+
+    @Test
+    void scheduledRecoverySurvivesNoCandidateAndSchedulerContextRestart() {
+        jdbc.update("UPDATE orders SET status='READY_FOR_PICKUP' WHERE id=301", Map.of());
+        schedulerContext(recovery).run(context -> {
+            org.mockito.Mockito.verify(assignments, org.mockito.Mockito.timeout(5000).atLeastOnce()).createOffer(301);
+            assertEquals(0, offeredCount());
+        });
+        // Keep database/repositories; a fresh recovery instance starts with fresh scan cursors.
+        driver(7);
+        schedulerContext(worker(50)).run(context -> awaitDatabase(() -> offeredCount()==1));
+        assertEquals(1, offeredCount());
+        assertEquals("READY_FOR_PICKUP", orderRow(301).get("status"));
+    }
+
+    private org.springframework.boot.test.context.runner.ApplicationContextRunner schedulerContext(AssignmentRecoveryService service) {
+        return new org.springframework.boot.test.context.runner.ApplicationContextRunner()
+                .withUserConfiguration(AssignmentSchedulingConfiguration.class)
+                .withBean(AssignmentRecoveryService.class, () -> service)
+                // Short timer delays belong only to this test; production remains 5s/30s, offer TTL30s.
+                .withPropertyValues("app.assignment.scheduling.enabled=true",
+                        "app.assignment.scheduling.expire-delay-ms=50", "app.assignment.scheduling.recovery-delay-ms=50",
+                        "app.assignment.scheduling.expire-initial-delay-ms=0", "app.assignment.scheduling.recovery-initial-delay-ms=0");
+    }
+
+    private void awaitDatabase(java.util.function.BooleanSupplier condition) throws InterruptedException {
+        long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(8);
+        while(!condition.getAsBoolean() && System.nanoTime()<deadline) Thread.sleep(20);
+        assertTrue(condition.getAsBoolean(), "Real scheduled work did not reach the expected committed database state");
     }
 
     private void user(long id, String role) {

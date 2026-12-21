@@ -39,13 +39,15 @@ jobs:
       # (-Dfollowup.network=true): giu het connection hoac tam dung container MySQL, roi doi toi da
       # 4-5 giay de quyen WebSocket bi thu hoi. Profile nay can gioi han thoi gian ket noi DB
       # (mac dinh Hikari cho 30 giay), loai tru voi test o profile mac dinh (do dung 30 giay).
+      # Socket timeout is per read, not a deadline for the entire transaction.
+      # Leave room for connection acquisition, TLS I/O and cleanup within the same 4s assertion.
       - name: Test STOMP tracking, profile mang gioi han
         run: >-
           ./mvnw -B -ntp surefire:test -Dtest=TrackingStompFollowUpTest -Dfollowup.network=true
           -Dspring.datasource.hikari.connection-timeout=1000
           -Dspring.datasource.hikari.validation-timeout=500
           -Dspring.datasource.hikari.data-source-properties.connectTimeout=1000
-          -Dspring.datasource.hikari.data-source-properties.socketTimeout=2000
+          -Dspring.datasource.hikari.data-source-properties.socketTimeout=1250
       - name: Luu bao cao test khi loi
         if: failure()
         uses: actions/upload-artifact@v4
@@ -86,6 +88,7 @@ jobs:
     env:
       # Khong goi LLM that trong CI
       LLM_PROVIDER: mock
+      CHAT_POLICY: test
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

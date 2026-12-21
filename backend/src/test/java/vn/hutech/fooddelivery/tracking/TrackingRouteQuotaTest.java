@@ -19,7 +19,7 @@ class TrackingRouteQuotaTest {
     private static final Instant NOW = Instant.parse("2026-11-25T12:00:00Z");
     private static final VietmapRoutingClient.RouteData ROUTE =
             new VietmapRoutingClient.RouteData(null, 1, 1, null, NOW);
-    private final TrackingRouteQuota quota = new TrackingRouteQuota();
+    private final TrackingRouteQuota quota = new TrackingRouteQuota(new TestRouteBudget());
 
     @Test
     void tenSuccessfulCallsAreAllowedAndEleventhNeverInvokesProvider() {
@@ -87,6 +87,52 @@ class TrackingRouteQuotaTest {
     }
 
     @Test
+    void fifthWaiterNeverEntersTheProviderOrDebitsAgain() throws Exception {
+        var started = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var requests = new AtomicInteger();
+        try (var threads = Executors.newVirtualThreadPerTaskExecutor()) {
+            var leader = threads.submit(() -> quota.execute(scope(1, 1), NOW, () -> {
+                requests.incrementAndGet();
+                started.countDown();
+                return hold(release);
+            }));
+            var waiters = new ArrayList<java.util.concurrent.Future<VietmapRoutingClient.RouteData>>();
+            try {
+                assertThat(started.await(2, TimeUnit.SECONDS)).isTrue();
+                for (int i = 0; i < 4; i++) {
+                    waiters.add(threads.submit(() -> quota.execute(scope(1, 1), NOW, () -> {
+                        throw new AssertionError("duplicate request");
+                    })));
+                }
+                await().atMost(2, TimeUnit.SECONDS).until(() -> quota.joinedCount() == 4);
+                limited(scope(1, 1), NOW);
+            } finally {
+                release.countDown();
+            }
+            assertThat(leader.get()).isSameAs(ROUTE);
+            for (var waiter : waiters) assertThat(waiter.get()).isSameAs(ROUTE);
+            assertThat(requests.get()).isOne();
+            for (int i = 1; i < 10; i++) run(scope(1, 1), NOW.plusSeconds(15L * i));
+            limited(scope(1, 1), NOW.plusSeconds(150));
+        }
+    }
+
+    @Test
+    void absentDatabaseDoesNotInvokeProviderOrExposeDriverException() throws Exception {
+        var unavailable = org.mockito.Mockito.mock(javax.sql.DataSource.class);
+        org.mockito.Mockito.when(unavailable.getConnection()).thenThrow(new java.sql.SQLException("fixture outage"));
+        var guarded = new TrackingRouteQuota(new RoutingBudgetService(unavailable));
+        assertThatThrownBy(() -> guarded.execute(scope(1, 1), NOW, () -> {
+            throw new AssertionError("unavailable database reached upstream");
+        })).isInstanceOfSatisfying(TrackingRouteException.class, error -> {
+            assertThat(error.reason).isEqualTo(ROUTE_UNAVAILABLE);
+            assertThat(error.getMessage()).doesNotContain("fixture outage");
+            assertThat(error.getCause()).isNull();
+        });
+    }
+
+    @Test
     void limitsAccountAndDailyConsumptionAndResetsAtVietnamMidnight() {
         var closeOfDay = Instant.parse("2026-11-25T16:59:59Z");
         for (int i = 1; i <= 15; i++) {
@@ -123,6 +169,19 @@ class TrackingRouteQuotaTest {
             }
             run(scope(5, 5), NOW);
         }
+    }
+
+    @Test
+    void temporaryCooldownMetadataDoesNotConsumeBudgetAndExhaustionIsDistinct() {
+        run(scope(91, 91), NOW);
+        assertThatThrownBy(() -> run(scope(91, 91), NOW.plusSeconds(1)))
+                .isInstanceOfSatisfying(TrackingRouteException.class, error -> {
+                    assertThat(error.exhausted).isFalse();
+                    assertThat(error.retryAfterSeconds).isEqualTo(14);
+                });
+        for (int i = 1; i < 10; i++) run(scope(91, 91), NOW.plusSeconds(15L * i));
+        assertThatThrownBy(() -> run(scope(91, 91), NOW.plusSeconds(150)))
+                .isInstanceOfSatisfying(TrackingRouteException.class, error -> assertThat(error.exhausted).isTrue());
     }
 
     private static VietmapRoutingClient.RouteData hold(CountDownLatch release) {

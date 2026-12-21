@@ -23,3 +23,15 @@ export function safeRedirect(redirect: string | null): string | null {
   }
   return redirect
 }
+
+// Only return to known routes belonging to the authenticated role.
+export function loginDestination(role: Role, redirect: string | null): string {
+  const fallback = homePathForRole(role)
+  const path = safeRedirect(redirect)
+  if (!path || /[\\\u0000-\u001f]/.test(path)) return fallback
+  const route = path.split(/[?#]/)[0].replace(/\/$/, '') || '/'
+  if (role === 'ADMIN' && /^\/admin(\/(vouchers|merchants-approval|driver-monitoring|drivers-approval|support|users|orders|delivery-fees))?$/.test(route)) return path
+  if (role === 'MERCHANT' && /^\/merchant(\/(branch|orders|notifications|menu|settings|vouchers|revenue|top-dishes|support|reviews))?$/.test(route)) return path
+  if (role === 'CUSTOMER' && /^\/(restaurants(\/\d+)?|cart|checkout|orders(\/\d+(\/success)?)?|notifications|payment\/(vnpay|momo)-return|profile(\/addresses)?|support)?$/.test(route)) return path
+  return fallback
+}

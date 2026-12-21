@@ -51,6 +51,7 @@ data class PriceBreakdown(
     val estimatedMinutesHigh: Int? = null,
     val etaMethod: String? = null,
     val etaMethodLabel: String? = null,
+    val checkoutKey: String? = null,
 )
 
 class CreateOrderRequest(
@@ -73,7 +74,16 @@ data class CreatedOrder(
     val paymentUrl: String? = null,
 )
 
+data class LookupPoint(val lat: Double, val lng: Double)
+data class AddressSuggestion(val addressLine: String?)
+
 interface CheckoutApi {
+    @POST("users/me/addresses/reverse-geocode")
+    suspend fun suggestAddress(
+        @Header("Authorization") authorization: String,
+        @Body point: LookupPoint,
+    ): AddressSuggestion
+
     @GET("users/me/addresses")
     suspend fun addresses(@Header("Authorization") authorization: String): List<Address>
 
@@ -84,7 +94,11 @@ interface CheckoutApi {
     suspend fun preview(@Header("Authorization") authorization: String, @Body body: PreviewRequest): PriceBreakdown
 
     @POST("orders")
-    suspend fun createOrder(@Header("Authorization") authorization: String, @Body body: CreateOrderRequest): CreatedOrder
+    suspend fun createOrder(
+        @Header("Authorization") authorization: String,
+        @Body body: CreateOrderRequest,
+        @Header("Idempotency-Key") checkoutKey: String? = null,
+    ): CreatedOrder
 }
 
 @Module

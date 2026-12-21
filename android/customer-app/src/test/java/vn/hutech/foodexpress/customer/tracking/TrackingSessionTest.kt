@@ -77,6 +77,9 @@ class TrackingSessionTest {
 
         orderId.value = 42L
         firstSocket.closed.await()
+        val nextRequest = transport.requests.receive()
+        assertEquals(42L, nextRequest.orderId)
+        nextRequest.respond(null)
         val secondSocket = transport.sockets.receive()
         assertEquals(42L, secondSocket.orderId)
         val nextOrder = state.first { it.orderId == 42L }
@@ -165,9 +168,93 @@ class TrackingSessionTest {
         assertEquals("https://example.test:8443/ws", trackingSocketEndpoint(apiUrl).toString())
     }
 
-    private fun exercise(test: suspend Scenario.() -> Unit) = runBlocking {
+    @Test
+    fun orderNotificationRefreshesServerStateWithoutGuessingTheStatus() = exercise {
+        val (socket, refresh) = connect()
+        refresh.respond(firstPoint)
+        state.first { it.status == "DELIVERING" }
+        socket.events.send(TrackingSocketEvent.OrderChanged)
+        val next = transport.requests.receive()
+        assertEquals("DELIVERING", state.value.status)
+        next.result.complete(TrackingSnapshot(17L, "ORDER-17", "DELIVERED", firstPoint, destination))
+        assertEquals("DELIVERED", state.first { it.status == "DELIVERED" }.status)
+        socket.closed.await()
+        assertNull(state.value.latestLocation)
+        assertEquals(TrackingConnection.Idle, state.value.connection)
+    }
+
+    @Test
+    fun terminalSnapshotClosesSocketAndIgnoresLaterEvents() = exercise {
+        val (socket, refresh) = connect()
+        refresh.respond(firstPoint, destination)
+        state.first { it.latestLocation == firstPoint }
+        socket.events.send(TrackingSocketEvent.OrderChanged)
+        transport.requests.receive().result.complete(TrackingSnapshot(17L, "ORDER-17", "CANCELLED", secondPoint, destination))
+        socket.closed.await()
+        socket.send(secondPoint)
+        kotlinx.coroutines.delay(20)
+        assertEquals("CANCELLED", state.value.status)
+        assertNull(state.value.latestLocation)
+        assertEquals(TrackingConnection.Idle, state.value.connection)
+        assertTrue(transport.sockets.tryReceive().isFailure)
+        assertTrue(transport.requests.tryReceive().isFailure)
+    }
+
+    @Test
+    fun pointAgesEvenWhenConnected() = exercise {
+        assertEquals(1_000L, firstPoint.remainingFreshMs(recordedAt.plusSeconds(59)))
+        assertEquals(0L, firstPoint.remainingFreshMs(recordedAt.plusSeconds(60)))
+        val (_, refresh) = connect()
+        refresh.respond(firstPoint.copy(recordedAt = LocalDateTime.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh")).minusSeconds(61)))
+        assertEquals(TrackingConnection.Connected, state.first { it.expiredFix }.connection)
+    }
+
+    @Test
+    fun quietSocketReconcilesMissedDeliveryOnceAndCloses() = exercise(quietMillis = 60) {
+        val (socket, refresh) = connect()
+        refresh.respond(null)
+        state.first { it.status == "DELIVERING" }
+        val pending = transport.requests.receive()
+        kotlinx.coroutines.delay(150)
+        assertTrue(transport.requests.tryReceive().isFailure)
+        pending.result.complete(TrackingSnapshot(17L, "ORDER-17", "DELIVERED", firstPoint, destination))
+        socket.closed.await()
+        state.first { it.status == "DELIVERED" }
+        kotlinx.coroutines.delay(130)
+        assertNull(state.value.latestLocation)
+        assertTrue(transport.requests.tryReceive().isFailure)
+        assertTrue(transport.sockets.tryReceive().isFailure)
+    }
+
+    @Test
+    fun quietSocketCanRecoverAfterLostCancelAndFailedSnapshot() = exercise(quietMillis = 60) {
+        val (socket, refresh) = connect()
+        refresh.respond(null)
+        state.first { it.status == "DELIVERING" }
+        transport.requests.receive().result.completeExceptionally(java.io.IOException())
+        state.first { it.problem == TrackingProblem.Unavailable }
+        transport.requests.receive().result.complete(TrackingSnapshot(17L, "ORDER-17", "CANCELLED", null, null))
+        socket.closed.await()
+        state.first { it.status == "CANCELLED" }
+        assertEquals(TrackingConnection.Idle, state.value.connection)
+    }
+
+    @Test
+    fun openingDeliveredOrderNeverSubscribes() = exercise {
+        val request = transport.requests.receive()
+        request.result.complete(TrackingSnapshot(17L, "ORDER-17", "DELIVERED", firstPoint, destination))
+        val done = state.first { it.status == "DELIVERED" }
+        assertEquals("ORDER-17", done.orderCode)
+        assertEquals(TrackingConnection.Idle, done.connection)
+        assertNull(done.latestLocation)
+        assertTrue(!done.isWaitingForLocation)
+        assertTrue(transport.sockets.tryReceive().isFailure)
+        assertTrue(transport.requests.tryReceive().isFailure)
+    }
+
+    private fun exercise(quietMillis: Long = 30_000, test: suspend Scenario.() -> Unit) = runBlocking {
         withTimeout(5_000) {
-            val scenario = Scenario(this)
+            val scenario = Scenario(this, quietMillis)
             try {
                 scenario.test()
             } finally {
@@ -176,14 +263,14 @@ class TrackingSessionTest {
         }
     }
 
-    private class Scenario(scope: CoroutineScope) {
+    private class Scenario(scope: CoroutineScope, quietMillis: Long) {
         val transport = FakeTransport()
         val orderId = MutableStateFlow<Long?>(17L)
         val token = MutableStateFlow<String?>("token")
         val state = MutableStateFlow(OrderTrackingState())
         val updates = MutableStateFlow<TrackingSessionUpdate?>(null)
         val observation = scope.launch {
-            TrackingSession(transport, retryDelayMillis = 1).observe(orderId, token).collect { update ->
+            TrackingSession(transport, retryDelayMillis = 1, quietMillis = quietMillis).observe(orderId, token).collect { update ->
                 update.forSelection(orderId.value, token.value)?.let {
                     updates.value = update
                     state.value = it
@@ -192,9 +279,12 @@ class TrackingSessionTest {
         }
 
         suspend fun connect(): Pair<FakeSocket, RestRequest> {
+            val first = transport.requests.receive()
+            assertEquals(17L, first.orderId)
+            assertTrue(transport.sockets.tryReceive().isFailure)
+            first.result.complete(TrackingSnapshot(17L, "INITIAL", "PLACED", null, null))
             val socket = transport.sockets.receive()
             assertEquals(17L, socket.orderId)
-            assertEquals(17L, transport.requests.receive().orderId)
             socket.events.send(TrackingSocketEvent.Connected)
             return socket to transport.requests.receive()
         }

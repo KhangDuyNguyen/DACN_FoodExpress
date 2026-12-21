@@ -28,6 +28,8 @@ const RestaurantList = lazy(() => import('./pages/customer/RestaurantList'))
 const PaymentReturn = lazy(() => import('./pages/customer/PaymentReturn'))
 
 // Quản trị viên (Admin - Sầm Xuân Điệp)
+import MonitorRoute from './pages/admin/MonitorRoute'
+const DriverMonitor = lazy(() => import('./pages/admin/DriverMonitor'))
 const AdminDriverApprovalPage = lazy(() => import('./pages/admin/AdminDriverApprovalPage'))
 const AdminMerchantApprovalPage = lazy(() => import('./pages/admin/AdminMerchantApprovalPage'))
 const AdminOverviewPage = lazy(() => import('./pages/admin/AdminOverviewPage'))
@@ -106,6 +108,7 @@ export default function App() {
           <Route index element={<AdminOverviewPage />} />
           <Route path="vouchers" element={<AdminVoucherPage />} />
           <Route path="merchants-approval" element={<AdminMerchantApprovalPage />} />
+          <Route path="driver-monitoring" element={<MonitorRoute><DriverMonitor /></MonitorRoute>} />
           <Route path="drivers-approval" element={<AdminDriverApprovalPage />} />
           <Route path="support" element={<AdminSupportPage />} />
           <Route path="users" element={<AdminUsersPage />} />

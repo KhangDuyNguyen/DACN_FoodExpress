@@ -43,17 +43,22 @@ data class CheckoutUiState(
     val placing: Boolean = false,
     val error: String? = null,
     val placed: CreatedOrder? = null,
+    val confirmationUnknown: Boolean = false,
     val needLogin: Boolean = false,
 ) {
     val selectedAddress: Address? get() = addresses.firstOrNull { it.id == selectedAddressId }
 
-    /** Ly do chua bam dat hang duoc (null la duoc). */
+    val locked: Boolean get() = placing || placed != null || confirmationUnknown
     val blocker: String?
-        get() = checkoutBlocker(cart) ?: when {
-            selectedAddress == null -> "Chọn địa chỉ giao hàng"
-            price == null -> "Đang tính phí giao hàng"
-            else -> null
+        get() = when {
+            confirmationUnknown -> "Chưa nhận được xác nhận. Kiểm tra lịch sử đơn trước khi đặt lại."
+            selectedAddress == null -> checkoutBlocker(cart) ?: "Chọn địa chỉ giao hàng"
+            pricing -> "Đang tính phí giao hàng"
+            price == null -> "Chưa tính được phí giao hàng"
+            price.subtotal != cart?.subtotal -> "Giỏ hàng đã thay đổi. Hãy tải lại."
+            else -> checkoutBlocker(cart)
         }
+    val canSubmit: Boolean get() = !locked && !loading && !needLogin && blocker == null
 }
 
 @HiltViewModel
@@ -65,12 +70,15 @@ class CheckoutViewModel @Inject constructor(
     private val _state = MutableStateFlow(CheckoutUiState())
     val state: StateFlow<CheckoutUiState> = _state.asStateFlow()
     private var previewJob: Job? = null
+    private var loadJob: Job? = null
 
     init { load() }
 
     fun load() {
-        _state.value = _state.value.copy(loading = true, error = null)
-        viewModelScope.launch {
+        if (_state.value.locked || loadJob?.isActive == true) return
+        previewJob?.cancel()
+        _state.value = _state.value.copy(loading = true, price = null, pricing = false, error = null)
+        loadJob = viewModelScope.launch {
             val cart = when (val outcome = cartRepository.refresh()) {
                 is CartOutcome.Done -> outcome.cart
                 CartOutcome.NeedLogin -> return@launch needLogin()
@@ -95,27 +103,34 @@ class CheckoutViewModel @Inject constructor(
     }
 
     fun selectAddress(id: Long) {
+        if (_state.value.locked || id == _state.value.selectedAddressId) return
         _state.value = _state.value.copy(selectedAddressId = id)
         refreshPrice()
     }
 
-    fun selectPayment(method: PaymentMethod) { _state.value = _state.value.copy(paymentMethod = method) }
-    fun setNote(note: String) { _state.value = _state.value.copy(note = note.take(300)) }
-    fun setVoucherInput(input: String) { _state.value = _state.value.copy(voucherInput = input, voucherError = null) }
+    fun selectPayment(method: PaymentMethod) { if (!_state.value.locked) _state.value = _state.value.copy(paymentMethod = method) }
+    fun setNote(note: String) { if (!_state.value.locked) _state.value = _state.value.copy(note = note.take(255)) }
+    fun setVoucherInput(input: String) {
+        if (!_state.value.locked && !_state.value.pricing) {
+            _state.value = _state.value.copy(voucherInput = input.take(30), voucherError = null)
+        }
+    }
 
     fun applyVoucher() = refreshPrice(normalizeVoucher(_state.value.voucherInput))
 
     fun removeVoucher() {
+        if (_state.value.locked) return
         _state.value = _state.value.copy(appliedVoucher = null, voucherInput = "", voucherError = null)
         refreshPrice(null)
     }
 
     /** Hoi server bang gia theo dia chi dang chon (va ma giam gia neu co). */
     private fun refreshPrice(voucher: String? = _state.value.appliedVoucher) {
+        if (_state.value.locked || _state.value.loading) return
         val address = _state.value.selectedAddress ?: return
         val bearer = session.bearer() ?: return needLogin()
         previewJob?.cancel()
-        _state.value = _state.value.copy(pricing = true)
+        _state.value = _state.value.copy(pricing = true, price = null, error = null)
         previewJob = viewModelScope.launch {
             try {
                 val price = api.preview(bearer, PreviewRequest(address.lat, address.lng, voucher))
@@ -136,27 +151,53 @@ class CheckoutViewModel @Inject constructor(
     fun placeOrder() {
         val current = _state.value
         val address = current.selectedAddress
-        if (current.placing || current.blocker != null || address == null) return
+        if (!current.canSubmit || address == null) return
         val bearer = session.bearer() ?: return needLogin()
         _state.value = current.copy(placing = true, error = null)
         viewModelScope.launch {
             try {
+                // Another device may have changed the shared cart since the price preview.
+                when (val refreshed = cartRepository.refresh()) {
+                    CartOutcome.NeedLogin -> return@launch needLogin()
+                    is CartOutcome.Failed -> {
+                        _state.value = current.copy(error = refreshed.message)
+                        return@launch
+                    }
+                    is CartOutcome.Done -> if (refreshed.cart != current.cart) {
+                        _state.value = current.copy(
+                            cart = refreshed.cart, price = null,
+                            error = "Giỏ hàng đã thay đổi. Hãy kiểm tra lại trước khi đặt.",
+                        )
+                        if (!refreshed.cart.isEmpty) refreshPrice()
+                        return@launch
+                    }
+                }
                 val order = api.createOrder(
                     bearer, buildOrderRequest(address, current.note, current.appliedVoucher, current.paymentMethod),
+                    current.price?.checkoutKey?.takeIf { current.paymentMethod == PaymentMethod.COD },
                 )
+                check(order.id > 0)
                 cartRepository.markOrdered()
                 _state.value = _state.value.copy(placing = false, placed = order)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
                 if (error.httpStatus() == 401) return@launch needLogin().also { session.onUnauthorized(bearer) }
-                _state.value = _state.value.copy(placing = false, error = error.userMessage("Đặt hàng không thành công"))
+                // A lost response does not prove that the server rolled back the order.
+                val status = error.httpStatus()
+                val unknown = status == null || status >= 500 || status == 408
+                _state.value = _state.value.copy(
+                    placing = false,
+                    confirmationUnknown = unknown,
+                    // The persistent blocker directs customers to order history when the outcome is unknown.
+                    error = if (unknown) null else error.userMessage("Đặt hàng không thành công"),
+                )
             }
         }
     }
 
     fun consumeError() { _state.value = _state.value.copy(error = null) }
 
-    private fun needLogin() { _state.value = _state.value.copy(loading = false, needLogin = true) }
-    private fun fail(message: String) { _state.value = _state.value.copy(loading = false, error = message) }
+    private fun needLogin() { _state.value = _state.value.copy(loading = false, placing = false, pricing = false, needLogin = true) }
+    private fun fail(message: String) { _state.value = _state.value.copy(loading = false, cart = null, error = message) }
 }

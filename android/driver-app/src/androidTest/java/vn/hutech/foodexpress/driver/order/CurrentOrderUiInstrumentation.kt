@@ -64,14 +64,40 @@ import vn.hutech.foodexpress.driver.navigation.confirmedOfflineForCurrentOrder
 
 /** Run on an isolated AVD only. All account/order/API data in this runner is FAKE. */
 class CurrentOrderUiInstrumentation : Instrumentation() {
+    private var phoneSafeCards = false
+    private var phoneSafeFactoryProbe = false
+    private var phoneSafeProductionDetails = false
+    private var phoneSafeScopes = false
+    private var phoneSafePickupDiagnostic = false
+    private var nativeExpectedOrderId = 0L
+    private var nativeExpectedAmount = ""
     private var visualOnly = false
     private var policySnapshots = false
     override fun onCreate(arguments: Bundle?) {
+        phoneSafeCards = arguments?.getString("phoneSafeCards") == "true"
+        phoneSafeFactoryProbe = arguments?.getString("phoneSafeFactoryProbe") == "true"
+        phoneSafeProductionDetails = arguments?.getString("phoneSafeProductionDetails") == "true"
+        phoneSafeScopes = arguments?.getString("phoneSafeScopes") == "true"
+        phoneSafePickupDiagnostic = arguments?.getString("phoneSafePickupDiagnostic") == "true"
+        require(listOf(phoneSafeCards, phoneSafeFactoryProbe, phoneSafeProductionDetails, phoneSafeScopes, phoneSafePickupDiagnostic).count { it } <= 1)
+        if (phoneSafeProductionDetails) {
+            nativeExpectedOrderId = arguments?.getString("expectedOrderId")?.toLongOrNull() ?: 0L
+            nativeExpectedAmount = arguments?.getString("expectedAmount").orEmpty()
+            require(nativeExpectedOrderId > 0 && nativeExpectedAmount.matches(Regex("[0-9]+")))
+        }
+        if (phoneSafeCards || phoneSafeFactoryProbe || phoneSafeProductionDetails || phoneSafeScopes || phoneSafePickupDiagnostic) {
+            require(targetContext.packageName == "vn.hutech.foodexpress.driver.week9orderdetails")
+            require(context.packageName == "vn.hutech.foodexpress.driver.week9orderdetails.test")
+        }
         visualOnly = arguments?.getString("visualOnly") == "true"
         policySnapshots = arguments?.getString("policySnapshots") == "true"
         super.onCreate(arguments); start()
     }
     override fun onStart() {
+        if (phoneSafePickupDiagnostic) { runPickupDiagnostic(); return }
+        if (phoneSafeScopes) { runPhoneSafeActivityScopes(); return }
+        if (phoneSafeFactoryProbe || phoneSafeProductionDetails) { runNativeFactoryAndRoute(); return }
+        if (phoneSafeCards) { runPhoneSafeCards(); return }
         if (visualOnly) { captureVisualReview(); return }
         val report = StringBuilder("FAKE UI/API callbacks, real Compose Card/Dashboard/Pull-to-Refresh. NOT Backend E2E.\n")
         var pass = 0; var fail = 0
@@ -254,6 +280,7 @@ class CurrentOrderUiInstrumentation : Instrumentation() {
             }
             checkDashboardV2(main, order, ::test)
             DriverOrderDetailChecks(this).run(main, ::test)
+            DriverOrderDetailChecks(this).runPaymentCards(main, ::test)
         } catch (e: Throwable) { fail++; report.append("ERROR setup: $e\n") }
         finally { runOnMainSync { scope.cancel(); activity?.finish() } }
         report.append("RESULT: PASS=$pass FAIL=$fail\n")
@@ -416,6 +443,409 @@ class CurrentOrderUiInstrumentation : Instrumentation() {
         finish(if (fail == 0) Activity.RESULT_OK else Activity.RESULT_CANCELED,
             Bundle().apply { putString("stream", report.toString()) })
     }
+    private fun runPhoneSafeActivityScopes() {
+        val report = StringBuilder("FIXTURE owners/orders/payment source; real Android Activity ViewModelStore and coroutine lifecycle. No credentials/backend commands.\n")
+        var passed = 0; var failed = 0
+        var activity: MainActivity? = null
+        var model: DriverOrderDetailsViewModel? = null
+        var gate: CompletableDeferred<Unit>? = null
+        var nonCooperative = false
+        val calls = AtomicInteger(); val cancelled = AtomicInteger()
+        val now = LocalDateTime.of(2026, 12, 7, 12, 0)
+        fun context(owner: Long, order: Long) = OrderDetailsContext(owner, order, "PLACED", now.toString())
+        fun test(name: String, block: () -> Unit) {
+            try { block(); passed++; report.append("PASS $name\n") }
+            catch (e: Throwable) { failed++; report.append("FAIL $name: ${e.javaClass.simpleName}\n"); throw e }
+        }
+        try {
+            val main = startActivitySync(Intent(targetContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+            activity = main
+            val source = vn.hutech.foodexpress.driver.data.order.DriverOrderDetailsSource { id ->
+                calls.incrementAndGet()
+                val wait = gate; val ignoreCancel = nonCooperative
+                try {
+                    if (ignoreCancel) withContext(NonCancellable) { wait?.await() } else wait?.await()
+                    vn.hutech.foodexpress.driver.data.order.OrderDetailsResult.Loaded(vn.hutech.foodexpress.driver.data.order.DriverOrderDetails(
+                        id, "PLACED", now, vn.hutech.foodexpress.driver.data.order.DriverOrderPaymentDto(
+                            "VND", "COD", null, null, java.math.BigDecimal("20000"), java.math.BigDecimal("5000"),
+                            java.math.BigDecimal.ZERO, java.math.BigDecimal("25000"), "COLLECT_CASH", java.math.BigDecimal("25000")), emptyList()))
+                } catch (e: CancellationException) { cancelled.incrementAndGet(); throw e }
+            }
+            val factory = object : androidx.lifecycle.ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T {
+                    check(modelClass == DriverOrderDetailsViewModel::class.java)
+                    return DriverOrderDetailsViewModel(source) as T
+                }
+            }
+            runOnMainSync { model = androidx.lifecycle.ViewModelProvider(main, factory)["phone-safe-scope-fixture", DriverOrderDetailsViewModel::class.java] }
+            val vm = model!!
+            test("SCOPE Activity store reuses instance across route bind and unbind") {
+                runOnMainSync { vm.bind(context(1001, 701)) }
+                await { vm.state.value.details?.orderId == 701L }
+                runOnMainSync {
+                    vm.bind(null)
+                    check(androidx.lifecycle.ViewModelProvider(main, factory)["phone-safe-scope-fixture", DriverOrderDetailsViewModel::class.java] === vm)
+                }
+                check(vm.state.value.context == null && vm.state.value.details == null)
+            }
+            test("SCOPE logout clears order context and verified payment") {
+                runOnMainSync { vm.bind(context(1001, 701)); vm.openPaymentCheck() }
+                await { vm.state.value.check == PaymentCheck.READY }
+                runOnMainSync { vm.bind(null) }
+                check(vm.state.value.details == null && vm.state.value.checkedPayment == null && vm.state.value.check == PaymentCheck.CLOSED)
+            }
+            test("SCOPE another owner never sees cached prior-owner order while loading") {
+                runOnMainSync { vm.bind(context(1001, 701)) }; await { vm.state.value.details?.orderId == 701L }
+                val wait = CompletableDeferred<Unit>()
+                runOnMainSync { gate = wait; vm.bind(context(1002, 702)) }
+                await { vm.state.value.loading }
+                check(vm.state.value.details == null && vm.state.value.checkedPayment == null)
+                runOnMainSync { wait.complete(Unit); gate = null }
+                await { vm.state.value.details?.orderId == 702L && vm.state.value.context?.ownerId == 1002L }
+            }
+            test("SCOPE same-owner order switch ignores noncooperative prior response") {
+                val wait = CompletableDeferred<Unit>(); val before = calls.get()
+                runOnMainSync { gate = wait; nonCooperative = true; vm.bind(context(1002, 703)) }
+                await { calls.get() > before }
+                runOnMainSync { gate = null; nonCooperative = false; vm.bind(context(1002, 704)) }
+                await { vm.state.value.details?.orderId == 704L }
+                runOnMainSync { wait.complete(Unit) }; SystemClock.sleep(150)
+                check(vm.state.value.context?.orderId == 704L && vm.state.value.details?.orderId == 704L)
+            }
+            test("SCOPE session exit cancels old final-confirmation callback") {
+                runOnMainSync { vm.openPaymentCheck() }; await { vm.state.value.check == PaymentCheck.READY }
+                val wait = CompletableDeferred<Unit>(); val commands = AtomicInteger(); val before = calls.get()
+                runOnMainSync { gate = wait; nonCooperative = true; vm.confirmDelivery { commands.incrementAndGet() } }
+                await { calls.get() > before }
+                runOnMainSync { vm.bind(null); wait.complete(Unit); gate = null; nonCooperative = false }; SystemClock.sleep(150)
+                check(commands.get() == 0 && vm.state.value.context == null && vm.state.value.checkedPayment == null)
+            }
+            test("SCOPE Activity destruction cancels in-flight ViewModel job") {
+                val wait = CompletableDeferred<Unit>(); val before = cancelled.get()
+                runOnMainSync { gate = wait; vm.bind(context(1003, 705)) }
+                await { vm.state.value.loading }
+                runOnMainSync { main.finish() }
+                await { main.isDestroyed && cancelled.get() > before }
+            }
+        } catch (e: Throwable) { if (failed == 0) { failed++; report.append("FAIL scope runner: ${e.javaClass.simpleName}\n") } }
+        finally {
+            runOnMainSync { gate?.complete(Unit); model?.bind(null); activity?.finish() }
+            report.append("RESULT: PASS=$passed FAIL=$failed\n")
+            finish(if (failed == 0 && passed == 6) android.app.Activity.RESULT_OK else android.app.Activity.RESULT_CANCELED,
+                Bundle().apply { putString("stream", report.toString()) })
+        }
+    }
+
+    // Native transport fixtures only: loopback, synthetic bearer and order IDs; no session-store access.
+    private fun runPickupDiagnostic() {
+        val report = StringBuilder("NATIVE loopback fixtures; production module/Retrofit/Gson and VM. No live Backend writes or credentials.\n")
+        var passed = 0; var failed = 0
+        fun test(name: String, block: () -> Unit) {
+            try { block(); passed++; report.append("PASS $name\n") }
+            catch (e: Throwable) {
+                failed++; report.append("FAIL $name class=${e.javaClass.name}\n")
+                e.stackTrace.filter { it.className.startsWith("vn.hutech.") || it.className.startsWith("retrofit2.") || it.className.startsWith("okhttp3.") }
+                    .take(8).forEach { report.append("FRAME ${it.className}.${it.methodName}:${it.lineNumber}\n") }
+            }
+        }
+        val json = """{"currentOrder":{"orderId":9701,"orderCode":"FAKE-DIAG","status":"READY_FOR_PICKUP","createdAt":"2026-12-07T09:22:24","updatedAt":"2026-12-07T10:30:27","restaurantId":901,"restaurantName":"FAKE","restaurantAddress":"FAKE","restaurantPhone":null,"pickupLat":10.0,"pickupLng":106.0,"receiverName":"FAKE","receiverPhone":"FAKE","deliveryAddress":"FAKE","deliveryLat":10.0,"deliveryLng":106.0,"note":null},"serverTime":"2026-12-07T11:01:30"}"""
+        val reply = """{"id":9701,"status":"DELIVERING","deliveredAt":null}"""
+        val socket = java.net.ServerSocket(0, 8, java.net.InetAddress.getByName("127.0.0.1"))
+        val requests = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val bodies = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val modes = java.util.concurrent.LinkedBlockingQueue<String>()
+        val serverErrors = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val server = Thread {
+            while (!socket.isClosed) {
+                try {
+                    socket.accept().use { client ->
+                        client.soTimeout = 5000
+                        val input = client.getInputStream().bufferedReader(Charsets.UTF_8)
+                        val first = input.readLine() ?: return@use
+                        val headers = mutableMapOf<String,String>()
+                        while (true) {
+                            val line = input.readLine() ?: break
+                            if (line.isEmpty()) break
+                            val colon = line.indexOf(':'); if (colon > 0) headers[line.substring(0, colon).lowercase()] = line.substring(colon + 1).trim()
+                        }
+                        val length = headers["content-length"]?.toInt() ?: 0
+                        require(length in 0..4096)
+                        val chars = CharArray(length); var count = 0
+                        while (count < length) { val n = input.read(chars, count, length-count); if (n < 0) break; count += n }
+                        requests.add(first + " length=" + length + " chunked=" + headers.containsKey("transfer-encoding"))
+                        bodies.add(String(chars, 0, count))
+                        val mode = modes.poll() ?: "ok"
+                        if (mode == "drop") return@use
+                        val status = when (mode) { "503" -> 503; "redirect" -> 307; "location" -> 201; else -> 200 }
+                        val body = when { mode == "bad" -> "{"; mode == "location" -> """{"lat":10.0,"lng":106.0,"recordedAt":"2026-12-07T11:01:30"}"""; mode == "missing-note" -> json.replace("\"note\":null","\"unused\":null"); mode == "delivering" -> json.replace("READY_FOR_PICKUP","DELIVERING"); first.startsWith("GET") -> json; else -> reply }
+                        val extra = when (mode) { "503" -> "Retry-After: 0\r\n"; "redirect" -> "Location: /fixture-never-follow\r\n"; else -> "" }
+                        val bytes = body.toByteArray()
+                        client.getOutputStream().apply {
+                            val protocol=if(mode.startsWith("http10")) "HTTP/1.0" else "HTTP/1.1"
+                            val close=if(mode=="http10") "" else "Connection: close\r\n"
+                            write(("$protocol $status Fixture\r\nContent-Type: application/json\r\nContent-Length: ${bytes.size}\r\n"+close+extra+"\r\n").toByteArray()); write(bytes); flush()
+                        }
+                    }
+                } catch (e: Exception) { if (!socket.isClosed) serverErrors.add(e.javaClass.name) }
+            }
+        }.apply { isDaemon = true; start() }
+        val transport = okhttp3.OkHttpClient.Builder().connectTimeout(3, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(3, java.util.concurrent.TimeUnit.SECONDS).build()
+        val retrofit = retrofit2.Retrofit.Builder().baseUrl("http://127.0.0.1:${socket.localPort}/api/")
+            .client(transport).addConverterFactory(Class.forName("retrofit2.converter.gson.GsonConverterFactory")
+                .getMethod("create").invoke(null) as retrofit2.Converter.Factory).build()
+        val api = vn.hutech.foodexpress.driver.data.order.DriverOrderModule.api(retrofit)
+        fun patch() = runBlocking { api.changeStatus("Bearer synthetic-fixture-only", 9701, vn.hutech.foodexpress.driver.data.order.DriverDeliveryRequest("DELIVERING")) }
+        val now = LocalDateTime.of(2026,12,7,11,1,30)
+        val order = DriverCurrentOrder(9701,"FAKE-DIAG","READY_FOR_PICKUP",now,now,901,"FAKE","FAKE",null,10.0,106.0,"FAKE","FAKE","FAKE",10.0,106.0,null)
+        var vm: DriverCurrentOrderViewModel? = null
+        var simulatedStatus = "READY_FOR_PICKUP"
+        var failRead = false
+        val commands = AtomicInteger()
+        val source = object : DriverCurrentOrderSource {
+            override suspend fun load(): CurrentOrderResult = if (failRead) CurrentOrderResult.Failed("SYNTHETIC_READ_ERROR") else CurrentOrderResult.Loaded(order.copy(status=simulatedStatus),now)
+            override suspend fun changeStatus(orderId: Long,target: String): vn.hutech.foodexpress.driver.data.order.DriverDeliveryResult {
+                commands.incrementAndGet(); failRead=true
+                return vn.hutech.foodexpress.driver.data.order.DriverDeliveryResult.Uncertain("SYNTHETIC_WRITE_UNCERTAIN")
+            }
+        }
+        // Fresh auth object: set only its synthetic in-memory flow. No login or store read/write.
+        val auth = DriverAuthRepository(object : DriverAuthApi {
+            override suspend fun register(request: DriverRegisterRequest): Response<DriverRegisterResponse> = error("Unused fixture auth")
+            override suspend fun login(request: DriverLoginRequest): Response<DriverLoginResponse> = error("No credential input")
+            override suspend fun currentUser(authorization: String): Response<DriverAuthUser> = error("No live auth")
+        }, DriverSessionStore(targetContext))
+        fun encoded(s: String) = Base64.encodeToString(s.toByteArray(),Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+        @Suppress("UNCHECKED_CAST")
+        val syntheticFlow = auth.javaClass.getDeclaredField("activeToken").apply { isAccessible=true }.get(auth) as kotlinx.coroutines.flow.MutableStateFlow<String?>
+        syntheticFlow.value=encoded("{}")+"."+encoded("{\"exp\":${System.currentTimeMillis()/1000+3600}}")+".fixture"
+        val reports = object : vn.hutech.foodexpress.driver.data.report.DriverReportsSource {
+            override suspend fun earnings(range: vn.hutech.foodexpress.driver.data.report.EarningsRange): vn.hutech.foodexpress.driver.data.report.ReportsResult<vn.hutech.foodexpress.driver.data.report.DriverEarnings> = error("No reports call")
+            override suspend fun history(page: Int,size: Int): vn.hutech.foodexpress.driver.data.report.ReportsResult<vn.hutech.foodexpress.driver.data.report.DriverHistoryPage> = error("No history call")
+        }
+        val repository=vn.hutech.foodexpress.driver.data.order.DriverOrderRepository(api,auth,reports)
+        try {
+            test("NATIVE relay HTTP10 missing close header loses three warm writes before handler") {
+                repeat(3) {
+                    transport.connectionPool.evictAll(); modes.add("http10")
+                    check(runBlocking { repository.load() } is CurrentOrderResult.Loaded)
+                    val before=requests.size
+                    check(runBlocking { repository.changeStatus(9701,"DELIVERING") } is vn.hutech.foodexpress.driver.data.order.DriverDeliveryResult.Uncertain)
+                    check(requests.size==before)
+                }
+            }
+            test("NATIVE GET transparently recovers stale relay socket with retry enabled") {
+                transport.connectionPool.evictAll(); modes.add("http10")
+                check(runBlocking { repository.load() } is CurrentOrderResult.Loaded)
+                val before=requests.size
+                check(runBlocking { repository.load() } is CurrentOrderResult.Loaded)
+                check(requests.size==before+1)
+            }
+            test("NATIVE fixture close header prevents three warm write failures with policy unchanged") {
+                repeat(3) {
+                    transport.connectionPool.evictAll(); modes.add("http10-close")
+                    check(runBlocking { repository.load() } is CurrentOrderResult.Loaded)
+                    val before=requests.size
+                    check(runBlocking { repository.changeStatus(9701,"DELIVERING") } is vn.hutech.foodexpress.driver.data.order.DriverDeliveryResult.Updated)
+                    check(requests.size==before+1)
+                }
+            }
+            test("NATIVE full Repository accepts READY wire response with explicit nulls") {
+                val r=runBlocking { repository.load() }; check(r is CurrentOrderResult.Loaded && r.order?.status=="READY_FOR_PICKUP")
+            }
+            test("NATIVE full Repository accepts DELIVERING wire response") {
+                modes.add("delivering"); val r=runBlocking { repository.load() }; check(r is CurrentOrderResult.Loaded && r.order?.status=="DELIVERING")
+            }
+            test("NATIVE Repository still rejects missing nullable field") {
+                modes.add("missing-note"); check(runBlocking { repository.load() } is CurrentOrderResult.Failed)
+            }
+            test("NATIVE location module POST uses fixed-length one-shot framing") {
+                val locationApi=DriverLocationModule.provideApi(retrofit); modes.add("location")
+                val r=runBlocking { locationApi.recordLocation("Bearer synthetic-fixture-only",DriverLocationRequest(10.0,106.0)) }
+                check(r.code()==201 && r.body()?.lat is Number && requests.last().endsWith("chunked=false"))
+                check(requests.last().startsWith("POST /api/driver/location "))
+            }
+            test("NATIVE Repository converts dropped write response to Uncertain") {
+                modes.add("drop"); val before=requests.size
+                check(runBlocking { repository.changeStatus(9701,"DELIVERING") } is vn.hutech.foodexpress.driver.data.order.DriverDeliveryResult.Uncertain)
+                check(requests.size-before==1)
+            }
+            test("NATIVE Gson READY null fields and timestamp decode") {
+                val r=runBlocking { api.current("Bearer synthetic-fixture-only") }
+                check(r.code()==200); val dto=checkNotNull(r.body()); val o=checkNotNull(dto.currentOrder)
+                check(o.orderId==9701L && o.status=="READY_FOR_PICKUP" && o.note==null && o.restaurantPhone==null)
+                check(LocalDateTime.parse(dto.serverTime)==now)
+            }
+            test("NATIVE Gson DELIVERING uses identical DTO contract") {
+                modes.add("delivering"); val dto=checkNotNull(runBlocking { api.current("Bearer synthetic-fixture-only") }.body())
+                check(dto.currentOrder?.status=="DELIVERING" && dto.currentOrder?.note==null)
+            }
+            test("NATIVE production PATCH has fixed length and exact synthetic JSON") {
+                check(patch().body()?.status=="DELIVERING")
+                check(requests.last().startsWith("PATCH /api/driver/orders/9701/status "))
+                check(requests.last().endsWith("chunked=false") && bodies.last()=="{\"status\":\"DELIVERING\"}")
+            }
+            test("NATIVE warm client five writes each produce one request") {
+                val before=requests.size; repeat(5) { check(patch().code()==200) }; check(requests.size-before==5)
+            }
+            test("NATIVE dropped response throws without automatic write replay") {
+                modes.add("drop"); val before=requests.size
+                val e=runCatching { patch() }.exceptionOrNull(); check(e is java.io.IOException)
+                report.append("OBSERVATION droppedResponseClass=${e.javaClass.name}\n")
+                check(requests.size-before==1)
+            }
+            test("NATIVE 503 RetryAfter zero never repeats one-shot write") {
+                modes.add("503"); val before=requests.size; val r=patch(); check(r.code()==503); r.errorBody()?.close(); check(requests.size-before==1)
+            }
+            test("NATIVE PATCH redirect never follows another path") {
+                modes.add("redirect"); val before=requests.size; val r=patch(); check(r.code()==307); r.errorBody()?.close(); check(requests.size-before==1)
+            }
+            test("NATIVE malformed response produces conversion exception") {
+                modes.add("bad"); val e=runCatching { patch() }.exceptionOrNull(); check(e!=null)
+                report.append("OBSERVATION malformedResponseClass=${e.javaClass.name}\n")
+            }
+            test("NATIVE reads recover on same client after failed writes") {
+                repeat(3) { check(runBlocking { api.current("Bearer synthetic-fixture-only") }.body()?.currentOrder?.orderId==9701L) }
+                check(serverErrors.isEmpty())
+            }
+            test("VM uncertain command and successful READY read retain pending and old error") {
+                runOnMainSync { vm=DriverCurrentOrderViewModel(source); vm!!.activateSession(999001); vm!!.setForeground(true) }
+                await { vm!!.state.value.verified }
+                runOnMainSync { vm!!.changeDeliveryStatus("DELIVERING") }
+                await { vm!!.state.value.error=="SYNTHETIC_READ_ERROR" }
+                failRead=false; runOnMainSync { vm!!.refresh() }; await { !vm!!.state.value.loading }; waitForIdleSync()
+                check(vm!!.state.value.deliveryPending!=null && !vm!!.state.value.verified && vm!!.state.value.error=="SYNTHETIC_READ_ERROR")
+                check(commands.get()==1)
+            }
+            test("VM same instance STOP START retains pending without replay") {
+                runOnMainSync { vm!!.setForeground(false); vm!!.setForeground(true) }; await { !vm!!.state.value.loading }
+                check(vm!!.state.value.deliveryPending!=null && commands.get()==1)
+            }
+            test("VM recreated instance verifies READY without previous pending") {
+                runOnMainSync { vm!!.clear(); vm=DriverCurrentOrderViewModel(source); vm!!.activateSession(999001); vm!!.setForeground(true) }
+                await { vm!!.state.value.verified }; check(vm!!.state.value.deliveryPending==null && commands.get()==1)
+            }
+            test("VM DELIVERING read reconciles uncertain command without replay") {
+                runOnMainSync { vm!!.changeDeliveryStatus("DELIVERING") }; await { vm!!.state.value.error!=null }
+                simulatedStatus="DELIVERING"; failRead=false; runOnMainSync { vm!!.refresh() }
+                await { vm!!.state.value.verified && vm!!.state.value.deliveryPending==null }
+                check(commands.get()==2 && vm!!.state.value.order?.status=="DELIVERING")
+            }
+        } finally {
+            runOnMainSync { vm?.clear() }; socket.close(); server.join(1000)
+            transport.dispatcher.executorService.shutdown(); transport.connectionPool.evictAll()
+            report.append("RESULT: PASS=$passed FAIL=$failed\n")
+            syntheticFlow.value=null
+            finish(if (failed==0 && passed==21) Activity.RESULT_OK else Activity.RESULT_CANCELED,Bundle().apply { putString("stream",report.toString()) })
+        }
+    }
+
+    private fun runNativeFactoryAndRoute() {
+        val report = StringBuilder("REAL Activity Hilt factory / production Navigation; no fake Screen/VM, credentials, screenshots or delivery commands.\n")
+        var passed = 0; var failed = 0
+        var main: MainActivity? = null
+        var details: DriverOrderDetailsViewModel? = null
+        fun test(name: String, block: () -> Unit) {
+            try { block(); passed++; report.append("PASS $name\n") }
+            catch (e: Throwable) { failed++; report.append("FAIL $name: ${e.javaClass.simpleName}\n"); throw e }
+        }
+        fun qaNodes(): List<AccessibilityNodeInfo> {
+            if (android.os.Build.VERSION.SDK_INT >= 34) uiAutomation.clearCache()
+            val root = uiAutomation.rootInActiveWindow ?: return emptyList()
+            check(root.packageName?.toString() == targetContext.packageName) { "Foreground outside QA35" }
+            val result = mutableListOf<AccessibilityNodeInfo>()
+            fun visit(n: AccessibilityNodeInfo) {
+                if (android.os.Build.VERSION.SDK_INT < 34 && !n.refresh()) return
+                result.add(n); for (i in 0 until n.childCount) n.getChild(i)?.let(::visit)
+            }
+            visit(root); return result
+        }
+        fun locate(label: String) = qaNodes().firstOrNull {
+            it.isVisibleToUser && (it.text?.toString() == label || it.contentDescription?.toString() == label)
+        }
+        fun revealAndClick(label: String) {
+            val deadline = SystemClock.elapsedRealtime() + 15_000
+            while (SystemClock.elapsedRealtime() < deadline && locate(label) == null) {
+                qaNodes().firstOrNull { it.isVisibleToUser && it.isScrollable }?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
+                SystemClock.sleep(150)
+            }
+            var n = requireNotNull(locate(label)) { "Missing QA navigation control" }
+            while (!n.isClickable) n = requireNotNull(n.parent)
+            check(n.isEnabled && n.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+        }
+        fun ready() = details?.state?.value?.let { s ->
+            s.context?.orderId == nativeExpectedOrderId && !s.loading && s.blockedCode == null &&
+                s.details?.orderId == nativeExpectedOrderId &&
+                s.details?.payment?.amountToCollect?.compareTo(java.math.BigDecimal(nativeExpectedAmount)) == 0
+        } == true
+        try {
+            val activity = startActivitySync(Intent(targetContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+            main = activity
+            test("ACTIVITY default factory is HiltViewModelFactory") {
+                runOnMainSync {
+                    val factory = activity.defaultViewModelProviderFactory
+                    check(factory.javaClass.name == "dagger.hilt.android.internal.lifecycle.HiltViewModelFactory")
+                    report.append("FACTORY=${factory.javaClass.name}\n")
+                }
+            }
+            test("ACTIVITY factory injects DriverOrderDetailsSource without a zero-argument constructor") {
+                runOnMainSync { details = androidx.lifecycle.ViewModelProvider(activity)[DriverOrderDetailsViewModel::class.java] }
+                check(details != null)
+            }
+            if (!phoneSafeFactoryProbe) {
+                test("PRODUCTION Navigation opens real assigned order and loads COD cards") {
+                    revealAndClick("Xem chi tiết đơn hàng")
+                    await { locate("Chi tiết đơn hàng") != null && ready() }
+                    check(details!!.state.value.details!!.items?.size == 2)
+                    // The injected Activity VM is bound by production NavHost, not a test setContent.
+                    check(details!!.state.value.context!!.ownerId > 0)
+                }
+                test("PRODUCTION back navigation unbinds and clears Activity-scoped order data") {
+                    revealAndClick("Quay lại Trang chủ")
+                    await { details!!.state.value.context == null && details!!.state.value.details == null && !details!!.state.value.loading }
+                }
+                test("PRODUCTION reopen reuses Activity VM and performs a fresh matching bind") {
+                    revealAndClick("Xem chi tiết đơn hàng")
+                    await { locate("Chi tiết đơn hàng") != null && ready() }
+                    runOnMainSync { check(androidx.lifecycle.ViewModelProvider(activity)[DriverOrderDetailsViewModel::class.java] === details) }
+                }
+                test("PRODUCTION final leave clears payment and order context") {
+                    revealAndClick("Quay lại Trang chủ")
+                    await { details!!.state.value.context == null && details!!.state.value.checkedPayment == null && details!!.state.value.details == null }
+                }
+            }
+        } catch (e: Throwable) {
+            if (failed == 0) { failed++; report.append("FAIL native runner: ${e.javaClass.simpleName}\n") }
+        } finally {
+            runOnMainSync { main?.finish() }
+            report.append("RESULT: PASS=$passed FAIL=$failed\n")
+            finish(if (failed == 0 && passed == if (phoneSafeFactoryProbe) 2 else 6) android.app.Activity.RESULT_OK else android.app.Activity.RESULT_CANCELED,
+                Bundle().apply { putString("stream", report.toString()) })
+        }
+    }
+
+    private fun runPhoneSafeCards() {
+        val report = StringBuilder("PHONE_SAFE_CARDS: synthetic fixture only; no screenshots/external intents. NOT Backend E2E.\n")
+        var passed = 0; var failed = 0
+        var main: MainActivity? = null
+        fun test(name: String, block: () -> Unit) {
+            try { block(); passed++; report.append("PASS $name\n") }
+            catch (e: Throwable) { failed++; report.append("FAIL $name: ${e.javaClass.simpleName}\n") }
+        }
+        try {
+            val activity = startActivitySync(Intent(targetContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+            main = activity
+            DriverOrderDetailChecks(this, phoneSafe = true).runPaymentCards(activity, ::test)
+        } catch (e: Throwable) { failed++; report.append("FAIL runner: ${e.javaClass.simpleName}\n") }
+        finally {
+            runOnMainSync { main?.setContent { Text("QA fixture complete") }; main?.finish() }
+            report.append("RESULT: PASS=$passed FAIL=$failed\n")
+            finish(if (failed == 0 && passed > 0) android.app.Activity.RESULT_OK else android.app.Activity.RESULT_CANCELED,
+                Bundle().apply { putString("stream", report.toString()) })
+        }
+    }
+
     private fun checkDeliveryRecovery(main: MainActivity, order: DriverCurrentOrder, now: LocalDateTime,
         profileFirst: Boolean, report: StringBuilder) {
         // Isolated AVD only: fake session/HTTP, real Auth/Dashboard/CurrentOrder/Offers VMs.

@@ -17,6 +17,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 import vn.hutech.foodexpress.driver.data.order.*
 import vn.hutech.foodexpress.driver.ui.offer.DriverOffersViewModel
 
+// Presentation evidence only. Existing verified/pending/error fields remain the business guards.
+enum class DriverOrderReadOutcome { UNKNOWN, SUCCESS, FAILED }
+
 data class DriverCurrentOrderUiState(
     val order: DriverCurrentOrder? = null,
     val verified: Boolean = false,
@@ -28,6 +31,7 @@ data class DriverCurrentOrderUiState(
     val deliveryPending: PendingDelivery? = null,
     val deliveryMessage: String? = null,
     val completion: DriverDeliveryCompletion? = null,
+    val readOutcome: DriverOrderReadOutcome = DriverOrderReadOutcome.UNKNOWN,
 )
 
 data class PendingDelivery(val orderId: Long, val orderCode: String, val target: String)
@@ -180,6 +184,8 @@ class DriverCurrentOrderViewModel @Inject constructor(private val source: Driver
     }
 
     private fun loaded(result: CurrentOrderResult.Loaded, revision: Long?) {
+        // Called only after session, generation and offer-revision checks in start().
+        mutableState.value = state.value.copy(readOutcome = DriverOrderReadOutcome.SUCCESS)
         var order = result.order
         val pending = state.value.deliveryPending
         if (pending != null) {
@@ -210,7 +216,7 @@ class DriverCurrentOrderViewModel @Inject constructor(private val source: Driver
     private fun stop() {
         generation++
         loop?.cancel(); loop = null
-        mutableState.value = state.value.copy(loading = false)
+        mutableState.value = state.value.copy(loading = false, readOutcome = DriverOrderReadOutcome.UNKNOWN)
     }
     private fun restart() {
         stop(); offers?.invalidateCurrentOrder()
@@ -239,7 +245,7 @@ class DriverCurrentOrderViewModel @Inject constructor(private val source: Driver
                 }
                 if (revision != offers?.currentOrderRevision) {
                     // A POST began after this GET. Never publish the pre-POST snapshot.
-                    mutableState.value = state.value.copy(loading = false, verified = false)
+                    mutableState.value = state.value.copy(loading = false, verified = false, readOutcome = DriverOrderReadOutcome.UNKNOWN)
                     continue
                 }
                 when (result) {
@@ -253,7 +259,8 @@ class DriverCurrentOrderViewModel @Inject constructor(private val source: Driver
                     }
                     is CurrentOrderResult.Failed -> {
                         offers?.invalidateCurrentOrder()
-                        mutableState.value = state.value.copy(verified = false, loading = false, error = result.message)
+                        mutableState.value = state.value.copy(verified = false, loading = false, error = result.message,
+                            readOutcome = DriverOrderReadOutcome.FAILED)
                     }
                 }
                 withTimeoutOrNull(15_000) { refreshes.receive() }

@@ -272,11 +272,18 @@ class NotificationFcmIntegrationTest {
         }
     }
 
-    @Test
-    void actionableOfferUsesRemainingTtlAndAcceptReplayDoesNotSendAgain() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"PLACED", "PREPARING", "READY_FOR_PICKUP"})
+    void actionableOfferUsesRemainingTtlAndAcceptReplayDoesNotSendAgain(String orderStatus) throws Exception {
         tokens.registerAndroid(DRIVER_USER, "fixture-driver");
         tokens.registerAndroid(other, "fixture-other");
         long order = place("COD").get("id").asLong();
+        if (!"PLACED".equals(orderStatus)) {
+            management.changeStatusByMerchant(merchant, order, new ChangeOrderStatusRequest("PREPARING", null));
+        }
+        if ("READY_FOR_PICKUP".equals(orderStatus)) {
+            management.changeStatusByMerchant(merchant, order, new ChangeOrderStatusRequest("READY_FOR_PICKUP", null));
+        }
         online();
         var offer = assignments.createOffer(order).orElseThrow();
         long id = offerNotification(offer.id());
@@ -292,7 +299,8 @@ class NotificationFcmIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"EXPIRED", "ACCEPTED", "REJECTED", "CANCELLED", "ORDER_PREPARING", "WRONG_DRIVER"})
+    @ValueSource(strings = {"EXPIRED", "ACCEPTED", "REJECTED", "CANCELLED", "ORDER_DELIVERING",
+            "ORDER_DELIVERED", "ORDER_CANCELLED", "ORDER_PENDING_PAYMENT", "ORDER_ASSIGNED", "WRONG_DRIVER"})
     void dropsOffersThatStoppedBeingActionableBeforeWorkerSend(String condition) throws Exception {
         long order = place("COD").get("id").asLong();
         online();
@@ -302,7 +310,9 @@ class NotificationFcmIntegrationTest {
         switch (condition) {
             case "EXPIRED" -> jdbc.update("UPDATE order_assignments SET expires_at=? WHERE id=?",
                     LocalDateTime.now().minusSeconds(1), offer.id());
-            case "ORDER_PREPARING" -> jdbc.update("UPDATE orders SET status='PREPARING' WHERE id=?", order);
+            case "ORDER_DELIVERING", "ORDER_DELIVERED", "ORDER_CANCELLED", "ORDER_PENDING_PAYMENT" ->
+                    jdbc.update("UPDATE orders SET status=? WHERE id=?", condition.substring(6), order);
+            case "ORDER_ASSIGNED" -> jdbc.update("UPDATE orders SET driver_id=? WHERE id=?", DRIVER_ID, order);
             case "WRONG_DRIVER" -> jdbc.update("UPDATE drivers SET user_id=? WHERE id=?", ADMIN, DRIVER_ID);
             default -> jdbc.update("UPDATE order_assignments SET status=? WHERE id=?", condition, offer.id());
         }

@@ -34,7 +34,7 @@ data class DriverEarning(val orderId: Long, val orderCode: String, val amount: B
 data class DriverEarnings(val range: EarningsRange, val baseAmount: BigDecimal, val bonus: BigDecimal,
     val totalAmount: BigDecimal, val items: List<DriverEarning>)
 data class DriverHistoryOrder(val orderId: Long, val orderCode: String, val restaurantId: Long,
-    val restaurantName: String, val deliveredAt: LocalDateTime?)
+    val restaurantName: String, val deliveredAt: LocalDateTime?, val logoUrl: String? = null, val income: BigDecimal? = null)
 data class DriverHistoryPage(val items: List<DriverHistoryOrder>, val page: Int, val size: Int,
     val totalItems: Long, val totalPages: Int)
 sealed interface ReportsResult<out T> {
@@ -44,6 +44,7 @@ sealed interface ReportsResult<out T> {
     data class Failed(val message: String) : ReportsResult<Nothing>
 }
 interface DriverReportsSource {
+    suspend fun receipt(orderId: Long): ReportsResult<ReceiptDto> = ReportsResult.Failed("Chưa có chi tiết")
     suspend fun earnings(range: EarningsRange): ReportsResult<DriverEarnings>
     suspend fun history(page: Int, size: Int): ReportsResult<DriverHistoryPage>
 }
@@ -68,6 +69,28 @@ class DriverReportsRepository @Inject constructor(private val api: DriverReports
             DriverEarnings(range, base, bonus, total, items)
         }
     }
+    override suspend fun receipt(orderId: Long): ReportsResult<ReceiptDto> {
+        require(orderId > 0)
+        return read({ api.receipt(it, orderId) }) { row ->
+            require(row.orderId == orderId)
+            text(row.orderCode)
+            text(row.restaurantName)
+            val expected = money(row.subtotal).add(money(row.deliveryFee)).subtract(money(row.discountAmount)).max(BigDecimal.ZERO)
+            require(expected.compareTo(money(row.totalAmount)) == 0)
+            row.deliveredAt?.let(LocalDateTime::parse)
+            row.earnedAt?.let(LocalDateTime::parse)
+            if (row.amount != null || row.bonus != null) {
+                money(row.amount)
+                money(row.bonus)
+            }
+            requireNotNull(row.items).forEach {
+                text(it.name)
+                require((it.quantity ?: 0) > 0)
+                money(it.lineTotal)
+            }
+            row
+        }
+    }
     override suspend fun history(page: Int, size: Int): ReportsResult<DriverHistoryPage> {
         if (page < 0 || size !in 1..50) return ReportsResult.Failed("Trang lịch sử chưa hợp lệ.")
         return read({ api.history(it, page, size) }) { body ->
@@ -77,7 +100,7 @@ class DriverReportsRepository @Inject constructor(private val api: DriverReports
             val items = requireNotNull(body.items).map { item ->
                 require(item.status == "DELIVERED" && item.deliveredAt != MISSING_TIME)
                 DriverHistoryOrder(id(item.orderId), text(item.orderCode), id(item.restaurantId), text(item.restaurantName),
-                    item.deliveredAt?.let(LocalDateTime::parse))
+                    item.deliveredAt?.let(LocalDateTime::parse), item.logoUrl, item.income?.let(::money))
             }
             require(items.size <= size && items.size.toLong() <= count && items.map { it.orderId }.distinct().size == items.size)
             DriverHistoryPage(items, page, size, count, pages)

@@ -20,6 +20,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -81,6 +83,7 @@ fun validateProfile(fullName: String, email: String): Map<String, String> = buil
 
 data class ProfileUiState(
     val saving: Boolean = false,
+    val refreshing: Boolean = false,
     val saved: Boolean = false,
     val message: String? = null,
     val fieldErrors: Map<String, String> = emptyMap(),
@@ -95,7 +98,31 @@ class ProfileViewModel @Inject constructor(
     private val _state = MutableStateFlow(ProfileUiState())
     val state: StateFlow<ProfileUiState> = _state.asStateFlow()
 
+    fun refresh() {
+        if (_state.value.saving || _state.value.refreshing) return
+        val sent = session.bearer() ?: return
+        _state.value = ProfileUiState(refreshing = true)
+        viewModelScope.launch {
+            try {
+                val response = api.me(sent)
+                if (sent == session.bearer()) {
+                    if (response.code() == 401) session.onUnauthorized(sent)
+                    val body = response.body()
+                    if (response.isSuccessful && body != null && body.id == user.value?.id) {
+                        session.updateUser(body)
+                        _state.value = ProfileUiState()
+                    } else _state.value = ProfileUiState(message = "Chưa cập nhật được hồ sơ")
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _state.value = ProfileUiState(message = NETWORK_ERROR_MESSAGE)
+            } finally { _state.value = _state.value.copy(refreshing = false) }
+        }
+    }
+
     fun save(fullName: String, email: String) {
+        if (_state.value.saving || _state.value.refreshing) return
         val errors = validateProfile(fullName, email)
         if (errors.isNotEmpty()) {
             _state.value = ProfileUiState(fieldErrors = errors)
@@ -144,6 +171,7 @@ fun ProfileScreen(
         state = state,
         onBack = onBack,
         onSave = viewModel::save,
+        onRefresh = viewModel::refresh,
         onOrders = onOrders,
         onAddAddress = onAddAddress,
         onAssistant = onAssistant,
@@ -169,7 +197,9 @@ fun ProfileContent(
     onSignOut: () -> Unit,
     onChangePassword: () -> Unit = {},
     onSupport: () -> Unit = {},
+    onRefresh: () -> Unit = {},
 ) {
+    var editing by rememberSaveable(user?.id) { mutableStateOf(false) }
     var fullName by rememberSaveable(user?.id) { mutableStateOf(user?.fullName.orEmpty()) }
     var email by rememberSaveable(user?.id) { mutableStateOf(user?.email.orEmpty()) }
     var confirmSignOut by rememberSaveable { mutableStateOf(false) }
@@ -192,8 +222,9 @@ fun ProfileContent(
         },
         containerColor = ScreenBackground,
     ) { padding ->
+        androidx.compose.material3.pulltorefresh.PullToRefreshBox(state.refreshing, { if (!editing && !state.saving) onRefresh() }, Modifier.padding(padding)) {
         Column(
-            Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
+            Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
@@ -204,14 +235,20 @@ fun ProfileContent(
                     Text(user?.fullName?.trim()?.firstOrNull()?.uppercase() ?: "?", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
                 }
                 Spacer(Modifier.width(12.dp))
-                Column {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(user?.fullName ?: "Khách hàng", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                    Text("📞 ${user?.phone.orEmpty()}", color = Color.Gray)
-                    if (!user?.email.isNullOrBlank()) Text("✉️ ${user?.email}", color = Color.Gray)
+                    Text(user?.phone.orEmpty(), color = Color.DarkGray)
+                    if (!user?.email.isNullOrBlank()) Text(user?.email.orEmpty(), color = Color.DarkGray, softWrap = true)
+                    if (!editing) TextButton(enabled = !state.refreshing, onClick = {
+                        fullName = user?.fullName.orEmpty()
+                        email = user?.email.orEmpty()
+                        editing = true
+                    }) { Text("Chỉnh sửa thông tin", color = BrandOrange) }
                 }
             }
 
-            Column(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(12.dp)).padding(16.dp)) {
+            if (!editing) state.message?.let { Text(it, color = ErrorRed) }
+            if (editing) Column(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(12.dp)).padding(16.dp)) {
                 Text("Thông tin cá nhân", fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
@@ -230,37 +267,43 @@ fun ProfileContent(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 state.message?.let { Text(it, color = ErrorRed, fontSize = 13.sp) }
-                if (state.saved) Text("✅ Đã lưu thông tin", color = SuccessGreen, fontSize = 13.sp)
+                if (state.saved) Text("Đã lưu thông tin", color = SuccessGreen, fontSize = 13.sp)
                 Spacer(Modifier.height(8.dp))
+                TextButton(enabled = !state.saving, onClick = { editing = false }) { Text("Đóng chỉnh sửa") }
                 PrimaryButton("Lưu thay đổi", onClick = { onSave(fullName, email) }, loading = state.saving)
             }
 
             Column(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(12.dp))) {
-                LinkRow("🧾", "Đơn hàng của tôi", onOrders)
+                Text("Tiện ích của tôi", Modifier.padding(16.dp), fontWeight = FontWeight.Bold)
+                LinkRow(Icons.Outlined.ReceiptLong, "Đơn hàng của tôi", onOrders)
                 HorizontalDivider(color = Color(0xFFF0F0F0))
-                LinkRow("📍", "Sổ địa chỉ", onAddAddress)
+                LinkRow(Icons.Outlined.Place, "Sổ địa chỉ", onAddAddress)
                 HorizontalDivider(color = Color(0xFFF0F0F0))
-                LinkRow("🔒", "Đổi mật khẩu", onChangePassword)
+            }
+            Column(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(12.dp))) {
+                Text("Cài đặt và hỗ trợ", Modifier.padding(16.dp), fontWeight = FontWeight.Bold)
+                LinkRow(Icons.Outlined.Lock, "Đổi mật khẩu", onChangePassword)
                 HorizontalDivider(color = Color(0xFFF0F0F0))
-                LinkRow("🎧", "Hỗ trợ khách hàng", onSupport)
+                LinkRow(Icons.Outlined.HeadsetMic, "Hỗ trợ khách hàng", onSupport)
                 HorizontalDivider(color = Color(0xFFF0F0F0))
-                LinkRow("🤖", "Trợ lý chọn món", onAssistant)
+                LinkRow(Icons.Outlined.ChatBubbleOutline, "Trợ lý chọn món", onAssistant)
             }
 
             OutlinedButton(onClick = { confirmSignOut = true }, modifier = Modifier.fillMaxWidth()) {
                 Text("Đăng xuất", color = ErrorRed)
             }
         }
+        }
     }
 }
 
 @Composable
-private fun LinkRow(icon: String, label: String, onClick: () -> Unit) {
+private fun LinkRow(icon: ImageVector, label: String, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(icon, fontSize = 18.sp)
+        Icon(icon, contentDescription = null, tint = BrandOrange)
         Spacer(Modifier.width(12.dp))
         Text(label, modifier = Modifier.weight(1f))
         Text("›", color = Color.Gray, fontSize = 20.sp)

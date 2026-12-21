@@ -5,7 +5,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { z } from 'zod'
 import { login } from '../../api/auth'
 import { getApiError } from '../../api/apiError'
-import { homePathForRole, safeRedirect } from '../../auth/homePath'
+import { loginDestination } from '../../auth/homePath'
 import { useAuth } from '../../auth/useAuth'
 
 const schema = z.object({
@@ -29,7 +29,7 @@ export default function Login() {
     mutationFn: login,
     onSuccess: (res) => {
       auth.login(res)
-      const target = safeRedirect(searchParams.get('redirect')) ?? homePathForRole(res.user.role)
+      const target = loginDestination(res.user.role, searchParams.get('redirect'))
       navigate(target, { replace: true })
     },
   })

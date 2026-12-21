@@ -1,0 +1,11 @@
+# Existing reviewed Firebase credential; sends remain disabled until device acceptance.
+services:
+  backend:
+    environment:
+      FCM_CREDENTIALS_FILE: /run/credentials/firebase.json
+      APP_FCM_PROJECT_ID: ""
+    volumes:
+      - fcm_credentials:/run/credentials:ro
+volumes:
+  fcm_credentials:
+    name: foodexpress_vps_fcm_credentials

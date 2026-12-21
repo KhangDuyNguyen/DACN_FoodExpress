@@ -71,6 +71,17 @@ public class AssignmentOfferRepository {
         }).stream().findFirst();
     }
 
+    /** Lock the account after Driver; lifecycle cleanup intentionally uses unfiltered lockDriver. */
+    boolean hasInvalidDriverAccount(long driverId) {
+        return jdbc.query("""
+                SELECT u.status, u.role FROM users u
+                JOIN drivers d ON d.user_id = u.id
+                WHERE d.id = :id FOR UPDATE
+                """, Map.of("id", driverId), (rs, i) ->
+                "ACTIVE".equals(rs.getString("status")) && "DRIVER".equals(rs.getString("role")))
+                .stream().noneMatch(Boolean.TRUE::equals);
+    }
+
     boolean hasActiveOrder(long driverId) {
         return Boolean.TRUE.equals(jdbc.queryForObject("""
                 SELECT EXISTS (SELECT 1 FROM orders WHERE driver_id = :id
@@ -131,7 +142,7 @@ public class AssignmentOfferRepository {
 
     record OrderSnapshot(long id, long restaurantId, Long driverId, String status) {
         boolean canAssign() {
-            return "PLACED".equals(status) && driverId == null;
+            return AssignmentOrderPolicy.allows(status) && driverId == null;
         }
     }
 

@@ -14,6 +14,15 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import java.math.BigDecimal
+import vn.hutech.foodexpress.driver.data.order.*
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -25,7 +34,7 @@ import vn.hutech.foodexpress.driver.data.order.DriverCurrentOrder
 import vn.hutech.foodexpress.driver.ui.order.*
 
 /** Fake account/API/order data only. Maps URL construction and Android Intent objects are real. */
-class DriverOrderDetailChecks(private val instrumentation: Instrumentation) {
+class DriverOrderDetailChecks(private val instrumentation: Instrumentation, private val phoneSafe: Boolean = false) {
     private val context get() = instrumentation.targetContext
     private class RecordingContext(base: Context, private val fail: (Intent) -> Exception? = { null }) : ContextWrapper(base) {
         val intents = mutableListOf<Intent>()
@@ -36,6 +45,7 @@ class DriverOrderDetailChecks(private val instrumentation: Instrumentation) {
     }
 
     fun run(main: MainActivity, test: (String, () -> Unit) -> Unit) {
+        check(!phoneSafe) { "External-intent AVD suite is excluded from phone-safe mode" }
         val now = LocalDateTime.of(2026, 11, 7, 9, 0)
         val order = DriverCurrentOrder(99401, "FAKE-DETAIL-99401", "PLACED", now, now, 904,
             "FAKE Quán kiểm thử", "FAKE Địa chỉ lấy hàng", null, 10.125, 106.25,
@@ -133,14 +143,14 @@ class DriverOrderDetailChecks(private val instrumentation: Instrumentation) {
             check(destinations == listOf(OrderDirectionsTarget.RESTAURANT, OrderDirectionsTarget.CUSTOMER))
         }
         test("DETAIL Missing payment/items show availability message, never mock money or COD") {
-            reveal("Thông tin món ăn chưa khả dụng.")
-            check(node("Thông tin thanh toán chưa khả dụng.") != null)
+            reveal("Chưa có dữ liệu món ăn đã lưu cho đơn này.")
+            check(node("Chưa xác định số tiền cần thu. Vui lòng kiểm tra lại.") != null)
             check(node("COD") == null && node("115.000đ") == null && node("Thu nhập tài xế") == null)
         }
         test("DETAIL Reveal rechecks visible end content and rejects an absent fake label") {
-            reveal("Thông tin món ăn chưa khả dụng.") // Already revealed by the preceding check.
-            check(node("Thông tin món ăn chưa khả dụng.")?.isVisibleToUser == true)
-            check(node("Thông tin thanh toán chưa khả dụng.")?.isVisibleToUser == true)
+            reveal("Chưa có dữ liệu món ăn đã lưu cho đơn này.")
+            check(node("Chưa có dữ liệu món ăn đã lưu cho đơn này.")?.isVisibleToUser == true)
+            check(node("Chưa xác định số tiền cần thu. Vui lòng kiểm tra lại.")?.isVisibleToUser == true)
             val missing = "FAKE-DETAIL-ABSENT-LABEL"
             val failure = runCatching { reveal(missing) }.exceptionOrNull()
             check(failure is IllegalStateException && failure.message?.startsWith("Detail label not visible: $missing;") == true)
@@ -188,6 +198,104 @@ class DriverOrderDetailChecks(private val instrumentation: Instrumentation) {
             }
     }
 
+    /** Called by the existing runner after navigation checks; all amounts/labels are synthetic. */
+    fun runPaymentCards(main: MainActivity, test: (String, () -> Unit) -> Unit) {
+        fun money(n: Int) = BigDecimal.valueOf(n.toLong())
+        val cod = DriverOrderPaymentDto("VND", "COD", null, null, money(94000), money(15000), money(10000),
+            money(99000), "COLLECT_CASH", money(99000))
+        var payment by mutableStateOf(cod)
+        var fixtureImage by mutableStateOf<String?>(null)
+        instrumentation.runOnMainSync {
+            main.setContent { FoodExpressTheme {
+                Column(Modifier.padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PaymentDetails(payment)
+                    FoodDetails(listOf(DriverOrderItemDto(701, null, "QA snapshot meal with a long name", 2, money(47000),
+                        money(94000), fixtureImage, "QA note", listOf(DriverOrderOptionDto("Large snapshot", money(10000)),
+                            DriverOrderOptionDto("Jelly snapshot", money(7000))))), payment.subtotal)
+                }
+            } }
+        }
+        test("DETAIL Payment COD uses total; no earnings substituted") {
+            await { node("Thu tiền từ khách khi giao hàng.") != null }
+            check(node("99.000đ") != null && node("12.000đ") == null)
+        }
+        test("DETAIL Snapshot options and quantity remain visible without an image") {
+            reveal("QA snapshot meal with a long name")
+            check(node("Số lượng: 2") != null)
+            reveal("Jelly snapshot (+7.000đ)")
+            check(node("Large snapshot (+10.000đ)") != null)
+        }
+        test("DETAIL Online paid instructs no extra collection") {
+            instrumentation.runOnMainSync { payment = cod.copy(method = "MOMO", status = "SUCCESS",
+                collectionStatus = "NO_COLLECTION", amountToCollect = BigDecimal.ZERO) }
+            reveal("Không thu thêm tiền từ khách.", backwards = true)
+            check(node("Đã thanh toán") != null && node("0đ") != null)
+        }
+        test("DETAIL VNPay paid also instructs no extra collection") {
+            instrumentation.runOnMainSync { payment = cod.copy(method = "VNPAY", status = "SUCCESS",
+                collectionStatus = "NO_COLLECTION", amountToCollect = BigDecimal.ZERO) }
+            reveal("Không thu thêm tiền từ khách.", backwards = true)
+            await { node("VNPay") != null && node("Đã thanh toán") != null && node("0đ") != null }
+        }
+        test("DETAIL Unknown payment never displays cached COD amount") {
+            instrumentation.runOnMainSync { payment = cod.copy(collectionStatus = "UNCONFIRMED", amountToCollect = null) }
+            reveal("Chưa xác định số tiền cần thu. Vui lòng kiểm tra lại.", backwards = true)
+            check(node("—") != null)
+        }
+        // Loopback image fixtures: no restaurant/provider calls, and no app Bearer may reach this image host.
+        val server = java.net.ServerSocket(0, 8, java.net.InetAddress.getByName("127.0.0.1"))
+        val seen = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val authorization = java.util.concurrent.atomic.AtomicBoolean(false)
+        val slowRelease = java.util.concurrent.CountDownLatch(1)
+        val bitmap = android.graphics.Bitmap.createBitmap(2, 2, android.graphics.Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(android.graphics.Color.RED)
+        val image = java.io.ByteArrayOutputStream().also { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        bitmap.recycle()
+        val worker = Thread {
+            try {
+                while (!server.isClosed) server.accept().use { socket ->
+                    val reader = socket.getInputStream().bufferedReader()
+                    val path = reader.readLine().split(' ')[1]
+                    var line = reader.readLine()
+                    while (!line.isNullOrEmpty()) {
+                        if (line.startsWith("Authorization:", ignoreCase = true)) authorization.set(true)
+                        line = reader.readLine()
+                    }
+                    seen.add(path)
+                    if (path == "/slow.png") slowRelease.await(10, java.util.concurrent.TimeUnit.SECONDS)
+                    val ok = path != "/missing.png"
+                    val bytes = if (ok) image else byteArrayOf()
+                    socket.getOutputStream().apply {
+                        write(("HTTP/1.1 ${if (ok) "200 OK" else "404 Not Found"}\r\nContent-Type: image/png\r\n" +
+                            "Content-Length: ${bytes.size}\r\nConnection: close\r\n\r\n").toByteArray())
+                        write(bytes); flush()
+                    }
+                }
+            } catch (_: java.io.IOException) { /* Closing the local fixture server ends its worker. */ }
+        }.apply { isDaemon = true; start() }
+        try {
+            test("DETAIL Valid image uses unauthenticated Coil network loader") {
+                instrumentation.runOnMainSync { fixtureImage = "http://127.0.0.1:${server.localPort}/ok.png" }
+                reveal("QA snapshot meal with a long name")
+                await { seen.contains("/ok.png") && node("Món ăn") == null }
+                check(!authorization.get())
+            }
+            test("DETAIL Slow image does not block payment rendering") {
+                instrumentation.runOnMainSync { fixtureImage = "http://127.0.0.1:${server.localPort}/slow.png" }
+                await { seen.contains("/slow.png") && node("Món ăn") != null }
+                instrumentation.runOnMainSync { payment = cod }
+                await { node("Thu tiền từ khách khi giao hàng.") != null }
+                slowRelease.countDown()
+            }
+            test("DETAIL Failed image falls back without losing item or money") {
+                slowRelease.countDown()
+                instrumentation.runOnMainSync { fixtureImage = "http://127.0.0.1:${server.localPort}/missing.png" }
+                await { seen.contains("/missing.png") && node("Món ăn") != null }
+                check(node("QA snapshot meal with a long name") != null && node("94.000đ") != null && !authorization.get())
+            }
+        } finally { slowRelease.countDown(); server.close(); worker.join(1500) }
+    }
+
     private fun nodes(): List<AccessibilityNodeInfo> {
         val automation = instrumentation.uiAutomation
         val cleared = Build.VERSION.SDK_INT >= 34 && automation.clearCache()
@@ -198,7 +306,10 @@ class DriverOrderDetailChecks(private val instrumentation: Instrumentation) {
             result.add(node)
             for (i in 0 until node.childCount) node.getChild(i)?.let(::visit)
         }
-        automation.rootInActiveWindow?.let(::visit)
+        automation.rootInActiveWindow?.let {
+            if (phoneSafe) check(it.packageName?.toString() == context.packageName) { "Foreground outside QA35" }
+            visit(it)
+        }
         return result
     }
     private fun node(label: String) = nodes().firstOrNull { it.text?.toString()?.let { text -> text == label || text == "↗  $label" } == true }
@@ -238,7 +349,7 @@ class DriverOrderDetailChecks(private val instrumentation: Instrumentation) {
         snapshot = nodes() // Also verify after the last attempt/boundary/slow snapshot.
         if (visible(snapshot)) return
         val labelState = if (snapshot.any(::matches)) "presentButNotVisible" else "missing"
-        instrumentation.uiAutomation.takeScreenshot()?.let { bitmap ->
+        if (!phoneSafe) instrumentation.uiAutomation.takeScreenshot()?.let { bitmap ->
             File(context.cacheDir, "detail-scroll-failure.png").outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
             bitmap.recycle()
         }

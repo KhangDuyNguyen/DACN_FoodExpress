@@ -56,6 +56,34 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(properties = {"spring.config.import=", "app.assignment.scheduling.enabled=false"})
 @AutoConfigureMockMvc
 class NotificationBusinessEventsIntegrationTest {
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"PLACED", "PREPARING", "READY_FOR_PICKUP"})
+    void assignmentEventsPreserveRecipientsAndDedupWhileMerchantProgresses(String state) throws Exception {
+        long orderId = placeCod();
+        if (!state.equals("PLACED")) merchantStatus(orderId, "PREPARING");
+        if (state.equals("READY_FOR_PICKUP")) merchantStatus(orderId, state);
+        online(DRIVER);
+        var offer = assignments.createOffer(orderId).orElseThrow();
+        assertRecipients(orderId, "OFFER_CREATED", DRIVER_USER);
+        assertEquals(List.of("offer:" + offer.id() + ":offered"), keys(orderId, "OFFER_CREATED"));
+        for (int i=0;i<2;i++) {
+            mvc.perform(as(post("/api/driver/offers/{id}/accept", offer.id()), DRIVER_USER, "DRIVER"))
+                    .andExpect(status().isOk());
+        }
+        assertRecipients(orderId, "OFFER_ACCEPTED", merchant);
+        assertEquals(List.of("offer:" + offer.id() + ":accepted"), keys(orderId, "OFFER_ACCEPTED"));
+        assertEquals(state, orderStatus(orderId));
+        // Finish this synthetic order through the real API so the shared fixture driver
+        // is free for the next parameter. Do not bypass its active-order eligibility guard.
+        if (state.equals("PLACED")) merchantStatus(orderId, "PREPARING");
+        if (!state.equals("READY_FOR_PICKUP")) merchantStatus(orderId, "READY_FOR_PICKUP");
+        for (String next : List.of("DELIVERING", "DELIVERED")) {
+            mvc.perform(as(patch("/api/driver/orders/{id}/status",orderId),DRIVER_USER,"DRIVER")
+                    .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\""+next+"\"}"))
+                    .andExpect(status().isOk());
+        }
+    }
+
     private static final long DRIVER = 771001;
     private static final long OTHER_DRIVER = 771002;
     private static final long DRIVER_USER = 772001;

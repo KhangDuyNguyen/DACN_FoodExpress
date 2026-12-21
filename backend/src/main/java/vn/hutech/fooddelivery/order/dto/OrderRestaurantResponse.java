@@ -5,6 +5,10 @@ public record OrderRestaurantResponse(
         long id,
         String name,
         String phone,
-        String address
+        String address,
+        String logoUrl
 ) {
+    public OrderRestaurantResponse(long id, String name, String phone, String address) {
+        this(id, name, phone, address, null);
+    }
 }

@@ -1,5 +1,6 @@
 package vn.hutech.fooddelivery.eta;
 
+import vn.hutech.fooddelivery.common.OrderTime;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -170,7 +171,7 @@ public class EtaRepository {
     public Optional<StoredPrediction> findPrediction(long orderId) {
         String sql = """
                 SELECT p.predicted_minutes, p.low_minutes, p.high_minutes, p.method, p.method_label,
-                       DATE_ADD(p.created_at, INTERVAL p.predicted_minutes MINUTE) AS estimated_at,
+                       UNIX_TIMESTAMP(DATE_ADD(p.created_at, INTERVAL p.predicted_minutes MINUTE)) AS estimated_epoch,
                        TIMESTAMPDIFF(SECOND, NOW(), DATE_ADD(p.created_at, INTERVAL p.predicted_minutes MINUTE))
                            AS remaining_seconds,
                        COALESCE(p.actual_minutes,
@@ -187,7 +188,7 @@ public class EtaRepository {
                 rs.getObject("high_minutes", Integer.class),
                 rs.getString("method"),
                 rs.getString("method_label"),
-                rs.getObject("estimated_at", LocalDateTime.class),
+                OrderTime.read(rs, "estimated_epoch"),
                 rs.getLong("remaining_seconds"),
                 rs.getObject("actual_minutes", Integer.class))).stream().findFirst();
     }

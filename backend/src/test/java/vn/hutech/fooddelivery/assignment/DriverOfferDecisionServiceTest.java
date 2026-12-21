@@ -99,6 +99,15 @@ class DriverOfferDecisionServiceTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"PREPARING", "READY_FOR_PICKUP"})
+    void acceptAndReplayPreserveMerchantProgress(String state) {
+        given(DRIVER, "OFFERED", null, state);
+        assertEquals("ACCEPTED", service(NOW).accept(42, 401).status());
+        var accepted = given(DRIVER, "ACCEPTED", 7L, state);
+        assertEquals(accepted.response(), service(NOW).accept(42, 401));
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"EXPIRED", "CANCELLED", "REJECTED"})
     void resolvedOfferCannotBeAccepted(String status) {
         given(DRIVER, status, null, "PLACED");

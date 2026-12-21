@@ -249,7 +249,7 @@ export const AdminVoucherPage: React.FC = () => {
             {r.restaurantId ? (
               <Tag color="cyan">Quán: {r.restaurantName || `#${r.restaurantId}`}</Tag>
             ) : (
-              <Tag color="purple">Toàn sàn FoodExpress</Tag>
+              <Tag color="purple">Toàn sàn Food Express</Tag>
             )}
           </div>
         </div>
@@ -393,7 +393,7 @@ export const AdminVoucherPage: React.FC = () => {
         ]}
       />
 
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 20 }}>
         <div>
           <Title level={3} style={{ margin: 0 }}>
             Quản lý Voucher Khuyến Mãi Toàn Sàn
@@ -414,8 +414,8 @@ export const AdminVoucherPage: React.FC = () => {
       </div>
 
       {/* Thống kê nhanh */}
-      <Row gutter={16} style={{ marginBottom: 20 }}>
-        <Col span={6}>
+      <Row gutter={[16, 12]} style={{ marginBottom: 20 }}>
+        <Col xs={24} sm={12} lg={6}>
           <Card size="small" variant="borderless" style={{ background: '#f6ffed', borderColor: '#b7eb8f' }}>
             <Statistic
               title="Tổng Voucher Hệ Thống"
@@ -424,7 +424,7 @@ export const AdminVoucherPage: React.FC = () => {
             />
           </Card>
         </Col>
-        <Col span={6}>
+        <Col xs={24} sm={12} lg={6}>
           <Card size="small" variant="borderless" style={{ background: '#e6f4ff', borderColor: '#91caff' }}>
             <Statistic
               title="Voucher Đang Kích Hoạt"
@@ -433,7 +433,7 @@ export const AdminVoucherPage: React.FC = () => {
             />
           </Card>
         </Col>
-        <Col span={6}>
+        <Col xs={24} sm={12} lg={6}>
           <Card size="small" variant="borderless" style={{ background: '#fff7e6', borderColor: '#ffd591' }}>
             <Statistic
               title="Voucher Miễn Phí Vận Chuyển"
@@ -442,7 +442,7 @@ export const AdminVoucherPage: React.FC = () => {
             />
           </Card>
         </Col>
-        <Col span={6}>
+        <Col xs={24} sm={12} lg={6}>
           <Card size="small" variant="borderless" style={{ background: '#f9f0ff', borderColor: '#d3adf7' }}>
             <Statistic
               title="Tổng Lượt Đã Sử Dụng"

@@ -30,7 +30,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
-import coil3.compose.AsyncImage
+import vn.hutech.foodexpress.customer.CatalogImage
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -38,6 +38,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
+import vn.hutech.foodexpress.customer.restaurants.data.model.RestaurantSummaryDto
+import vn.hutech.foodexpress.customer.restaurants.ui.list.matchesDish
 import vn.hutech.foodexpress.customer.ai.AiApi
 import vn.hutech.foodexpress.customer.ai.RecommendationResponse
 import vn.hutech.foodexpress.customer.ai.RecommendedItem
@@ -53,12 +56,18 @@ class RecommendationsViewModel @Inject constructor(
     private val _state = MutableStateFlow<RecommendationResponse?>(null)
     val state: StateFlow<RecommendationResponse?> = _state.asStateFlow()
     private var loadedFor: String? = "unset"
+    private var loadJob: Job? = null
+    private var loadedAt = 0L
 
     /** Tai goi y; doi phien dang nhap thi tai lai (goi y ca nhan theo lich su dat mon). */
     fun load(token: String?) {
-        if (loadedFor == token) return
+        if (loadedFor == token && (loadJob?.isActive == true ||
+                android.os.SystemClock.elapsedRealtime() - loadedAt < 60_000)) return
+        loadJob?.cancel()
+        if (loadedFor != token) _state.value = null
         loadedFor = token
-        viewModelScope.launch {
+        loadedAt = android.os.SystemClock.elapsedRealtime()
+        loadJob = viewModelScope.launch {
             _state.value = try {
                 api.recommendations(session.bearer(), 8)
             } catch (cancelled: CancellationException) {
@@ -77,18 +86,34 @@ fun RecommendationsSection(
     token: String?,
     onOpenRestaurant: (Long) -> Unit,
     viewModel: RecommendationsViewModel = hiltViewModel(),
+    onOpenDish: ((Long, Long) -> Unit)? = null,
+    shops: List<RestaurantSummaryDto>? = null,
+    search: String = "",
 ) {
     LaunchedEffect(token) { viewModel.load(token) }
     val response by viewModel.state.collectAsStateWithLifecycle()
-    RecommendationsRow(response, onOpenRestaurant)
+    val scoped = androidx.compose.runtime.remember(response, shops, search) {
+        response?.let { original ->
+            original.copy(items = original.items.orEmpty().filter { dish ->
+                val shop = shops?.firstOrNull { it.id == dish.restaurantId }
+                (shops == null || shop?.openStatus == "OPEN") &&
+                    matchesDish(search, shop?.name ?: dish.restaurantName.orEmpty(), dish.name)
+            })
+        }
+    }
+    RecommendationsRow(scoped, onOpenDish, onOpenRestaurant)
 }
 
 @Composable
-fun RecommendationsRow(response: RecommendationResponse?, onOpenRestaurant: (Long) -> Unit) {
+fun RecommendationsRow(
+    response: RecommendationResponse?,
+    onOpenDish: ((Long, Long) -> Unit)? = null,
+    onOpenRestaurant: (Long) -> Unit,
+) {
     val items = response?.items.orEmpty().filter { it.isAvailable }
     if (items.isEmpty()) return
     Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp)) {
-        Text("✨ Gợi ý cho bạn", fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.padding(horizontal = 16.dp))
+        Text("Gợi ý cho bạn", color = Color(0xFF14243C), fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(horizontal = 16.dp))
         response?.message?.takeIf { it.isNotBlank() }?.let {
             Text(it, fontSize = 12.sp, color = Color.Gray, modifier = Modifier.padding(horizontal = 16.dp))
         }
@@ -96,13 +121,17 @@ fun RecommendationsRow(response: RecommendationResponse?, onOpenRestaurant: (Lon
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            items(items, key = { it.id }) { item -> RecommendedCard(item) { onOpenRestaurant(item.restaurantId) } }
+            items(items, key = { it.id }) { item ->
+                RecommendedCard(item, onRestaurant = { onOpenRestaurant(item.restaurantId) }) {
+                    onOpenDish?.invoke(item.restaurantId, item.id) ?: onOpenRestaurant(item.restaurantId)
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun RecommendedCard(item: RecommendedItem, onClick: () -> Unit) {
+private fun RecommendedCard(item: RecommendedItem, onRestaurant: () -> Unit, onClick: () -> Unit) {
     Column(
         Modifier
             .width(160.dp)
@@ -112,17 +141,17 @@ private fun RecommendedCard(item: RecommendedItem, onClick: () -> Unit) {
     ) {
         Box(Modifier.fillMaxWidth().height(96.dp).background(Color(0xFFFFE0D3)), contentAlignment = Alignment.Center) {
             if (item.imageUrl != null) {
-                AsyncImage(item.imageUrl, contentDescription = item.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().height(96.dp))
+                CatalogImage(item.imageUrl, contentDescription = item.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().height(96.dp))
             } else {
                 Text("🍲", fontSize = 32.sp)
             }
         }
         Column(Modifier.padding(8.dp)) {
             Text(item.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(item.restaurantName.orEmpty(), fontSize = 12.sp, color = Color.Gray, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(item.restaurantName.orEmpty(), modifier = Modifier.clickable(onClick = onRestaurant), fontSize = 12.sp, color = Color.Gray, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(formatVnd(item.price), color = BrandOrange, fontWeight = FontWeight.Bold, fontSize = 13.sp)
             item.reason?.takeIf { it.isNotBlank() }?.let {
-                Text(it, fontSize = 11.sp, color = Color(0xFF8D6E63), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(it, fontSize = 11.sp, lineHeight = 14.sp, color = Color(0xFF8D6E63), minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
     }

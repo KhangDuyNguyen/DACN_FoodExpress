@@ -98,7 +98,8 @@ export interface ChatHistoryResponse {
 }
 
 export async function sendChatMessage(body: ChatRequest): Promise<ChatResponse> {
-  const res = await api.post<ChatResponse>('/ai/chat', body)
+  // Bound only the chat request. Allow the backend connect + read deadlines to finish first.
+  const res = await api.post<ChatResponse>('/ai/chat', body, { timeout: 22_000 })
   return res.data
 }
 

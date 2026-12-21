@@ -25,7 +25,7 @@ class OrderTrackingRouteServiceTest {
     private final OrderTrackingRepository repository = mock(OrderTrackingRepository.class);
     private final VietmapRoutingClient client = mock(VietmapRoutingClient.class);
     private final OrderTrackingRouteService service =
-            new OrderTrackingRouteService(repository, client, new TrackingRouteQuota(), CLOCK);
+            new OrderTrackingRouteService(repository, client, new TrackingRouteQuota(new TestRouteBudget()), CLOCK);
 
     @Test
     void sixtySecondBoundaryUsesBackendClockAndSerializesCorrectInstant() {

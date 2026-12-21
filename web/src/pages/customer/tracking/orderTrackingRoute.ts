@@ -13,5 +13,8 @@ export function readRouteFailure(error: unknown): TrackingRouteFailure {
   const data = response.data
   const code = typeof data === 'object' && data !== null && 'code' in data && typeof data.code === 'string'
     ? data.code : undefined
-  return { status: response.status, code }
+  const rawRetry = Number(response.headers?.['retry-after'])
+  const temporary = response.status === 429 && response.headers?.['x-route-limit'] === 'temporary' &&
+    Number.isFinite(rawRetry) && rawRetry > 0 && rawRetry <= 60
+  return temporary ? { status: response.status, code, retryAfterMs: rawRetry * 1000 } : { status: response.status, code }
 }

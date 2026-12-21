@@ -54,6 +54,7 @@ fun InboxScreen(
     state: InboxState, accent: Color, onBack: () -> Unit, onFilter: (Boolean) -> Unit,
     onRetry: () -> Unit, onMore: () -> Unit, onOpen: (Long) -> Unit, notice: String? = null,
     onRequestPush: (() -> Unit)? = null,
+    pullRefresh: Boolean = false,
 ) {
     val zone = ZoneId.systemDefault()
     val dayFormat = DateTimeFormatter.ofPattern("dd/MM/yyyy", Locale.forLanguageTag("vi-VN"))
@@ -100,37 +101,47 @@ fun InboxScreen(
                 }
             }
         }
-        LazyColumn(contentPadding = PaddingValues(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            state.items.groupBy { it.createdAt.atZone(zone).toLocalDate() }.forEach { (date, rows) ->
-                item(key = date.toString()) {
-                    Text(if (date == LocalDate.now(zone)) "Hôm nay" else date.format(dayFormat), fontWeight = FontWeight.Bold)
-                }
-                items(rows, key = InboxItem::id) { row ->
-                    val expires = row.data.expiresAt?.let { runCatching { Instant.parse(it) }.getOrNull() }
-                    val expired = row.eventType == "OFFER_CREATED" && expires?.let { it <= Instant.now() } == true
-                    Surface(shape = RoundedCornerShape(12.dp), color = if (row.isRead) MaterialTheme.colorScheme.surfaceVariant else accentTint) {
-                        Row(Modifier.fillMaxWidth().clickable { onOpen(row.id) }.padding(12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Surface(shape = CircleShape, color = accent.copy(alpha = .13f)) {
-                                Text(eventIcon(row.eventType), Modifier.padding(horizontal = 8.dp, vertical = 3.dp), color = accent, fontSize = 19.sp)
+        val inboxRows: @Composable () -> Unit = {
+            LazyColumn(contentPadding = PaddingValues(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                state.items.groupBy { it.createdAt.atZone(zone).toLocalDate() }.forEach { (date, rows) ->
+                    item(key = date.toString()) {
+                        Text(if (date == LocalDate.now(zone)) "Hôm nay" else date.format(dayFormat), fontWeight = FontWeight.Bold)
+                    }
+                    items(rows, key = InboxItem::id) { row ->
+                        val expires = row.data.expiresAt?.let { runCatching { Instant.parse(it) }.getOrNull() }
+                        val expired = row.eventType == "OFFER_CREATED" && expires?.let { it <= Instant.now() } == true
+                        Surface(shape = RoundedCornerShape(12.dp), color = if (row.isRead) MaterialTheme.colorScheme.surfaceVariant else accentTint) {
+                            Row(Modifier.fillMaxWidth().clickable { onOpen(row.id) }.padding(12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Surface(shape = CircleShape, color = accent.copy(alpha = .13f)) {
+                                    Text(eventIcon(row.eventType), Modifier.padding(horizontal = 8.dp, vertical = 3.dp), color = accent, fontSize = 19.sp)
+                                }
+                                Column(Modifier.weight(1f)) {
+                                    Text(row.title, fontWeight = FontWeight.Bold)
+                                    Text(row.body, fontSize = 13.sp)
+                                    if (expired) Text("Đơn hàng đã hết hiệu lực", color = accent, fontWeight = FontWeight.SemiBold)
+                                    Text(row.createdAt.atZone(zone).format(hourFormat), fontSize = 12.sp)
+                                }
+                                if (!row.isRead) Surface(shape = CircleShape, color = accent,
+                                    modifier = Modifier.size(8.dp).semantics { contentDescription = "Chưa đọc" }) {}
                             }
-                            Column(Modifier.weight(1f)) {
-                                Text(row.title, fontWeight = FontWeight.Bold)
-                                Text(row.body, fontSize = 13.sp)
-                                if (expired) Text("Đơn hàng đã hết hiệu lực", color = accent, fontWeight = FontWeight.SemiBold)
-                                Text(row.createdAt.atZone(zone).format(hourFormat), fontSize = 12.sp)
-                            }
-                            if (!row.isRead) Surface(shape = CircleShape, color = accent,
-                                modifier = Modifier.size(8.dp).semantics { contentDescription = "Chưa đọc" }) {}
                         }
                     }
                 }
-            }
-            if (state.nextCursor != null) item {
-                OutlinedButton(onClick = onMore, enabled = !state.loading, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (state.loading) "Đang tải thêm…" else "Tải thêm", color = accent)
+                if (state.nextCursor != null) item {
+                    OutlinedButton(onClick = onMore, enabled = !state.loading, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (state.loading) "Đang tải thêm…" else "Tải thêm", color = accent)
+                    }
                 }
             }
+        }
+        if (pullRefresh && state.problem != InboxProblem.EXPIRED && state.problem != InboxProblem.FORBIDDEN) {
+            androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+                isRefreshing = state.loading && state.items.isNotEmpty(),
+                onRefresh = { if (!state.loading) onRetry() },
+            ) { inboxRows() }
+        } else {
+            inboxRows()
         }
     }
 }

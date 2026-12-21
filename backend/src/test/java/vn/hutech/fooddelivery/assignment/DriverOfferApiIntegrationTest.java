@@ -74,7 +74,7 @@ class DriverOfferApiIntegrationTest {
 
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 11, 5, 12, 0);
     @Container @ServiceConnection
-    static MySQLContainer<?> mysql = new MySQLContainer<>("mysql:8.4");
+    static MySQLContainer<?> mysql = new vn.hutech.fooddelivery.deploy.DeployTestMySql();
 
     @Autowired TestRestTemplate rest;
     @Autowired JwtService jwt;

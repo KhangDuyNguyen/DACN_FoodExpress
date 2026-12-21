@@ -38,10 +38,12 @@ fun DriverSessionScreen(
     onEarnings: (() -> Unit)? = null,
     unreadNotifications: Int? = null,
     onNotifications: (() -> Unit)? = null,
+    avatarState: vn.hutech.foodexpress.driver.ui.profile.DriverAvatarState = vn.hutech.foodexpress.driver.ui.profile.DriverAvatarState(),
+    orderReadNotice: vn.hutech.foodexpress.driver.ui.order.DriverOrderNotice? = null,
 ) {
     if (state.phase == DriverAuthPhase.AUTHENTICATED) {
         DriverDashboardScreen(dashboardState, onDashboardRetry, onReceivingOrders, onProfile, onLogout, onGpsRetry,
-            offerContent, currentOrderContent, orderRefreshing, onOrders, onEarnings, unreadNotifications, onNotifications)
+            offerContent, currentOrderContent, orderRefreshing, onOrders, onEarnings, unreadNotifications, onNotifications, avatarState, orderReadNotice)
         return
     }
     Column(

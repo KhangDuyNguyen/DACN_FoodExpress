@@ -1,3 +1,4 @@
+import { vietnamTime } from '../../utils/vietnamTime.ts'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Button, Card, DatePicker, Descriptions, Input, Modal, Select, Space, Table, Tag, Typography } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
@@ -27,7 +28,7 @@ function vnd(amount: number) {
 }
 
 function formatTime(value: string | null) {
-  return value ? new Date(value).toLocaleString('vi-VN') : '—'
+  return value ? vietnamTime(value) : '—'
 }
 
 export default function AdminOrdersPage() {

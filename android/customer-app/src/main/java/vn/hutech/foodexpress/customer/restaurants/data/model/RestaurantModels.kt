@@ -23,6 +23,7 @@ data class RestaurantSummaryDto(
     @field:SerializedName("prepTimeMinutes") val prepTimeMinutes: Int = 0,
     @field:SerializedName("openStatus")      val openStatus: String = "CLOSED",
     @field:SerializedName("cuisineName")     val cuisineName: String? = null,
+    val distanceKm: Double? = null,
 )
 
 data class PageResponse<T>(
@@ -36,10 +37,10 @@ data class PageResponse<T>(
 
 // Concrete pagination response cho danh sách quán (tránh KAPT issue với generics)
 data class RestaurantPageResponse(
-    val data: List<RestaurantSummaryDto> = emptyList(),
+    @field:SerializedName(value = "items", alternate = ["data"]) val data: List<RestaurantSummaryDto> = emptyList(),
     val page: Int = 0,
     val size: Int = 0,
-    val total: Long = 0,
+    @field:SerializedName(value = "totalItems", alternate = ["total"]) val total: Long = 0,
     @field:SerializedName("totalPages") val totalPages: Int = 0,
 )
 
@@ -88,6 +89,7 @@ data class ComboDto(
     @field:SerializedName("imageUrl")    val imageUrl: String? = null,
     @field:SerializedName("isAvailable") val isAvailable: Boolean = true,
     val items: List<ComboItemDto> = emptyList(),
+    val enabled: Boolean = true,
 )
 
 data class ComboItemDto(

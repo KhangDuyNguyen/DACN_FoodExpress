@@ -12,6 +12,12 @@ Giảng viên hướng dẫn: Trịnh Đồng Thạch Trúc.
 | Lê Tấn Bình An | 2380600006 |
 | Sầm Xuân Điệp | 2380614940 |
 
+## Food Express • Candidate Final V1
+
+Dùng [TEAM_SETUP](docs/handover/TEAM_SETUP.md) để kiểm tra đúng SHA và khởi tạo môi trường riêng. Làm theo [TEAM_TEST](docs/handover/TEAM_TEST.md) để nghiệm thu từng vai trò. Xem [catalog thử nghiệm](tools/catalog/README.md) khi cần đủ 9 quán. Hướng dẫn tuần trước bên dưới được giữ cho các mốc cũ. Không sao chép dữ liệu hoặc cấu hình production vào máy cá nhân.
+
+Bản V1 có 16 migration và 47 bảng trên schema mới, tính cả lịch sử Flyway. Routing mặc định chặn cho tới khi đối soát. Không bật provider hoặc đưa dữ liệu đăng nhập lên Git. Tệp web/prototype.html dành cho tham khảo và nằm ngoài tài nguyên công khai.
+
 ## Công nghệ
 
 | Thành phần | Công nghệ |
@@ -53,7 +59,7 @@ Cần cài: JDK 21, Node.js (22 trở lên), Docker Desktop, Python 3.12, Androi
    ```bash
    docker compose up -d mysql
    ```
-3. Chạy backend (Flyway tự tạo 41 bảng ở lần chạy đầu):
+3. Chạy backend (kiểm tra số migration và số bảng theo TEAM_SETUP cho phiên bản đang dùng):
    ```bash
    cd backend
    mvnw.cmd spring-boot:run        # Windows

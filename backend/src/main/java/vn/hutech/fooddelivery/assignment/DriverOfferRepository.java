@@ -40,12 +40,13 @@ public class DriverOfferRepository {
                 JOIN restaurants r ON r.id = o.restaurant_id
                 WHERE oa.driver_id = :driverId AND oa.status = 'OFFERED'
                   AND oa.offered_at <= :now AND oa.expires_at > :now
-                  AND o.status = 'PLACED' AND o.driver_id IS NULL
+                  AND o.status IN (:assignmentStates) AND o.driver_id IS NULL
                 ORDER BY oa.offered_at, oa.id
                 """;
         // Cot DATETIME(0): so sanh voi floor(now) tuong duong chinh xac, tranh JDBC lam tron nano -> micro.
         var params = new MapSqlParameterSource().addValue("driverId", driverId)
-                .addValue("now", Timestamp.valueOf(now.truncatedTo(ChronoUnit.SECONDS)));
+                .addValue("now", Timestamp.valueOf(now.truncatedTo(ChronoUnit.SECONDS)))
+                .addValue("assignmentStates", AssignmentOrderPolicy.ASSIGNABLE_STATES);
         return jdbc.query(sql, params, (rs, i) -> new DriverOffersResponse.Offer(
                 rs.getLong("offer_id"), rs.getLong("order_id"), rs.getString("order_code"),
                 rs.getString("restaurant_name"), rs.getString("restaurant_address"),
@@ -61,8 +62,10 @@ public class DriverOfferRepository {
 
     Optional<DriverCandidate> lockDriverForUser(long driverId, long userId) {
         return jdbc.query("""
-                SELECT id, status, is_online, current_lat, current_lng, last_location_at
-                FROM drivers WHERE id = :driverId AND user_id = :userId FOR UPDATE
+                SELECT d.id, d.status, d.is_online, d.current_lat, d.current_lng, d.last_location_at
+                FROM drivers d
+                JOIN users u ON u.id = d.user_id AND u.status = 'ACTIVE' AND u.role = 'DRIVER'
+                WHERE d.id = :driverId AND d.user_id = :userId FOR UPDATE
                 """, Map.of("driverId", driverId, "userId", userId), (rs, i) -> {
             BigDecimal lat = rs.getBigDecimal("current_lat");
             BigDecimal lng = rs.getBigDecimal("current_lng");
@@ -101,8 +104,9 @@ public class DriverOfferRepository {
     void assignOrder(long orderId, long driverId) {
         int updated = jdbc.update("""
                 UPDATE orders SET driver_id = :driverId
-                WHERE id = :orderId AND status = 'PLACED' AND driver_id IS NULL
-                """, Map.of("orderId", orderId, "driverId", driverId));
+                WHERE id = :orderId AND status IN (:assignmentStates) AND driver_id IS NULL
+                """, Map.of("orderId", orderId, "driverId", driverId,
+                        "assignmentStates", AssignmentOrderPolicy.ASSIGNABLE_STATES));
         if (updated != 1) throw new ConflictException("Đơn hàng không còn nhận được tài xế");
     }
 

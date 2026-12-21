@@ -4,6 +4,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -37,6 +38,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** MySQL 8.4/Flyway rieng; moi ghi fixture chi sau khi xac minh catalog va cong container. */
@@ -53,7 +55,7 @@ class OrderAssignmentIntegrationTest {
     private static final String DATABASE = "week5br_assignment_test";
     private static final AtomicLong IDS = new AtomicLong(810000);
     @Container @ServiceConnection
-    static MySQLContainer<?> mysql = new MySQLContainer<>("mysql:8.4").withDatabaseName(DATABASE);
+    static MySQLContainer<?> mysql = new vn.hutech.fooddelivery.deploy.DeployTestMySql().withDatabaseName(DATABASE);
     @Autowired NamedParameterJdbcTemplate jdbc;
     @Autowired DataSource dataSource;
     @Autowired AssignmentService assignments;
@@ -93,7 +95,7 @@ class OrderAssignmentIntegrationTest {
                                     delivery_address,delivery_lat,delivery_lng,subtotal,delivery_fee,total_amount)
                 VALUES (:id,:code,:customer,:restaurant,'PLACED','Fixture','0900000000',
                         'Fixture delivery',10.78,106.71,50000,15001,65001)
-                """, Map.of("id", order, "code", "W5BR" + order, "customer", customer, "restaurant", restaurant));
+                """, Map.of("id", order, "code", "FD261208" + String.format("%06d", order), "customer", customer, "restaurant", restaurant));
         orders.insertStatusHistory(order, "PLACED", customer, null);
         f = new Fixture(order, customer, owner, driverUser, driver, otherUser, otherDriver);
     }
@@ -223,17 +225,18 @@ class OrderAssignmentIntegrationTest {
             try { assertTrue(otherEntered.await(10, TimeUnit.SECONDS)); } finally { release.countDown(); }
             Object firstResult = first.get(20, TimeUnit.SECONDS);
             Object secondResult = second.get(20, TimeUnit.SECONDS);
-            assertEquals(merchantFirst ? "CONFLICT" : "ACCEPTED", merchantFirst ? secondResult : firstResult);
+            assertEquals("ACCEPTED", merchantFirst ? secondResult : firstResult);
         } finally { release.countDown(); }
         assertEquals(target, row().get("status"));
-        if (merchantFirst) assertNull(row().get("driver_id"));
-        else assertEquals(f.driver(), ((Number) row().get("driver_id")).longValue());
+        assertEquals(f.driver(), ((Number) row().get("driver_id")).longValue());
         assertEquals(1, history("PREPARING")); assertEquals(target.equals("READY_FOR_PICKUP") ? 1 : 0, history("READY_FOR_PICKUP"));
         assertEquals(2, connections.size()); assertTrue(isolation.contains("READ-COMMITTED"));
         System.out.println("5BR_MYSQL_ORDER_LOCK merchantFirst=" + merchantFirst + " target=" + target + " isolation=" + isolation + " connections=" + connections);
     }
 
-    @Test void twoDriversCompeteOnlyOneAcceptsOnPlacedOrder() throws Exception {
+    @ParameterizedTest @ValueSource(strings = {"PLACED", "PREPARING", "READY_FOR_PICKUP"})
+    void twoDriversCompeteOnlyOneAcceptsOnAssignableOrder(String state) throws Exception {
+        prepareThroughMerchant(state);
         var first = assignments.createOffer(f.order()).orElseThrow();
         long otherOffer = IDS.incrementAndGet();
         jdbc.update("""
@@ -252,8 +255,293 @@ class OrderAssignmentIntegrationTest {
             assertEquals(List.of("ACCEPTED", "CONFLICT"), java.util.stream.Stream.of(a.get(20, TimeUnit.SECONDS), b.get(20, TimeUnit.SECONDS)).sorted().toList());
         } finally { release.countDown(); }
         assertEquals(2, connections.size()); assertEquals(Set.of("READ-COMMITTED"), isolation);
-        assertEquals("PLACED", row().get("status")); assertEquals(1, count("SELECT COUNT(*) FROM order_assignments WHERE order_id=:id AND status='ACCEPTED'"));
+        assertEquals(state, row().get("status")); assertEquals(1, count("SELECT COUNT(*) FROM order_assignments WHERE order_id=:id AND status='ACCEPTED'"));
         System.out.println("5BR_MYSQL_TWO_DRIVERS connections=" + connections + " isolation=" + isolation);
+    }
+
+    @ParameterizedTest @ValueSource(strings = {"PREPARING", "READY_FOR_PICKUP"})
+    void merchantProgressBeforeOfferRemainsVisibleAndAssignable(String state) {
+        prepareThroughMerchant(state);
+        var offer = assignments.createOffer(f.order()).orElseThrow();
+        assertEquals(1, driverOffers.getOffers(f.driverUser()).offers().size());
+        assertEquals("ACCEPTED", decisions.accept(f.driverUser(), offer.id()).status());
+        assertEquals(state, row().get("status"));
+        assertEquals(f.driver(), ((Number) row().get("driver_id")).longValue());
+        assertTrue(assignments.createOffer(f.order()).isEmpty());
+        assertEquals(1, count("SELECT COUNT(*) FROM order_assignments WHERE order_id=:id AND status='ACCEPTED'"));
+    }
+
+    @Test void acceptedDriverWaitsUntilReadyAndDeliveryRecordsEarningsOnce() {
+        var offer = assignments.createOffer(f.order()).orElseThrow();
+        decisions.accept(f.driverUser(), offer.id());
+        assertThrows(ConflictException.class, () -> merchant.changeStatusByDriver(f.driverUser(), f.order(), "DELIVERING"));
+        prepareThroughMerchant("PREPARING");
+        assertThrows(ConflictException.class, () -> merchant.changeStatusByDriver(f.driverUser(), f.order(), "DELIVERING"));
+        merchant.changeStatusByMerchant(f.owner(), f.order(), new ChangeOrderStatusRequest("READY_FOR_PICKUP", null));
+        merchant.changeStatusByDriver(f.driverUser(), f.order(), "DELIVERING");
+        merchant.changeStatusByDriver(f.driverUser(), f.order(), "DELIVERED");
+        assertThrows(ConflictException.class, () -> merchant.changeStatusByDriver(f.driverUser(), f.order(), "DELIVERED"));
+        assertEquals(1, history("DELIVERED"));
+        assertEquals(1, count("SELECT COUNT(*) FROM driver_earnings WHERE order_id=:id"));
+        assertEquals(new java.math.BigDecimal("12001"), jdbc.queryForObject("SELECT amount FROM driver_earnings WHERE order_id=:id", Map.of("id", f.order()), java.math.BigDecimal.class));
+    }
+
+    @Test
+    @org.springframework.security.test.context.support.WithAnonymousUser
+    void previewAdminGuard() throws Exception {
+        var json = new com.fasterxml.jackson.databind.ObjectMapper();
+        var pw=java.util.UUID.randomUUID().toString();
+        String phone="09"+IDS.incrementAndGet()+"01";
+        var form=new java.util.HashMap<String,String>(Map.of("phone",phone,"fullName","Preview Demo","password",pw,"role","ADMIN"));
+        mvc.perform(post("/api/auth/register").contentType("application/json").content(json.writeValueAsBytes(form)))
+                .andExpect(status().isBadRequest());
+        form.put("role","CUSTOMER");
+        mvc.perform(post("/api/auth/register").contentType("application/json").content(json.writeValueAsBytes(form)))
+                .andExpect(status().isCreated());
+        String endpoint="/api/admin/driver-monitoring";
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(endpoint))
+                .andExpect(status().isUnauthorized());
+        var response=mvc.perform(post("/api/auth/login").contentType("application/json")
+                .content(json.writeValueAsBytes(Map.of("identifier",phone,"password",pw))))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        var token=json.readTree(response.getContentAsString()).path("token").asText();
+        assertFalse(token.isBlank());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(endpoint)
+                .header("Authorization","Bearer "+token)).andExpect(status().isForbidden());
+    }
+
+    @Test
+    @org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named="FE_MAP_BRIDGE", matches="[a-f0-9]{32}")
+    void previewMapBridge() throws Exception {
+        var fixture=Map.of("order",f.order(),"driver",f.otherDriver());
+        jdbc.update("UPDATE orders SET driver_id=:driver,status='DELIVERING' WHERE id=:order",fixture);
+        long offerOrder=IDS.incrementAndGet();
+        jdbc.update("""
+            INSERT INTO orders (id,code,customer_id,restaurant_id,status,receiver_name,receiver_phone,
+              delivery_address,delivery_lat,delivery_lng,subtotal,delivery_fee,total_amount)
+            SELECT :id,:code,customer_id,restaurant_id,'PLACED',receiver_name,receiver_phone,
+              delivery_address,delivery_lat,delivery_lng,subtotal,delivery_fee,total_amount FROM orders WHERE id=:old
+            """,Map.of("id",offerOrder,"code","FD261208"+offerOrder,"old",f.order()));
+        assertEquals(f.driver(),assignments.createOffer(offerOrder).orElseThrow().driverId());
+        long ready=driver(user("DRIVER"),10.775), stale=driver(user("DRIVER"),10.774), missing=driver(user("DRIVER"),10.771);
+        jdbc.update("UPDATE drivers SET current_lng=106.705 WHERE id=:id",Map.of("id",ready));
+        jdbc.update("UPDATE drivers SET current_lng=106.695,last_location_at=DATE_SUB(last_location_at,INTERVAL 90 SECOND) WHERE id=:id",Map.of("id",stale));
+        jdbc.update("UPDATE drivers SET current_lng=NULL,current_lat=NULL,last_location_at=NULL WHERE id=:id",Map.of("id",missing));
+        long admin=user("ADMIN");
+        var seq=new java.util.concurrent.atomic.AtomicInteger();
+        String secret=System.getenv("FE_MAP_BRIDGE");
+        var server=com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1",0),0);
+        var done=new java.util.concurrent.CountDownLatch(1);
+        server.createContext("/",ex->{
+            try(ex){
+                if(!"GET".equals(ex.getRequestMethod()) || !secret.equals(ex.getRequestHeaders().getFirst("X-Fixture"))){ex.sendResponseHeaders(403,-1);return;}
+                if("/done".equals(ex.getRequestURI().getPath())){ex.sendResponseHeaders(204,-1);done.countDown();return;}
+                if(seq.incrementAndGet()==2)jdbc.update("UPDATE drivers SET current_lng=106.707,last_location_at=:at WHERE id=:id",Map.of("id",ready,"at",Timestamp.valueOf(LocalDateTime.now().withNano(0))));
+                var res=mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/admin/driver-monitoring")
+                    .header("Authorization","Bearer "+jwt.generateToken(admin,"ADMIN"))).andReturn().getResponse();
+                var bytes=res.getContentAsByteArray();
+                ex.sendResponseHeaders(res.getStatus(),bytes.length);
+                ex.getResponseBody().write(bytes);
+            }catch(Exception e){done.countDown();}
+        });
+        server.start();
+        try{
+            java.nio.file.Files.writeString(java.nio.file.Path.of("target/preview-port.txt"),""+server.getAddress().getPort());
+            assertTrue(done.await(65,java.util.concurrent.TimeUnit.SECONDS));
+            assertTrue(seq.get()>0);
+        }finally{server.stop(0);}
+    }
+
+    @Test void previewDecisionFlow() throws Exception {
+        long thirdUser=user("DRIVER"), third=driver(thirdUser,10.78);
+        long stale=driver(user("DRIVER"),10.77);
+        jdbc.update("UPDATE drivers SET last_location_at=DATE_SUB(last_location_at,INTERVAL 90 SECOND) WHERE id=:id",Map.of("id",stale));
+        setStatus("CANCELLED");
+        long restaurant = ((Number) row().get("restaurant_id")).longValue();
+        // Input fixture only. Checkout and its event/listener/offer creation below are real production calls.
+        jdbc.update("UPDATE restaurants SET status='ACTIVE',open_status='OPEN' WHERE id=:id", Map.of("id", restaurant));
+        long category=IDS.incrementAndGet(), item=IDS.incrementAndGet();
+        jdbc.update("INSERT INTO menu_categories(id,restaurant_id,name) VALUES (:id,:restaurant,'37BC fixture')", Map.of("id",category,"restaurant",restaurant));
+        jdbc.update("INSERT INTO menu_items(id,category_id,name,price,is_available) VALUES (:id,:category,'37BC fixture',50000,TRUE)",Map.of("id",item,"category",category));
+        String customer="Bearer "+jwt.generateToken(f.customer(),"CUSTOMER");
+        mvc.perform(post("/api/cart/items").header("Authorization",customer).contentType("application/json")
+                .content("{\"menuItemId\":"+item+",\"quantity\":1}")).andExpect(status().isOk());
+        String response=mvc.perform(post("/api/orders").header("Authorization",customer).contentType("application/json")
+                .content("{\"receiverName\":\"37BC fixture\",\"receiverPhone\":\"0900000000\",\"deliveryAddress\":\"Fixture\",\"deliveryLat\":10.78,\"deliveryLng\":106.71,\"paymentMethod\":\"COD\"}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        long id=new com.fasterxml.jackson.databind.ObjectMapper().readTree(response).get("id").asLong();
+        mvc.perform(patch("/api/merchant/orders/{id}/status", id)
+                .header("Authorization","Bearer "+jwt.generateToken(f.owner(),"MERCHANT"))
+                .contentType("application/json").content("{\"status\":\"PREPARING\"}"))
+                .andExpect(status().isOk());
+        var first=assignments.recentDecisions().stream().filter(x->x.orderId()==id).findFirst().orElseThrow();
+        assertEquals(f.driver(), first.winner());
+        assertEquals(3L,first.entries().stream().filter(e->e.rank()!=null).count());
+        assertTrue(first.entries().stream().anyMatch(e->e.driverId()==stale && e.rank()==null));
+        decisions.reject(f.driverUser(),first.offerId());
+        var second=assignments.createOffer(id).orElseThrow();
+        assertEquals(f.otherDriver(),second.driverId());
+        Thread.sleep(31000);
+        assertEquals("EXPIRED",lifecycle.reconcileOffer(second.id()).orElseThrow().status());
+        var last=assignments.createOffer(id).orElseThrow();
+        assertEquals(third,last.driverId());
+        decisions.accept(thirdUser,last.id());
+        jdbc.update("UPDATE drivers SET is_online=false WHERE id IN (:ids)",Map.of("ids",java.util.List.of(stale,third)));
+        long admin=user("ADMIN");
+        var responseAdmin=mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/admin/driver-monitoring")
+                .header("Authorization","Bearer "+jwt.generateToken(admin,"ADMIN")))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        var tree=new com.fasterxml.jackson.databind.ObjectMapper().readTree(responseAdmin);
+        int rounds=0;
+        for(var x:tree.get("decisions")) if(x.get("orderId").asLong()==id){
+            rounds++;
+            var offer=Map.of("id",x.get("offerId").asLong());
+            assertEquals(jdbc.queryForObject("SELECT driver_id FROM order_assignments WHERE id=:id",offer,Long.class),x.get("winner").asLong());
+            String state=jdbc.queryForObject("SELECT status FROM order_assignments WHERE id=:id",offer,String.class);
+            assertTrue(java.util.stream.StreamSupport.stream(tree.get("outcomes").spliterator(),false)
+                .anyMatch(o->o.get("id").asLong()==offer.get("id") && state.equals(o.get("status").asText())));
+            for(var e:x.get("entries")) if(e.get("reason").asText().equals("SELECTED")){
+                assertEquals(1,e.get("rank").asInt());
+                assertTrue(e.get("points").size()==4 && e.get("total").asDouble()>0);
+            }
+        }
+        assertEquals(3,rounds);
+        // Export only decision fields from this disposable test order for offline UI verification.
+        var mapper=new com.fasterxml.jackson.databind.ObjectMapper();
+        var evidence=mapper.createObjectNode();
+        evidence.put("now",tree.path("now").asText());
+        evidence.putArray("drivers");
+        var snapshots=evidence.putArray("decisions");
+        var results=evidence.putArray("outcomes");
+        for(var x:tree.get("decisions")) if(x.get("orderId").asLong()==id){
+            snapshots.add(x);
+            for(var o:tree.get("outcomes")) if(o.get("id").equals(x.get("offerId"))) results.add(o);
+        }
+        assertEquals(3,results.size());
+        mapper.writeValue(new java.io.File("target/preview-decisions.json"),evidence);
+        boolean busy=false;
+        for(var d:tree.get("drivers")){
+            assertNotEquals(stale,d.get("id").asLong());
+            if(d.get("id").asLong()==third)busy="BUSY".equals(d.get("state").asText());
+        }
+        assertTrue(busy);
+    }
+
+    @Test void realCheckoutImmediatelyCreatesOfferThroughOrderPlacedListener() throws Exception {
+        long restaurant = ((Number) row().get("restaurant_id")).longValue();
+        // Input fixture only. Checkout and its event/listener/offer creation below are real production calls.
+        jdbc.update("UPDATE restaurants SET status='ACTIVE',open_status='OPEN' WHERE id=:id", Map.of("id", restaurant));
+        long category=IDS.incrementAndGet(), item=IDS.incrementAndGet();
+        jdbc.update("INSERT INTO menu_categories(id,restaurant_id,name) VALUES (:id,:restaurant,'37BC fixture')", Map.of("id",category,"restaurant",restaurant));
+        jdbc.update("INSERT INTO menu_items(id,category_id,name,price,is_available) VALUES (:id,:category,'37BC fixture',50000,TRUE)",Map.of("id",item,"category",category));
+        String customer="Bearer "+jwt.generateToken(f.customer(),"CUSTOMER");
+        mvc.perform(post("/api/cart/items").header("Authorization",customer).contentType("application/json")
+                .content("{\"menuItemId\":"+item+",\"quantity\":1}")).andExpect(status().isOk());
+        String response=mvc.perform(post("/api/orders").header("Authorization",customer).contentType("application/json")
+                .content("{\"receiverName\":\"37BC fixture\",\"receiverPhone\":\"0900000000\",\"deliveryAddress\":\"Fixture\",\"deliveryLat\":10.78,\"deliveryLng\":106.71,\"paymentMethod\":\"COD\"}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        long id=new com.fasterxml.jackson.databind.ObjectMapper().readTree(response).get("id").asLong();
+        assertEquals(1L,jdbc.queryForObject("SELECT COUNT(*) FROM order_assignments WHERE order_id=:id AND status='OFFERED'",Map.of("id",id),Long.class));
+        assertEquals("PLACED",jdbc.queryForObject("SELECT status FROM orders WHERE id=:id",Map.of("id",id),String.class));
+    }
+
+    @ParameterizedTest @ValueSource(booleans = {true,false})
+    void merchantCancellationAndAcceptanceSerializeWithoutPartialAssignment(boolean cancelFirst) throws Exception {
+        var offer=assignments.createOffer(f.order()).orElseThrow();
+        var locked=new CountDownLatch(1);var entered=new CountDownLatch(1);var release=new CountDownLatch(1);
+        Set<Long> connections=ConcurrentHashMap.newKeySet();Set<String> isolation=ConcurrentHashMap.newKeySet();
+        if(cancelFirst){
+            doAnswer(c->{Object v=c.callRealMethod();observe(connections,isolation);locked.countDown();assertTrue(release.await(10,TimeUnit.SECONDS));return v;}).when(orders).lockForUpdate(f.order());
+            doAnswer(c->{observe(connections,isolation);entered.countDown();return c.callRealMethod();}).when(parents).lockOrder(f.order());
+        } else {
+            doAnswer(c->{Object v=c.callRealMethod();observe(connections,isolation);locked.countDown();assertTrue(release.await(10,TimeUnit.SECONDS));return v;}).when(parents).lockOrder(f.order());
+            doAnswer(c->{observe(connections,isolation);entered.countDown();return c.callRealMethod();}).when(orders).lockForUpdate(f.order());
+        }
+        java.util.concurrent.Callable<String> cancel=()->{try{merchant.changeStatusByMerchant(f.owner(),f.order(),new ChangeOrderStatusRequest("CANCELLED","QA fixture"));return "CANCELLED";}catch(ConflictException expected){return "CONFLICT";}};
+        java.util.concurrent.Callable<String> accept=()->acceptResult(f.driverUser(),offer.id());
+        try(var executor=Executors.newVirtualThreadPerTaskExecutor()){
+            var first=executor.submit(cancelFirst?cancel:accept);assertTrue(locked.await(10,TimeUnit.SECONDS));
+            var second=executor.submit(cancelFirst?accept:cancel);
+            try{assertTrue(entered.await(10,TimeUnit.SECONDS));}finally{release.countDown();}
+            assertEquals(cancelFirst?"CANCELLED":"ACCEPTED",first.get(20,TimeUnit.SECONDS));
+            assertEquals("CONFLICT",second.get(20,TimeUnit.SECONDS));
+        }finally{release.countDown();}
+        // OrderManagementService keeps its existing default RR; Assignment explicitly uses RC.
+        // Verify both real isolation levels, rather than changing production transactions to suit a test.
+        assertEquals(2,connections.size());assertEquals(Set.of("READ-COMMITTED","REPEATABLE-READ"),isolation);
+        if(cancelFirst){
+            assertEquals("CANCELLED",row().get("status"));assertNull(row().get("driver_id"));
+            assertEquals(1,recovery.expireAndReassign().cancelled());
+        }else{assertEquals("PLACED",row().get("status"));assertEquals(f.driver(),((Number)row().get("driver_id")).longValue());}
+        assertEquals(0,count("SELECT COUNT(*) FROM driver_earnings WHERE order_id=:id"));
+    }
+
+    @ParameterizedTest @ValueSource(booleans = {true,false})
+    void merchantCancellationAndOfferCreationSerializeOnTheRealOrderLock(boolean cancelFirst) throws Exception {
+        var locked=new CountDownLatch(1);var entered=new CountDownLatch(1);var release=new CountDownLatch(1);
+        Set<Long> connections=ConcurrentHashMap.newKeySet();Set<String> isolation=ConcurrentHashMap.newKeySet();
+        if(cancelFirst){
+            doAnswer(c->{Object v=c.callRealMethod();observe(connections,isolation);locked.countDown();assertTrue(release.await(10,TimeUnit.SECONDS));return v;}).when(orders).lockForUpdate(f.order());
+            doAnswer(c->{observe(connections,isolation);entered.countDown();return c.callRealMethod();}).when(parents).lockOrder(f.order());
+        }else{
+            doAnswer(c->{Object v=c.callRealMethod();observe(connections,isolation);locked.countDown();assertTrue(release.await(10,TimeUnit.SECONDS));return v;}).when(parents).lockOrder(f.order());
+            doAnswer(c->{observe(connections,isolation);entered.countDown();return c.callRealMethod();}).when(orders).lockForUpdate(f.order());
+        }
+        java.util.concurrent.Callable<Boolean> cancel=()->{merchant.changeStatusByMerchant(f.owner(),f.order(),new ChangeOrderStatusRequest("CANCELLED","QA fixture"));return true;};
+        java.util.concurrent.Callable<Boolean> create=()->assignments.createOffer(f.order()).isPresent();
+        try(var executor=Executors.newVirtualThreadPerTaskExecutor()){
+            var first=executor.submit(cancelFirst?cancel:create);assertTrue(locked.await(10,TimeUnit.SECONDS));
+            var second=executor.submit(cancelFirst?create:cancel);
+            try{assertTrue(entered.await(10,TimeUnit.SECONDS));}finally{release.countDown();}
+            assertTrue(first.get(20,TimeUnit.SECONDS));
+            assertEquals(!cancelFirst,second.get(20,TimeUnit.SECONDS));
+        }finally{release.countDown();}
+        assertEquals(2,connections.size());assertEquals(Set.of("READ-COMMITTED","REPEATABLE-READ"),isolation);
+        assertEquals("CANCELLED",row().get("status"));assertNull(row().get("driver_id"));
+        assertEquals(cancelFirst?0:1,recovery.expireAndReassign().cancelled());
+        assertEquals(0,count("SELECT COUNT(*) FROM order_assignments WHERE order_id=:id AND status IN ('OFFERED','ACCEPTED')"));
+        assertEquals(0,count("SELECT COUNT(*) FROM driver_earnings WHERE order_id=:id"));
+    }
+
+    private void prepareThroughMerchant(String state) {
+        if(!state.equals("PLACED"))merchant.changeStatusByMerchant(f.owner(),f.order(),new ChangeOrderStatusRequest("PREPARING",null));
+        if(state.equals("READY_FOR_PICKUP"))merchant.changeStatusByMerchant(f.owner(),f.order(),new ChangeOrderStatusRequest("READY_FOR_PICKUP",null));
+    }
+
+    @Test void merchantCancelAfterAcceptReturns409AndPreservesAllBusinessRows() throws Exception {
+        var offer=assignments.createOffer(f.order()).orElseThrow();
+        decisions.accept(f.driverUser(),offer.id());
+        var orderBefore=row();long historyBefore=history(null);
+        var offerBefore=jdbc.queryForList("SELECT * FROM order_assignments WHERE order_id=:id",Map.of("id",f.order()));
+        var paymentBefore=jdbc.queryForList("SELECT * FROM payments WHERE order_id=:id",Map.of("id",f.order()));
+        var driverBefore=jdbc.queryForMap("SELECT * FROM drivers WHERE id=:id",Map.of("id",f.driver()));
+        mvc.perform(patch("/api/merchant/orders/{id}/status",f.order())
+                .header("Authorization","Bearer "+jwt.generateToken(f.owner(),"MERCHANT"))
+                .contentType("application/json").content("{\"status\":\"CANCELLED\",\"reason\":\"QA cancellation contract\"}"))
+                .andExpect(status().isConflict());
+        assertEquals(orderBefore,row());assertEquals(historyBefore,history(null));
+        assertEquals(offerBefore,jdbc.queryForList("SELECT * FROM order_assignments WHERE order_id=:id",Map.of("id",f.order())));
+        assertEquals(paymentBefore,jdbc.queryForList("SELECT * FROM payments WHERE order_id=:id",Map.of("id",f.order())));
+        assertEquals(driverBefore,jdbc.queryForMap("SELECT * FROM drivers WHERE id=:id",Map.of("id",f.driver())));
+        assertEquals(0,count("SELECT COUNT(*) FROM driver_earnings WHERE order_id=:id"));
+    }
+
+    @ParameterizedTest @ValueSource(strings = {"PREPARING", "READY_FOR_PICKUP"})
+    void acceptedReplayDoesNotDuplicateNotificationsOrOrderAssignment(String state) {
+        prepareThroughMerchant(state);
+        var offer=assignments.createOffer(f.order()).orElseThrow();
+        assertEquals(1,count("SELECT COUNT(*) FROM notifications WHERE JSON_UNQUOTE(JSON_EXTRACT(data_json,'$.orderId'))=CAST(:id AS CHAR) AND event_key LIKE 'offer:%:offered'"),
+                "An assignable order must still notify the invited driver; do not hide a cross-module integration gap");
+        assertEquals(f.driverUser(),jdbc.queryForObject("SELECT user_id FROM notifications WHERE event_key=:key",Map.of("key","offer:"+offer.id()+":offered"),Long.class));
+        decisions.accept(f.driverUser(),offer.id());
+        assertEquals(1,count("SELECT COUNT(*) FROM notifications WHERE JSON_UNQUOTE(JSON_EXTRACT(data_json,'$.orderId'))=CAST(:id AS CHAR) AND event_key LIKE 'offer:%:accepted'"));
+        assertEquals(f.owner(),jdbc.queryForObject("SELECT user_id FROM notifications WHERE event_key=:key",Map.of("key","offer:"+offer.id()+":accepted"),Long.class));
+        long notices=count("SELECT COUNT(*) FROM notifications WHERE JSON_UNQUOTE(JSON_EXTRACT(data_json,'$.orderId'))=CAST(:id AS CHAR)");
+        assertTrue(notices>0, "Production business events must have produced an inbox notification");
+        decisions.accept(f.driverUser(),offer.id());
+        assertEquals(notices,count("SELECT COUNT(*) FROM notifications WHERE JSON_UNQUOTE(JSON_EXTRACT(data_json,'$.orderId'))=CAST(:id AS CHAR)"));
+        assertEquals(1,count("SELECT COUNT(*) FROM order_assignments WHERE order_id=:id AND status='ACCEPTED'"));
+        assertEquals(state,row().get("status"));
     }
 
     private void observe(Set<Long> connections, Set<String> isolation) {

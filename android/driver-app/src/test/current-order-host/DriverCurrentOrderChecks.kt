@@ -194,9 +194,48 @@ fun main() {
             r.current.pauseSessionVerification(); r.clock.advance(1_000)
             check(r.current.state.value.order == null && !r.current.state.value.verified) }
     }
+    presentationChecks()
     httpChecks()
     println("RESULT: PASS=$pass FAIL=$fail; fake sessions/Backend, real Kotlin VM/Retrofit/Repository")
     check(fail == 0)
+}
+
+private fun presentationChecks() {
+    val pending = PendingDelivery(301, "FAKE-301", "DELIVERING")
+    val oldFailure = "FAKE old network error"
+    val waiting = DriverCurrentOrderUiState(ownerId=7, error=oldFailure, deliveryPending=pending,
+        readOutcome=DriverOrderReadOutcome.SUCCESS)
+    case("Read success plus unresolved write is amber waiting, not old network error") {
+        val notice=waiting.presentation()!!
+        check(notice.kind==DriverOrderNoticeKind.PENDING_WRITE && !notice.message.contains(oldFailure))
+        check(waiting.hasReadWhileWritePending() && !waiting.verified && waiting.error==oldFailure)
+    }
+    case("Failed read preserves actual error even with pending write") {
+        val notice=waiting.copy(readOutcome=DriverOrderReadOutcome.FAILED).presentation()!!
+        check(notice.kind==DriverOrderNoticeKind.READ_FAILED && notice.message==oldFailure)
+    }
+    case("Session/permission failure overrides earlier successful read") {
+        val expired=waiting.copy(sessionExpired=true)
+        check(expired.presentation()!!.kind==DriverOrderNoticeKind.VERIFY_SESSION && !expired.hasReadWhileWritePending())
+    }
+    case("Unconfirmed completion has history wording and never claims delivered") {
+        val notice=waiting.copy(deliveryPending=pending.copy(target="DELIVERED")).presentation()!!
+        check(notice.message.contains("giao hàng") && notice.message.contains("chờ xác minh"))
+    }
+    case("No fresh read after write means pending, never connected/verified") {
+        val fresh=waiting.copy(readOutcome=DriverOrderReadOutcome.UNKNOWN)
+        check(!fresh.hasReadWhileWritePending() && !fresh.presentation()!!.message.contains("Đã tải"))
+    }
+    case("Server reconciliation/verified state has no pending notice") {
+        check(DriverCurrentOrderUiState(verified=true,readOutcome=DriverOrderReadOutcome.SUCCESS).presentation()==null)
+    }
+    case("Successful GET alone does not authorize unverified order") {
+        check(waiting.copy(deliveryPending=null).presentation()!!.kind==DriverOrderNoticeKind.UNVERIFIED)
+    }
+    case("Session clear removes read success and pending metadata") {
+        Rig().use { r -> r.start(); check(r.current.state.value.readOutcome==DriverOrderReadOutcome.SUCCESS)
+            r.current.clear(); check(r.current.state.value.readOutcome==DriverOrderReadOutcome.UNKNOWN && r.current.state.value.deliveryPending==null) }
+    }
 }
 
 private fun httpChecks() {
@@ -265,6 +304,6 @@ private fun httpChecks() {
             auth.token = "fixture-token"; status = 200; dropped = true; check(load() is CurrentOrderResult.Failed)
         }
     } finally {
-        client.dispatcher().executorService().shutdown(); client.connectionPool().evictAll(); server.stop(0); executor.shutdownNow()
+        client.dispatcher.executorService.shutdown(); client.connectionPool.evictAll(); server.stop(0); executor.shutdownNow()
     }
 }

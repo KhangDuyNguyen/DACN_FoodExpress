@@ -40,6 +40,19 @@ public class RestaurantRepository {
 
     // ── Search restaurants (có phân trang) ───────────────────────────────────
 
+    private static final String SEARCH_FILTER = """
+            WHERE r.status IN ('APPROVED', 'ACTIVE')
+                AND (:keyword IS NULL OR r.name LIKE CONCAT('%', :keyword, '%') OR EXISTS (
+                    SELECT 1 FROM menu_categories mc JOIN menu_items mi ON mi.category_id = mc.id
+                    WHERE mc.restaurant_id = r.id AND mc.is_active = 1
+                      AND mi.name LIKE CONCAT('%', :keyword, '%')
+                ))
+                AND (:cuisineId IS NULL OR EXISTS (
+                    SELECT 1 FROM restaurant_cuisines rc2
+                    WHERE rc2.restaurant_id = r.id AND rc2.cuisine_id = :cuisineId
+                ))
+            """;
+
     /**
      * Một trang kết quả tìm quán.
      * userLat/userLng khác null: tính khoảng cách (km) bằng hàm ST_Distance_Sphere có sẵn của MySQL
@@ -63,7 +76,7 @@ public class RestaurantRepository {
                 r.min_order_amount,
                 r.prep_time_minutes,
                 r.open_status,
-                CASE WHEN :lat IS NULL OR :lng IS NULL THEN NULL
+                CASE WHEN :lat IS NULL OR :lng IS NULL OR r.lat IS NULL OR r.lng IS NULL THEN NULL
                      ELSE ROUND(ST_Distance_Sphere(POINT(r.lng, r.lat), POINT(:lng, :lat)) / 1000, 2)
                 END AS distance_km
             FROM restaurants r
@@ -73,13 +86,8 @@ public class RestaurantRepository {
                 GROUP BY rc1.restaurant_id
             ) rc_first ON r.id = rc_first.restaurant_id
             LEFT JOIN cuisines c ON rc_first.cuisine_id = c.id
-            WHERE r.status IN ('APPROVED', 'ACTIVE')
-                AND (:keyword IS NULL OR r.name LIKE CONCAT('%', :keyword, '%'))
-                AND (:cuisineId IS NULL OR EXISTS (
-                    SELECT 1 FROM restaurant_cuisines rc2
-                    WHERE rc2.restaurant_id = r.id AND rc2.cuisine_id = :cuisineId
-                ))
-            ORDER BY distance_km, r.avg_rating DESC, r.id
+            """ + SEARCH_FILTER + """
+            ORDER BY distance_km IS NULL, distance_km, r.avg_rating DESC, r.id
             LIMIT :limit OFFSET :offset
             """;
 
@@ -115,13 +123,7 @@ public class RestaurantRepository {
         String sql = """
             SELECT COUNT(*)
             FROM restaurants r
-            WHERE r.status IN ('APPROVED', 'ACTIVE')
-                AND (:keyword IS NULL OR r.name LIKE CONCAT('%', :keyword, '%'))
-                AND (:cuisineId IS NULL OR EXISTS (
-                    SELECT 1 FROM restaurant_cuisines rc2
-                    WHERE rc2.restaurant_id = r.id AND rc2.cuisine_id = :cuisineId
-                ))
-            """;
+            """ + SEARCH_FILTER;
 
         MapSqlParameterSource params = new MapSqlParameterSource()
                 .addValue("keyword", keyword)

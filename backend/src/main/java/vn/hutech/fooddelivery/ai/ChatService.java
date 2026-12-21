@@ -1,6 +1,7 @@
 package vn.hutech.fooddelivery.ai;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import vn.hutech.fooddelivery.ai.ChatRepository.ChatMenuItemRecord;
 import vn.hutech.fooddelivery.ai.dto.AiEngineDtos.AiChatEngineRequest;
@@ -18,6 +19,7 @@ import vn.hutech.fooddelivery.common.NotFoundException;
 import vn.hutech.fooddelivery.common.UnauthorizedException;
 
 import java.text.Normalizer;
+import java.text.NumberFormat;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -50,9 +52,11 @@ public class ChatService {
     private static final int MAX_GUEST_SESSIONS = 500;
     private static final Duration GUEST_SESSION_TTL = Duration.ofMinutes(30);
 
+    private static final String MONEY = "(\\d+(?:[.,]\\d+)?)\\s*(k|nghin|ngan|trieu|tr|dong|vnd|d|₫)";
     private static final Pattern MAX_PRICE_PATTERN = Pattern.compile(
-            "(?:duoi|toi da|khong qua|it hon|<=|<|tam|khoang)\\s*(\\d+(?:[.,]\\d+)?)\\s*(k|nghin|ngan|tr|trieu|d|dong)?"
+            "(duoi|toi da|khong qua|it hon|<=|<|tam|khoang|ngan sach|khong vuot qua|den)\\s*" + MONEY + "?(?![a-z0-9])"
     );
+    private static final Pattern AMOUNT = Pattern.compile("(?<![\\d.,])" + MONEY + "(?![a-z0-9])");
     private static final Set<String> STOP_WORDS = Set.of(
             "toi", "minh", "em", "anh", "chi", "muon", "tim", "mon", "an", "nao", "co", "khong",
             "gia", "duoi", "tren", "khoang", "dong", "la", "gi", "voi", "cho", "xin", "goi", "y",
@@ -71,7 +75,8 @@ public class ChatService {
         this.rateLimiter = rateLimiter;
     }
 
-    @Transactional
+    // Re-read the latest committed catalog after the upstream call without locking merchant edits.
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public ChatResponse chat(Long userId, String clientIp, ChatRequest req) {
         String trimmedMessage = req.message() == null ? "" : req.message().trim();
         if (trimmedMessage.isEmpty()) {
@@ -103,14 +108,15 @@ public class ChatService {
 
         // 2. Lấy dữ liệu menu thật từ MySQL và lọc tập ứng viên phù hợp
         List<ChatMenuItemRecord> allItems = chatRepository.findMenuItemsForChat(req.restaurantId());
-        Map<Long, ChatMenuItemRecord> availableById = new HashMap<>();
+        Long maxBudget = extractMaxBudget(normalizeVi(trimmedMessage));
         List<ChatMenuItemRecord> availableItems = new ArrayList<>();
         List<ChatMenuItemRecord> unavailableItems = new ArrayList<>();
 
         for (ChatMenuItemRecord item : allItems) {
-            if (item.isAvailable()) {
-                availableById.put(item.itemId(), item);
-                availableItems.add(item);
+            if (item.isAvailable() && "OPEN".equals(item.restaurantOpenStatus())) {
+                if (maxBudget == null || item.price() <= maxBudget) {
+                    availableItems.add(item);
+                }
             } else {
                 unavailableItems.add(item);
             }
@@ -120,7 +126,7 @@ public class ChatService {
         List<AiChatMenuCandidate> contextUnavailable = selectMatchingUnavailable(trimmedMessage, unavailableItems, MAX_UNAVAILABLE_CONTEXT_ITEMS);
 
         // 3. Gọi AI Service (FastAPI -> LLM API hoặc Mock dev/test)
-        AiChatEngineResponse engineResponse = aiServiceClient.requestChat(
+        AiChatEngineResponse engineResponse = aiServiceClient.requestChat(rateKey,
                 new AiChatEngineRequest(
                         trimmedMessage,
                         effectiveConversationId,
@@ -130,9 +136,26 @@ public class ChatService {
                 )
         );
 
+        aiServiceClient.validateChatResponse(engineResponse);
+
         // 4. Hậu kiểm tất cả món gợi ý đối chiếu trực tiếp với DB (chỉ giữ món thật & đang bán)
-        List<SuggestedMenuItemDTO> verifiedSuggestions = mapVerifiedSuggestions(engineResponse.suggestedItemIds(), availableById);
-        String cleanReply = engineResponse.reply().trim();
+        Map<Long, ChatMenuItemRecord> verified = new HashMap<>();
+        if (!engineResponse.suggestedItemIds().isEmpty()) {
+            Map<Long, AiChatMenuCandidate> sent = new HashMap<>();
+            contextAvailable.forEach(item -> sent.put(item.itemId(), item));
+            for (var current : chatRepository.findMenuItemsForChat(req.restaurantId())) {
+                var original = sent.get(current.itemId());
+                if (original != null && current.isAvailable() && "OPEN".equals(current.restaurantOpenStatus())
+                        && current.price() == original.price() && current.restaurantId() == original.restaurantId()
+                        && current.itemName().equals(original.itemName())
+                        && current.restaurantName().equals(original.restaurantName())) {
+                    verified.put(current.itemId(), current);
+                }
+            }
+        }
+        List<SuggestedMenuItemDTO> verifiedSuggestions = mapVerifiedSuggestions(engineResponse.suggestedItemIds(), verified);
+        String cleanReply = "LLM".equals(engineResponse.mode())
+                ? catalogReply(verifiedSuggestions) : engineResponse.reply().trim();
 
         // 5. Lưu lịch sử hội thoại sau khi AI Service trả lời thành công
         if (dbSessionId != null) {
@@ -145,8 +168,8 @@ public class ChatService {
         return new ChatResponse(
                 effectiveConversationId,
                 cleanReply,
-                engineResponse.mode() != null ? engineResponse.mode() : "MOCK",
-                engineResponse.provider() != null ? engineResponse.provider() : "mock",
+                engineResponse.mode(),
+                engineResponse.provider(),
                 verifiedSuggestions
         );
     }
@@ -239,6 +262,20 @@ public class ChatService {
         }
     }
 
+    // Only the ranking comes from the model. The transcript and cards use the same verified rows.
+    private static String catalogReply(List<SuggestedMenuItemDTO> items) {
+        if (items.isEmpty()) {
+            return "Mình chưa tìm thấy gợi ý phù hợp từ thực đơn đang bán. Bạn muốn ăn món gì và tầm giá nào?";
+        }
+        var price = NumberFormat.getIntegerInstance(Locale.forLanguageTag("vi-VN"));
+        var reply = new StringBuilder("Bạn có thể chọn một trong các món sau (chưa gồm tùy chọn và phí giao):");
+        for (var item : items) {
+            reply.append("\n• ").append(item.itemName()).append(" — ")
+                    .append(price.format(item.price())).append(" đ tại ").append(item.restaurantName());
+        }
+        return reply.toString();
+    }
+
     private static List<SuggestedMenuItemDTO> mapVerifiedSuggestions(
             List<Long> suggestedIds,
             Map<Long, ChatMenuItemRecord> availableById
@@ -267,7 +304,7 @@ public class ChatService {
                     record.restaurantOpenStatus(),
                     true
             ));
-            if (verified.size() >= 6) {
+            if (verified.size() >= 5) {
                 break;
             }
         }
@@ -284,7 +321,6 @@ public class ChatService {
         }
         String normMsg = normalizeVi(message);
         List<String> tokens = extractTokens(normMsg);
-        Long maxBudget = extractMaxBudget(normMsg);
 
         record Scored(ChatMenuItemRecord item, int score) {}
         List<Scored> scored = new ArrayList<>(availableItems.size());
@@ -307,22 +343,11 @@ public class ChatService {
                     score += 3;
                 }
             }
-            if (maxBudget != null) {
-                if (item.price() <= maxBudget) {
-                    score += 4;
-                } else {
-                    score -= 2;
-                }
-            }
-            if ("OPEN".equalsIgnoreCase(item.restaurantOpenStatus())) {
-                score += 1;
-            }
             scored.add(new Scored(item, score));
         }
 
         scored.sort(
                 Comparator.comparingInt(Scored::score).reversed()
-                        .thenComparing(s -> !"OPEN".equalsIgnoreCase(s.item().restaurantOpenStatus()))
                         .thenComparing(Comparator.comparingDouble((Scored s) -> s.item().restaurantAvgRating()).reversed())
                         .thenComparingLong(s -> s.item().itemId())
         );
@@ -399,11 +424,22 @@ public class ChatService {
 
     private static Long extractMaxBudget(String normMsg) {
         Matcher m = MAX_PRICE_PATTERN.matcher(normMsg);
-        if (!m.find()) {
+        if (m.find()) {
+            Long value = money(m.group(2), m.group(3));
+            if (value == null) return null;
+            return Set.of("duoi", "it hon", "<").contains(m.group(1)) ? value - 1 : value;
+        }
+        // A single currency amount implies a budget, except for minimums and ranges.
+        Matcher amount = AMOUNT.matcher(normMsg);
+        if (!amount.find() || normMsg.matches(".*(?:tren|tu|toi thieu|>)\\s*\\d.*")) {
             return null;
         }
-        String numRaw = m.group(1);
-        String unit = m.group(2) != null ? m.group(2) : "";
+        Long value = money(amount.group(1), amount.group(2));
+        return amount.find() ? null : value;
+    }
+
+    private static Long money(String numRaw, String unitRaw) {
+        String unit = unitRaw != null ? unitRaw : "";
         try {
             if (unit.equals("k") || unit.equals("nghin") || unit.equals("ngan")) {
                 return Math.round(Double.parseDouble(numRaw.replace(",", ".")) * 1000.0);

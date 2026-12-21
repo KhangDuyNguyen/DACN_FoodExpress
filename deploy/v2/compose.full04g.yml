@@ -1,0 +1,10 @@
+services:
+  ai:
+    image: foodexpress-vps-ai:full04g-r1-verified
+    pull_policy: never
+  backend:
+    image: foodexpress-vps-backend:full04g-r1-verified
+    pull_policy: never
+  web:
+    image: foodexpress-vps-web:full04g-r1-verified
+    pull_policy: never

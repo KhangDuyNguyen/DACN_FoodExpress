@@ -1,0 +1,123 @@
+name: foodexpress-deploy
+x-logging: &logging
+  driver: json-file
+  options: {max-size: "10m", max-file: "3"}
+services:
+  mysql:
+    image: mysql:8.4@sha256:24989179f58856db763f418010c1169fecc944e3ec1ea7e921572d83eb070f70
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Ho_Chi_Minh
+      MYSQL_DATABASE: fooddelivery
+      MYSQL_USER: foodapp
+      MYSQL_PASSWORD: ${DB_PASSWORD:?Use private deployment env file}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Use private deployment env file}
+    command: ["--event-scheduler=OFF","--default-time-zone=+07:00","--innodb-buffer-pool-size=1G","--max-connections=80"]
+    volumes: [mysql_data:/var/lib/mysql]
+    networks: [db]
+    mem_limit: 2g
+    cpus: 1.5
+    logging: *logging
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_ROOT_PASSWORD mysql --user=root --execute='SELECT 1' --silent >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+  ai:
+    image: foodexpress-deploy-ai:local
+    build: {context: ./ai-service}
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Ho_Chi_Minh
+      CHAT_POLICY: production
+      CHAT_LIVE_ENABLED: "false"
+      CHAT_GUEST_DAILY: "${CHAT_GUEST_DAILY:-5}"
+      CHAT_USER_DAILY: "${CHAT_USER_DAILY:-20}"
+      CHAT_GLOBAL_DAILY: "${CHAT_GLOBAL_DAILY:-100}"
+      CHAT_CONCURRENCY: "${CHAT_CONCURRENCY:-3}"
+      CHAT_INPUT_TARGET: "${CHAT_INPUT_TARGET:-2000}"
+      CHAT_OUTPUT_TOKENS: "${CHAT_OUTPUT_TOKENS:-600}"
+      LLM_PROVIDER: mock
+      LLM_API_KEY: ""
+      LLM_MODEL: ""
+      LLM_BASE_URL: ""
+      LLM_TIMEOUT_SECONDS: "12"
+    networks: [app]
+    mem_limit: 1536m
+    cpus: 1.0
+    logging: *logging
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+  backend:
+    image: foodexpress-deploy-backend:local
+    build: {context: ./backend}
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Ho_Chi_Minh
+      JAVA_TOOL_OPTIONS: -Duser.timezone=Asia/Ho_Chi_Minh
+      SPRING_PROFILES_ACTIVE: prod
+      DB_URL: jdbc:mysql://mysql:3306/fooddelivery?serverTimezone=Asia/Ho_Chi_Minh&characterEncoding=UTF-8&allowPublicKeyRetrieval=true&useSSL=false
+      DB_USERNAME: foodapp
+      DB_PASSWORD: ${DB_PASSWORD:?Use private deployment env file}
+      JWT_SECRET: ${JWT_SECRET:?Use new deployment secret}
+      SPRING_FLYWAY_ENABLED: ${SPRING_FLYWAY_ENABLED:-false}
+      APP_CORS_ALLOWED_ORIGINS: ${APP_CORS_ALLOWED_ORIGINS:-https://foodexpress.cloud}
+      APP_ASSIGNMENT_SCHEDULING_ENABLED: ${APP_ASSIGNMENT_SCHEDULING_ENABLED:-${ASSIGNMENT_SCHEDULING_ENABLED:-false}}
+      TRACKING_ROUTE_ENABLED: "false"
+      DEMO_DRIVER_PROFILE: "false"
+      VNPAY_CLEANUP_ENABLED: "false"
+      MOMO_CLEANUP_ENABLED: "false"
+      VNPAY_TMN_CODE: ""
+      VNPAY_HASH_SECRET: ""
+      MOMO_PARTNER_CODE: ""
+      MOMO_ACCESS_KEY: ""
+      MOMO_SECRET_KEY: ""
+      VIETMAP_SERVICES_KEY: ""
+      APP_FCM_PROJECT_ID: ""
+      FCM_CREDENTIALS_FILE: ""
+    volumes: [avatars:/data/avatars]
+    networks: [app, db]
+    depends_on:
+      mysql: {condition: service_healthy}
+      ai: {condition: service_healthy}
+    mem_limit: 2g
+    cpus: 1.5
+    logging: *logging
+    healthcheck:
+      test: ["CMD","curl","--fail","--silent","http://127.0.0.1:8080/api/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 60s
+  web:
+    image: foodexpress-deploy-web:local
+    build:
+      context: ./web
+      args:
+        VITE_VIETMAP_TILEMAP_KEY: ${VITE_VIETMAP_TILEMAP_KEY:-}
+        VITE_VNPAY_SANDBOX_ENABLED: ${VITE_VNPAY_SANDBOX_ENABLED:-false}
+        VITE_MOMO_SANDBOX_ENABLED: ${VITE_MOMO_SANDBOX_ENABLED:-false}
+    restart: unless-stopped
+    networks: [app, edge]
+    depends_on:
+      backend: {condition: service_healthy}
+    mem_limit: 256m
+    cpus: 0.5
+    logging: *logging
+    healthcheck:
+      test: ["CMD-SHELL","wget -q -O /dev/null http://127.0.0.1/nginx-health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+volumes:
+  mysql_data: {name: foodexpress_deploy_mysql_data}
+  avatars: {name: foodexpress_deploy_avatars}
+networks:
+  db: {internal: true}
+  app: {internal: true}
+  edge: {}

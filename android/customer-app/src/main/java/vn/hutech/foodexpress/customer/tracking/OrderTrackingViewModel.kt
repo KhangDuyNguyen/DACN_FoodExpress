@@ -1,5 +1,10 @@
 package vn.hutech.foodexpress.customer.tracking
 
+import android.os.SystemClock
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import retrofit2.Retrofit
+import retrofit2.HttpException
 import androidx.annotation.MainThread
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -12,8 +17,48 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @HiltViewModel
-internal class OrderTrackingViewModel @Inject constructor(transport: RetrofitTrackingTransport) : ViewModel() {
+internal class OrderTrackingViewModel @Inject constructor(transport: RetrofitTrackingTransport, retrofit: Retrofit) : ViewModel() {
     private val session = TrackingSession(transport)
+    private val routeApi = retrofit.create(TrackingRouteApi::class.java)
+    private val planner = TrackingRoutePlanner { SystemClock.elapsedRealtime() }
+    val route = planner.display
+    private var routeJob: Job? = null
+    private var routeTicket: TrackingRoutePlanner.Ticket? = null
+    private var routeToken: String? = null
+
+    private fun updateRoute(state: OrderTrackingState, token: String?) {
+        if (routeToken != token) { routeJob?.cancel(); planner.clear(); routeTicket = null; routeToken = token }
+        planner.update(state)
+        val ticket = planner.display.value.ticket
+        if (ticket == routeTicket) return
+        routeJob?.cancel()
+        routeTicket = ticket
+        if (ticket == null || token.isNullOrBlank() || state.orderId == null) return
+        routeJob = viewModelScope.launch {
+            delay((ticket.startAt - SystemClock.elapsedRealtime()).coerceAtLeast(0))
+            val request = planner.begin(ticket) ?: return@launch
+            var rateLimited = false
+            var retryAfterMs: Long? = null
+            var wire: TrackingRouteWire? = null
+            val points = try { routeApi.read(state.orderId, "Bearer $token").also { wire = it }.pointsFor(state.orderId) }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (http: HttpException) {
+                if (http.code() == 429) {
+                    val headers = http.response()?.headers()
+                    val retrySeconds = headers?.get("Retry-After")?.toLongOrNull()
+                    val temporary = headers?.get("X-Route-Limit") == "temporary" && retrySeconds != null && retrySeconds in 1..60
+                    rateLimited = !temporary
+                    if (temporary) retryAfterMs = retrySeconds!! * 1000L
+                }
+                null
+            }
+            catch (_: Exception) { null }
+            if (selectedOrder.value == state.orderId && tokenSource?.value == token && routeTicket == ticket) {
+                planner.finish(request, points, rateLimited, retryAfterMs, wire?.distanceMeters, wire?.durationMs)
+            }
+        }
+    }
+
     private val selectedOrder = MutableStateFlow<Long?>(null)
     private val currentState = MutableStateFlow<TrackingSessionUpdate?>(null)
     val state: StateFlow<TrackingSessionUpdate?> = currentState.asStateFlow()
@@ -28,6 +73,7 @@ internal class OrderTrackingViewModel @Inject constructor(transport: RetrofitTra
         val sessionSourceChanged = tokenSource !== accessTokens
         if (sessionSourceChanged || selectedOrder.value != orderId) {
             currentState.value = null
+            routeJob?.cancel(); planner.clear(); routeTicket = null
         }
         selectedOrder.value = orderId
         if (sessionSourceChanged) {
@@ -37,6 +83,7 @@ internal class OrderTrackingViewModel @Inject constructor(transport: RetrofitTra
                 session.observe(selectedOrder, accessTokens).collect { next ->
                     if (next.forSelection(selectedOrder.value, accessTokens.value) != null) {
                         currentState.value = next
+                        next.forSelection(selectedOrder.value, accessTokens.value)?.let { updateRoute(it, accessTokens.value) }
                     }
                 }
             }
@@ -46,6 +93,7 @@ internal class OrderTrackingViewModel @Inject constructor(transport: RetrofitTra
     /** Call when leaving the screen to close the current order subscription. */
     @MainThread
     fun stop() {
+        routeJob?.cancel(); routeJob = null; routeTicket = null; routeToken = null; planner.clear()
         observation?.cancel()
         observation = null
         selectedOrder.value = null
