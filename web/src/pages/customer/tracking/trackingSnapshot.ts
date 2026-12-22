@@ -9,6 +9,7 @@ export interface TrackingLocation extends TrackingPoint {
 
 export interface TrackingSnapshot {
   status: string
+  pickupPoint?: TrackingPoint | null
   deliveryPoint: TrackingPoint | null
   latestLocation: TrackingLocation | null
 }
@@ -51,6 +52,7 @@ export function readTrackingSnapshot(value: unknown, expectedOrderId: number): T
   return {
     status: value.status,
     deliveryPoint: readPoint(deliveryPoint),
+    ...('pickupPoint' in value && { pickupPoint: readPoint(value.pickupPoint) }),
     latestLocation: readTrackingLocation(latestLocation),
   }
 }

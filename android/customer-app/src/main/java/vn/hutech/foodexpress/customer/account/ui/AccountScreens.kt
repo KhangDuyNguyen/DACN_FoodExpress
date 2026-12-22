@@ -155,11 +155,11 @@ fun ChangePasswordContent(
 // ── So dia chi ─────────────────────────────────────────────────────────────
 
 @Composable
-fun AddressBookScreen(onBack: () -> Unit, onAdd: () -> Unit, viewModel: AddressBookViewModel = hiltViewModel()) {
+fun AddressBookScreen(onBack: () -> Unit, onAdd: () -> Unit, onEdit: (Long) -> Unit, viewModel: AddressBookViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     // Tai lai moi lan quay ve (vd vua them dia chi moi)
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.load() }
-    AddressBookContent(state, onBack, onAdd, viewModel::setDefault, viewModel::delete, viewModel::consumeMessage, viewModel::load)
+    AddressBookContent(state, onBack, onAdd, viewModel::setDefault, viewModel::delete, viewModel::consumeMessage, viewModel::load, onEdit)
 }
 
 @Composable
@@ -171,6 +171,7 @@ fun AddressBookContent(
     onDelete: (Long) -> Unit,
     onMessageShown: () -> Unit = {},
     onRefresh: (() -> Unit)? = null,
+    onEdit: ((Long) -> Unit)? = null,
 ) {
     val snackbar = remember { SnackbarHostState() }
     var deleting by remember { mutableStateOf<Address?>(null) }
@@ -199,6 +200,9 @@ fun AddressBookContent(
                 Text("${address.receiverName} · ${address.receiverPhone}", color = Color.Gray, fontSize = 13.sp)
                 Text(address.addressLine, fontSize = 14.sp)
                 Row {
+                    if (onEdit != null) TextButton(onClick = { onEdit(address.id) }, enabled = state.busyId == null) {
+                        Text("Sửa", color = BrandOrange)
+                    }
                     if (!address.isDefault) {
                         TextButton(onClick = { onSetDefault(address.id) }, enabled = state.busyId == null) { Text("Đặt mặc định", color = BrandOrange) }
                     }

@@ -31,6 +31,7 @@ internal data class TrackingMapLayers(
     val routePoints: List<TrackingMapPoint>,
     val isDriverPointStale: Boolean,
     val lastFixTime: String? = null,
+    val pickupPoint: TrackingMapPoint? = null,
 )
 
 internal sealed interface OrderTrackingContent {
@@ -80,6 +81,7 @@ internal fun OrderTrackingState.toContent(
         mapLayers = TrackingMapLayers(
             driverPoint = driverPoint,
             deliveryPoint = deliveryPoint,
+            pickupPoint = pickupPoint?.takeIf { it.isValid },
             routePoints = if (showRoute) routePoints else emptyList(),
             isDriverPointStale = driverPoint != null && (isDisconnected || expiredFix),
             lastFixTime = latestLocation?.recordedAt?.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss dd/MM")),

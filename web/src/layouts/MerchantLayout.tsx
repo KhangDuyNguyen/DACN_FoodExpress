@@ -60,6 +60,8 @@ function MerchantContent() {
   const qc = useQueryClient()
   // Ten quan va trang thai nhan don lay tu chi nhanh dang chon (MerchantBranchContext), khong viet cung
   const { selectedBranch, setSelectedBranch } = useBranch()
+  const statusKnown = selectedBranch?.openStatus === 'OPEN' || selectedBranch?.openStatus === 'CLOSED' ||
+    selectedBranch?.openStatus === 'TEMP_CLOSED'
   const isOpenStore = selectedBranch?.openStatus === 'OPEN'
   const storeName = selectedBranch?.name ?? 'Chưa chọn chi nhánh'
 
@@ -309,21 +311,23 @@ function MerchantContent() {
               <Text strong className="truncate" style={{ fontSize: 15, color: '#1e293b' }}>
                 Quán: {storeName}
               </Text>
-              <Badge
+              {statusKnown ? <Badge
                 status={isOpenStore ? 'success' : 'default'}
                 className="hidden md:inline-flex"
                 text={
                   <Text style={{ fontSize: 12, color: isOpenStore ? '#16a34a' : '#64748b' }}>
-                    {isOpenStore ? 'Đang mở cửa' : 'Đã đóng cửa'}
+                    {isOpenStore ? 'Đang mở cửa' : selectedBranch?.openStatus === 'TEMP_CLOSED' ? 'Tạm đóng cửa' : 'Đã đóng cửa'}
                   </Text>
                 }
-              />
+              /> : <Text type="secondary" className="hidden md:inline">
+                {selectedBranch ? 'Chưa có trạng thái hoạt động' : 'Vui lòng chọn chi nhánh để xem trạng thái hoạt động.'}
+              </Text>}
             </div>
           </div>
 
           {/* Phía phải: Switch nhận đơn, Chuông thông báo & Hồ sơ */}
           <div className="flex shrink-0 items-center gap-1 sm:gap-3">
-            <Space align="center">
+            {statusKnown && <Space align="center">
               <Text className="hidden lg:inline" style={{ fontSize: 12 }} type="secondary">
                 Nhận đơn:
               </Text>
@@ -335,7 +339,7 @@ function MerchantContent() {
                 unCheckedChildren="Tắt"
                 style={{ backgroundColor: isOpenStore ? '#52c41a' : undefined }}
               />
-            </Space>
+            </Space>}
 
             <NotificationBell />
 

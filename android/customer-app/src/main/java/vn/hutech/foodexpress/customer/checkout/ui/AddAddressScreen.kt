@@ -1,5 +1,10 @@
 package vn.hutech.foodexpress.customer.checkout.ui
 
+import vn.hutech.foodexpress.customer.checkout.AddressLookupApi
+import vn.hutech.foodexpress.customer.checkout.PlaceHit
+import vn.hutech.foodexpress.customer.checkout.PlaceChoice
+import vn.hutech.foodexpress.customer.checkout.PlaceQuery
+import vn.hutech.foodexpress.customer.tracking.*
 import android.Manifest
 import android.annotation.SuppressLint
 import kotlinx.coroutines.Job
@@ -91,7 +96,12 @@ data class AddAddressState(
     val lng: Double? = null,
     val isDefault: Boolean = false,
     val lookupStatus: String? = null,
+    val editing: Long? = null,
+    val confirmed: Boolean = false,
+    val keyword: String = "",
+    val hits: List<PlaceHit> = emptyList(),
     val locating: Boolean = false,
+    val resolving: Boolean = false,
     val saving: Boolean = false,
     val saved: Boolean = false,
     val needLogin: Boolean = false,
@@ -110,6 +120,8 @@ internal fun AddAddressState.applySuggestion(point: LookupPoint, line: String?):
 @HiltViewModel
 class AddAddressViewModel @Inject constructor(
     private val api: CheckoutApi,
+    private val places: AddressLookupApi,
+    private val savedState: androidx.lifecycle.SavedStateHandle,
     private val session: CustomerSession,
 ) : ViewModel() {
     private val _state = MutableStateFlow(
@@ -120,15 +132,69 @@ class AddAddressViewModel @Inject constructor(
     )
     val state: StateFlow<AddAddressState> = _state.asStateFlow()
 
-    fun update(transform: AddAddressState.() -> AddAddressState) { _state.value = _state.value.transform() }
+    private val owner = session.user.value?.id
+
+    fun update(transform: AddAddressState.() -> AddAddressState) {
+        val next = _state.value.transform()
+        _state.value = next
+        if (owner == null || next.saved || next.needLogin || session.user.value?.id != owner) {
+            savedState.remove<android.os.Bundle>("addressDraft")
+        } else if (!next.saving) {
+            savedState["addressDraft"] = android.os.Bundle().apply {
+                putLong("user", owner)
+                putLong("edit", next.editing ?: 0L)
+                putString("label", next.label)
+                putString("name", next.receiverName)
+                putString("phone", next.receiverPhone)
+                putString("line", next.addressLine)
+                next.lat?.let { putDouble("lat", it) }
+                next.lng?.let { putDouble("lng", it) }
+                putBoolean("default", next.isDefault)
+            }
+        }
+    }
 
     private var lookup: Job? = null
     private var generation = 0
 
+    private var suggested = ""
+
+    init {
+        val id = savedState.get<Long>("editId") ?: 0L
+        val draft = savedState.get<android.os.Bundle>("addressDraft")
+        if (draft != null && owner != null && draft.getLong("user") == owner && draft.getLong("edit") == id) {
+            _state.value = AddAddressState(
+                label = draft.getString("label").orEmpty(), receiverName = draft.getString("name").orEmpty(),
+                receiverPhone = draft.getString("phone").orEmpty(), addressLine = draft.getString("line").orEmpty(),
+                lat = draft.getDouble("lat").takeIf { draft.containsKey("lat") },
+                lng = draft.getDouble("lng").takeIf { draft.containsKey("lng") },
+                editing = id.takeIf { it > 0 }, isDefault = draft.getBoolean("default"),
+            )
+        } else if (id > 0) {
+            update { copy(editing = id, saving = true) }
+            viewModelScope.launch {
+                val bearer = session.bearer() ?: return@launch update { copy(needLogin = true) }
+                try {
+                    val row = api.addresses(bearer).first { it.id == id }
+                    if (session.bearer() != bearer) return@launch update { copy(needLogin = true) }
+                    suggested = row.addressLine
+                    update {
+                        copy(receiverName = row.receiverName, receiverPhone = row.receiverPhone, label = row.label.orEmpty(),
+                            addressLine = row.addressLine, lat = row.lat, lng = row.lng, isDefault = row.isDefault, saving = false)
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    update { copy(message = "Không thể đọc địa chỉ. Hãy quay lại sổ địa chỉ.") }
+                }
+            }
+        }
+    }
+
     fun cancelLookup() {
         generation++
         lookup?.cancel()
-        update { copy(lookupStatus = null) }
+        update { copy(lookupStatus = null, locating = false, resolving = false, hits = emptyList(), keyword = "", confirmed = false) }
     }
 
     fun startLocating() {
@@ -138,54 +204,119 @@ class AddAddressViewModel @Inject constructor(
 
     fun editLine(value: String) {
         cancelLookup()
+        suggested = ""
         update { copy(addressLine = value, fieldErrors = fieldErrors - "addressLine") }
     }
 
-    private fun suggest(point: LookupPoint) {
+    private fun failure(e: Exception) = if (e.httpStatus() == 429)
+        "Đã đạt giới hạn tra cứu. Hãy nhập địa chỉ và chọn ghim."
+        else "Không thể tra địa chỉ. Hãy nhập thủ công và chọn ghim."
+
+    fun search(value: String) {
+        if (value.length > 160) return
+        cancelLookup()
+        val text = value.trim()
+        update { copy(keyword = value, message = null) }
+        if (text.length < 3) return
+        val own = generation
         val bearer = session.bearer() ?: return
-        val own = ++generation
+        val s = state.value
+        val focus = if (s.lat != null && s.lng != null) LookupPoint(s.lat, s.lng) else null
+        update { copy(lookupStatus = "Đang tìm địa điểm…") }
         lookup = viewModelScope.launch {
             delay(600)
-            val line = try {
-                withTimeoutOrNull(4_000) { api.suggestAddress(bearer, point).addressLine }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                null
-            }
-            if (own != generation || session.bearer() != bearer) return@launch
-            update { applySuggestion(point, line) }
-        }
-    }
-
-    fun onLocation(location: Location?) = update {
-        if (location == null) {
-            copy(locating = false, message = "Không lấy được vị trí. Hãy bật GPS (emulator: Extended Controls → Location) rồi thử lại.")
-        } else {
-            val next = copy(locating = false, lat = location.latitude, lng = location.longitude, fieldErrors = fieldErrors - "location")
-            if (addressLine.isNotBlank()) next.copy(lookupStatus = "Đã giữ địa chỉ đã nhập. Hãy kiểm tra với vị trí mới.")
-            else {
-                suggest(LookupPoint(location.latitude, location.longitude))
-                next.copy(lookupStatus = "Đang tìm địa chỉ…")
+            try {
+                val rows = withTimeoutOrNull(5_000) { places.search(bearer, PlaceQuery(text, focus)) }
+                if (generation != own || session.bearer() != bearer) return@launch
+                update { copy(hits = rows.orEmpty(), lookupStatus = when {
+                    rows == null -> "Tra cứu quá thời gian. Chọn ghim và nhập thủ công."
+                    rows.isEmpty() -> "Không tìm thấy. Thử tên đường hoặc chọn ghim."
+                    else -> "Chọn địa điểm phù hợp."
+                }) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (own == generation) update { copy(lookupStatus = failure(e)) }
             }
         }
     }
 
-    fun onPermissionDenied() = update { copy(message = "Cần quyền vị trí để tính phí giao hàng theo khoảng cách.") }
+    fun select(hit: PlaceHit) {
+        cancelLookup()
+        val own = generation
+        val bearer = session.bearer() ?: return
+        update { copy(resolving = true, lookupStatus = "Đang xác định vị trí…") }
+        lookup = viewModelScope.launch {
+            try {
+                val pin = requireNotNull(withTimeoutOrNull(5_000) { places.select(bearer, PlaceChoice(hit.refId)) })
+                if (generation != own || session.bearer() != bearer) return@launch
+                val line = requireNotNull(pin.addressLine).trim()
+                require(line.length in 1..255 && pin.lat != null && pin.lat in -90.0..90.0 &&
+                        pin.lng != null && pin.lng in -180.0..180.0)
+                suggested = line
+                update { copy(lat = pin.lat, lng = pin.lng, addressLine = line, confirmed = false,
+                    lookupStatus = "Kiểm tra số nhà và ghim giao hàng.", fieldErrors = fieldErrors - "addressLine" - "location") }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (own == generation) update { copy(lookupStatus = failure(e)) }
+            } finally {
+                if (own == generation) update { copy(resolving = false) }
+            }
+        }
+    }
+
+    fun pin(point: LookupPoint) {
+        if (state.value.saving) return
+        cancelLookup()
+        val manual = state.value.addressLine.isNotBlank() && state.value.addressLine != suggested
+        update { copy(lat = point.lat, lng = point.lng, addressLine = if (manual) addressLine else "",
+            message = null, fieldErrors = fieldErrors - "location",
+            resolving = !manual, lookupStatus = if (manual) "Đã giữ nội dung bạn nhập. Hãy kiểm tra với ghim mới." else "Đang tìm địa chỉ…") }
+        if (manual) return
+        val own = generation
+        val bearer = session.bearer() ?: return update { copy(resolving = false, needLogin = true) }
+        lookup = viewModelScope.launch {
+            delay(600)
+            try {
+                val line = withTimeoutOrNull(5_000) { api.suggestAddress(bearer, point).addressLine }
+                if (own != generation || session.bearer() != bearer) return@launch
+                update { applySuggestion(point, line).copy(confirmed = false) }
+                suggested = state.value.addressLine
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (own == generation) update { copy(lookupStatus = failure(e)) }
+            } finally {
+                if (own == generation) update { copy(resolving = false) }
+            }
+        }
+    }
+
+    fun onLocation(location: Location?) {
+        if (!state.value.locating) return
+        if (location == null) update { copy(locating = false, message = "Không lấy được vị trí chính xác. Kiểm tra GPS hoặc chọn ghim.") }
+        else pin(LookupPoint(location.latitude, location.longitude))
+    }
+
+    fun onPermissionDenied() = update { copy(message = "Chưa có quyền vị trí. Bạn vẫn có thể tìm địa điểm hoặc chọn ghim.") }
 
     fun save() {
-        cancelLookup()
         val s = _state.value
+        if (s.saving || s.saved) return
+        if (owner == null || session.user.value?.id != owner) return update { copy(needLogin = true) }
+        if (!s.confirmed || s.keyword.isNotBlank() || s.locating || s.resolving) return update {
+            copy(message = "Hãy chọn địa điểm hoặc xóa từ khóa rồi xác nhận địa chỉ khớp ghim.")
+        }
+        cancelLookup()
         val errors = validateAddress(s.receiverName, s.receiverPhone, s.addressLine, s.lat != null && s.lng != null)
         if (errors.isNotEmpty()) return update { copy(fieldErrors = errors) }
         val bearer = session.bearer() ?: return update { copy(needLogin = true) }
         update { copy(saving = true, message = null) }
         viewModelScope.launch {
             try {
-                api.addAddress(
-                    bearer,
-                    AddressRequest(s.label.trim().ifBlank { null }, s.receiverName.trim(), s.receiverPhone.trim(), s.addressLine.trim(), s.lat!!, s.lng!!, s.isDefault),
-                )
+                val body = AddressRequest(s.label.trim().ifBlank { null }, s.receiverName.trim(), s.receiverPhone.trim(), s.addressLine.trim(), s.lat!!, s.lng!!, s.isDefault)
+                if (s.editing == null) api.addAddress(bearer, body) else places.edit(bearer, s.editing, body)
                 update { copy(saving = false, saved = true) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -263,7 +394,7 @@ fun AddAddressScreen(
     val context = LocalContext.current
     var cancelLocation by remember { mutableStateOf<(() -> Unit)?>(null) }
     DisposableEffect(viewModel) {
-        onDispose { cancelLocation?.invoke(); viewModel.cancelLookup(); viewModel.update { copy(locating = false) } }
+        onDispose { cancelLocation?.invoke(); viewModel.update { copy(locating = false) } }
     }
     val locate = {
         cancelLocation?.invoke()
@@ -287,6 +418,9 @@ fun AddAddressScreen(
             if (context.hasLocationPermission()) locate()
             else permission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
         },
+        onSearch = { cancelLocation?.invoke(); viewModel.search(it) },
+        onSelect = { cancelLocation?.invoke(); viewModel.select(it) },
+        onPin = { cancelLocation?.invoke(); viewModel.pin(it) },
         onSave = viewModel::save,
     )
 }
@@ -298,12 +432,15 @@ fun AddAddressContent(
     onBack: () -> Unit,
     onChange: (AddAddressState.() -> AddAddressState) -> Unit,
     onLocate: () -> Unit,
+    onSearch: (String) -> Unit = {},
+    onSelect: (PlaceHit) -> Unit = {},
+    onPin: (LookupPoint) -> Unit = {},
     onSave: () -> Unit,
 ) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Thêm địa chỉ") },
+                title = { Text(if (state.editing == null) "Thêm địa chỉ" else "Sửa địa chỉ") },
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Quay lại") }
                 },
@@ -316,6 +453,10 @@ fun AddAddressContent(
             Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            if (state.saving && state.editing != null) {
+                Text(state.message ?: "Đang xử lý địa chỉ…", color = Color.DarkGray)
+                return@Column
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("Nhà riêng", "Công ty", "Khác").forEach { label ->
                     FilterChip(
@@ -326,11 +467,41 @@ fun AddAddressContent(
             }
             Field(state.receiverName, "Tên người nhận", state.fieldErrors["receiverName"]) { onChange { copy(receiverName = it, fieldErrors = fieldErrors - "receiverName") } }
             Field(state.receiverPhone, "Số điện thoại", state.fieldErrors["receiverPhone"], KeyboardType.Phone) { onChange { copy(receiverPhone = it, fieldErrors = fieldErrors - "receiverPhone") } }
+            Field(state.keyword, "Tìm tên địa điểm hoặc địa chỉ", null, onChange = onSearch)
+            state.hits.forEach { hit ->
+                androidx.compose.material3.TextButton(onClick = { onSelect(hit) }, modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.fillMaxWidth()) {
+                        Text(hit.name, color = BrandOrange)
+                        Text(hit.addressLine, color = Color.DarkGray)
+                    }
+                }
+            }
             Field(state.addressLine, "Địa chỉ (số nhà, đường, phường, quận)", state.fieldErrors["addressLine"]) { onChange { copy(addressLine = it, fieldErrors = fieldErrors - "addressLine") } }
             OutlinedButton(onClick = onLocate, enabled = !state.locating, modifier = Modifier.fillMaxWidth()) {
                 Text(if (state.locating) "Đang lấy vị trí..." else "📍 Lấy vị trí hiện tại", color = BrandOrange)
             }
+            if (VietmapTrackingResources.isConfigured && !androidx.compose.ui.platform.LocalInspectionMode.current) {
+                var status by remember { mutableStateOf(TrackingMapStatus.Loading) }
+                val destination = if (state.lat != null && state.lng != null) TrackingMapPoint(state.lat, state.lng) else null
+                androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().height(236.dp)) {
+                    VietmapTrackingMap(
+                        TrackingMapLayers(null, destination, emptyList(), false),
+                        { status = it }, hideLogo = true,
+                        onPick = { if (it.isValid) onPin(LookupPoint(it.lat, it.lng)) },
+                    )
+                }
+                Text(when (status) {
+                    TrackingMapStatus.Loading -> "Đang tải bản đồ…"
+                    TrackingMapStatus.Ready -> "Chạm để chỉnh ghim · Bản đồ © Vietmap"
+                    TrackingMapStatus.Unavailable -> "Không tải được bản đồ. Hãy kiểm tra vị trí đã chọn."
+                }, fontSize = 13.sp)
+            }
             if (state.lat != null && state.lng != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(state.confirmed, enabled = state.keyword.isBlank() && !state.locating && !state.resolving,
+                        onCheckedChange = { onChange { copy(confirmed = it, message = null) } })
+                    Text("Địa chỉ khớp ghim. Nếu đổi địa điểm, hãy chọn lại ghim.")
+                }
                 Text("✅ Đã lấy vị trí: %.5f, %.5f".format(state.lat, state.lng), color = SuccessGreen, fontSize = 13.sp)
             }
             state.lookupStatus?.let { Text(it, fontSize = 13.sp) }
@@ -344,7 +515,7 @@ fun AddAddressContent(
             }
             state.message?.let { Text(it, color = ErrorRed, fontSize = 13.sp) }
             Spacer(Modifier.height(8.dp))
-            PrimaryButton("Lưu địa chỉ", onClick = onSave, loading = state.saving)
+            PrimaryButton("Lưu địa chỉ", onClick = onSave, loading = state.saving || state.resolving)
         }
     }
 }

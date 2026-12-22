@@ -235,3 +235,20 @@ test('a current access denial stops tracking and clears the map data', async () 
     assert.equal(session.closes, 1)
   }
 })
+
+test('pickup survives GPS movement, is cleared on access denial and never substitutes for delivery', async () => {
+  const session = harness()
+  session.updateStatus('DELIVERING')
+  const pickupPoint = { lat: 10.72, lng: 106.69 }
+  session.sockets[0].connected()
+  await session.resolve(1, { ...snapshot(first), pickupPoint })
+  session.sockets[0].location(later)
+  assert.deepEqual(session.state.pickupPoint, pickupPoint)
+  assert.deepEqual(session.state.deliveryPoint, deliveryPoint)
+  assert.deepEqual(session.state.location, later)
+  const request = session.refresh()
+  session.requests.at(-1)!.reject(403)
+  await request
+  assert.equal(session.state.pickupPoint, null)
+  assert.equal(session.state.location, null)
+})

@@ -15,11 +15,12 @@ import java.time.*;
 import java.util.HashMap;
 import java.util.Map;
 
-/** Local/test HTTP stub only. Never accepts a provider URL or credentials. */
+/** Local/test stub or explicitly enabled local Vietmap, never both. */
 @Service
 public class ReverseGeocodeService {
     private static final String UNAVAILABLE = "Không thể tra địa chỉ lúc này. Vui lòng nhập địa chỉ thủ công.";
     private static final Duration TIMEOUT = Duration.ofSeconds(4);
+    final VietmapPlaces places;
     private final ObjectMapper json;
     private final URI endpoint;
     private final HttpClient http;
@@ -33,6 +34,7 @@ public class ReverseGeocodeService {
         boolean enabled = env.matchesProfiles("(local | test) & !prod & !production")
                 && "true".equalsIgnoreCase(env.getProperty("REVERSE_GEOCODING_ENABLED"))
                 && port.matches("[1-9][0-9]{0,4}") && Integer.parseInt(port) <= 65535;
+        places = new VietmapPlaces(env, json, port.isEmpty());
         endpoint = enabled ? URI.create("http://127.0.0.1:" + port + "/reverse") : null;
         http = enabled ? HttpClient.newBuilder().connectTimeout(TIMEOUT)
                 .proxy(HttpClient.Builder.NO_PROXY).followRedirects(HttpClient.Redirect.NEVER).build() : null;
@@ -55,7 +57,7 @@ public class ReverseGeocodeService {
     }
 
     Suggestion lookup(long userId, Point point) {
-        if (endpoint == null) throw new ServiceUnavailableException(UNAVAILABLE);
+        if (endpoint == null) return places.reverse(userId, point);
         reserve(userId, LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh")));
         try {
             HttpRequest request = HttpRequest.newBuilder(endpoint).timeout(TIMEOUT)

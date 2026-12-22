@@ -19,6 +19,24 @@ public class ReverseGeocodeController {
                         @NotNull @DecimalMin("-180") @DecimalMax("180") BigDecimal lng) {}
     public record Suggestion(String addressLine) {}
 
+    public record Query(@NotNull @jakarta.validation.constraints.Size(min=3, max=160) String text,
+                        @Valid Point focus) {}
+    public record Choice(@NotNull java.util.UUID refId) {}
+    public record Place(java.util.UUID refId, String name, String addressLine) {}
+    public record Pin(BigDecimal lat, BigDecimal lng, String addressLine) {}
+
+    @PostMapping("/places")
+    @PreAuthorize("hasRole('CUSTOMER')")
+    public java.util.List<Place> search(@AuthenticationPrincipal AuthUser user, @Valid @RequestBody Query query) {
+        return service.places.search(user.id(), query);
+    }
+
+    @PostMapping("/place")
+    @PreAuthorize("hasRole('CUSTOMER')")
+    public Pin select(@AuthenticationPrincipal AuthUser user, @Valid @RequestBody Choice choice) {
+        return service.places.select(user.id(), choice);
+    }
+
     private final ReverseGeocodeService service;
 
     public ReverseGeocodeController(ReverseGeocodeService service) {

@@ -5,6 +5,7 @@ type AccessError = 401 | 403 | 404
 
 export interface TrackingState {
   connection: Connection
+  pickupPoint?: TrackingPoint | null
   deliveryPoint: TrackingPoint | null
   location: TrackingLocation | null
   hasSnapshot: boolean
@@ -16,7 +17,7 @@ export interface TrackingState {
 }
 
 export const initialTrackingState: TrackingState = {
-  connection: 'idle', deliveryPoint: null, location: null, hasSnapshot: false,
+  connection: 'idle', pickupPoint: null, deliveryPoint: null, location: null, hasSnapshot: false,
   loading: false, error: null, denied: null, finished: false, stale: false,
 }
 
@@ -115,7 +116,7 @@ export function createTrackingSession({ load, connect, accessError, isCurrent, e
       if (!current() || request !== controller) return
       request = undefined
       if (isTrackingFinished(snapshot.status)) finish()
-      publish({ hasSnapshot: true, deliveryPoint: snapshot.deliveryPoint, loading: false })
+      publish({ hasSnapshot: true, deliveryPoint: snapshot.deliveryPoint, pickupPoint: snapshot.pickupPoint ?? null, loading: false })
       merge(snapshot.latestLocation, revisionAtRequest)
     } catch (error) {
       if (!current() || request !== controller) return

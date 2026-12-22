@@ -44,6 +44,7 @@ data class OrderTrackingState(
     val problem: TrackingProblem? = null,
     val deliveryPoint: TrackingMapPoint? = null,
     val expiredFix: Boolean = false,
+    val pickupPoint: TrackingMapPoint? = null,
 ) {
     val isWaitingForLocation: Boolean get() = !status.endsTracking && orderCode != null && latestLocation == null
 }
@@ -61,6 +62,7 @@ internal data class TrackingSnapshot(
     val status: String,
     val latestLocation: TrackingLocation?,
     val deliveryPoint: TrackingMapPoint?,
+    val pickupPoint: TrackingMapPoint? = null,
 )
 
 // StateFlow and Compose can collect a session change separately from its first tracking update.
@@ -218,6 +220,7 @@ internal class TrackingSession(
                             status = snapshot.status,
                             latestLocation = if (acceptSnapshot) candidate else last,
                             deliveryPoint = snapshot.deliveryPoint,
+                            pickupPoint = snapshot.pickupPoint,
                             isLoading = false,
                             problem = null,
                         )

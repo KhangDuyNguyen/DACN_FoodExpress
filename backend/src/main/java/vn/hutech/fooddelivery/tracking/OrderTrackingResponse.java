@@ -7,7 +7,7 @@ import java.time.LocalDateTime;
 
 public record OrderTrackingResponse(long orderId, String orderCode, String status,
                                     @JsonInclude(JsonInclude.Include.ALWAYS) Location latestLocation,
-                                    DeliveryPoint deliveryPoint) {
+                                    DeliveryPoint deliveryPoint, DeliveryPoint pickupPoint) {
     public record DeliveryPoint(BigDecimal lat, BigDecimal lng) {
     }
 

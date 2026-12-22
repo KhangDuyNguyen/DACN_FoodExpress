@@ -314,7 +314,12 @@ fun MyOrdersScreen(
             ) {
                 Text("🧾", fontSize = 48.sp)
                 Spacer(Modifier.height(8.dp))
-                Text("Chưa có đơn hàng nào", color = Color.Gray)
+                Text(when (state.status) {
+                    "DELIVERING" -> "Bạn không có đơn hàng đang giao."
+                    "DELIVERED" -> "Chưa có đơn hàng đã giao."
+                    "CANCELLED" -> "Chưa có đơn hàng đã hủy."
+                    else -> "Chưa có đơn hàng nào"
+                }, color = Color.Gray)
             }
 
             else -> LazyColumn(

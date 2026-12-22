@@ -97,6 +97,7 @@ internal fun OrderTrackingRoute(
     onRetryMap: (() -> Unit)? = null,
     mapContent: (@Composable (TrackingMapLayers) -> Unit)? = null,
     eta: EtaView? = null,
+    routeFailed: Boolean = false,
     viewModel: OrderTrackingViewModel = hiltViewModel(),
 ) {
     val update by viewModel.state.collectAsStateWithLifecycle()
@@ -119,6 +120,7 @@ internal fun OrderTrackingRoute(
         onSignIn = onSignIn,
         details = details,
         route = route,
+        routeFailed = routeFailed,
         mapStatus = mapStatus,
         onRetryMap = onRetryMap,
         onRetryOrder = { retry++ },
@@ -140,6 +142,7 @@ internal fun OrderTrackingScreen(
     onRetryOrder: (() -> Unit)? = null,
     mapContent: (@Composable (TrackingMapLayers) -> Unit)? = null,
     eta: EtaView? = null,
+    routeFailed: Boolean = false,
 ) {
     Scaffold(
         containerColor = TrackingColors.Background,
@@ -228,6 +231,10 @@ internal fun OrderTrackingScreen(
                             }
                         } else {
                             OrderTrackingMap(content, mapHeight, mapStatus, onRetryMap, mapContent)
+                            if (routeFailed && content.status == "DELIVERING" && content.mapLayers.driverPoint != null) {
+                                Text("Chưa có tuyến đường. Vị trí tài xế được cập nhật riêng.",
+                                    color = TrackingColors.Secondary)
+                            }
                         }
                         OrderDetailsCard(content.details)
                     }

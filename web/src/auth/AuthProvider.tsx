@@ -26,6 +26,7 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   function logout() {
+    try { sessionStorage.removeItem('addressDraft') } catch { /* Storage disabled. */ }
     localStorage.removeItem(TOKEN_KEY)
     // Chi nhanh dang chon cua chu quan (MerchantBranchContext): khong xoa thi chu quan khac dang nhap
     // tren cung trinh duyet se thay quan cua nguoi truoc, goi API bi 403.
