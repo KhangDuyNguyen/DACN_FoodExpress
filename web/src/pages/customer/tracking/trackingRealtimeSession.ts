@@ -27,7 +27,8 @@ interface Dependencies {
   accessError: (error: unknown) => AccessError | null
   isCurrent: () => boolean
   emit: (state: TrackingState) => void
-  scheduleStale: (markStale: () => void) => () => void
+  nowMs?: () => number
+  scheduleStale: (markStale: () => void, delayMs: number) => () => void
 }
 
 export interface TrackingSocketEvents {
@@ -42,7 +43,7 @@ export function isTrackingFinished(status: string) {
   return status === 'DELIVERED' || status === 'CANCELLED' || status === 'REJECTED'
 }
 
-export function createTrackingSession({ load, connect, accessError, isCurrent, emit, scheduleStale }: Dependencies) {
+export function createTrackingSession({ load, connect, accessError, isCurrent, emit, scheduleStale, nowMs = Date.now }: Dependencies) {
   let state = initialTrackingState
   let active = true
   let started = false
@@ -97,10 +98,18 @@ export function createTrackingSession({ load, connect, accessError, isCurrent, e
     }
 
     stopStaleTimer()
+    // The server sends Vietnam local DATETIME without an offset. A delayed REST
+    // snapshot or socket frame must not grant a new lifetime to an old fix.
+    const ageMs = nowMs() - Date.parse(location.recordedAt + '+07:00')
+    const remainingMs = Math.min(30_000, 60_000 - ageMs)
+    if (!(remainingMs > 0)) {
+      publish({ location, stale: true })
+      return
+    }
     publish({ location, stale: false })
     stopStale = scheduleStale(() => {
       if (state.location === location) publish({ stale: true })
-    })
+    }, remainingMs)
   }
 
   async function refresh(allowFinished = false) {

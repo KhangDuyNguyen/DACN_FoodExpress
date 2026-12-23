@@ -115,10 +115,12 @@ internal class TrackingSession(
         var socketRevision = 0L
         var refreshId = 0L
         var refresh: Job? = null
+        var reconcile: Job? = null
         var ageing: Job? = null
         var timedFix: TrackingLocation? = null
 
         fun refreshSnapshot() {
+            reconcile?.cancel()
             refresh?.cancel()
             val id = ++refreshId
             val revisionAtRequest = socketRevision
@@ -199,7 +201,16 @@ internal class TrackingSession(
                         if (update.fix != state.latestLocation) continue
                         state = state.copy(expiredFix = true)
                     }
-                    Update.Disconnected -> state = state.copy(connection = TrackingConnection.Disconnected)
+                    Update.Disconnected -> {
+                        reconcile?.cancel()
+                        state = state.copy(connection = TrackingConnection.Disconnected)
+                    }
+                    is Update.Reconcile -> {
+                        if (update.id == refreshId && state.connection == TrackingConnection.Connected &&
+                            refresh?.isActive != true
+                        ) refreshSnapshot()
+                        continue
+                    }
                     is Update.Snapshot -> {
                         if (update.id != refreshId) continue
                         val snapshot = update.value
@@ -232,6 +243,14 @@ internal class TrackingSession(
                             return@channelFlow
                         }
                         state = state.copy(isLoading = false, problem = update.problem)
+                        // Position frames can postpone the silence timer indefinitely.
+                        // Recheck the order once per quiet interval after a failed snapshot.
+                        if (state.connection == TrackingConnection.Connected) {
+                            reconcile = launch {
+                                delay(quietMillis)
+                                updates.send(Update.Reconcile(update.id))
+                            }
+                        }
                     }
                     Update.Expired -> {
                         send(stopped(orderId, TrackingProblem.SessionExpired))
@@ -253,6 +272,7 @@ internal class TrackingSession(
             }
         } finally {
             socket.cancel()
+            reconcile?.cancel()
             refresh?.cancel()
             ageing?.cancel()
             expiry?.cancel()
@@ -273,6 +293,7 @@ internal class TrackingSession(
         data class Socket(val event: TrackingSocketEvent) : Update
         data class Snapshot(val id: Long, val socketRevision: Long, val value: TrackingSnapshot) : Update
         data class RefreshFailed(val id: Long, val problem: TrackingProblem) : Update
+        data class Reconcile(val id: Long) : Update
         data object Disconnected : Update
         data class Aged(val fix: TrackingLocation) : Update
         data object Expired : Update

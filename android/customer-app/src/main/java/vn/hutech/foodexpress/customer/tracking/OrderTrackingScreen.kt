@@ -218,7 +218,7 @@ internal fun OrderTrackingScreen(
                                 !state.expiredFix && state.connection == TrackingConnection.Connected && it.distanceMeters != null && it.durationMs != null
                         }
                         if (metrics != null) Text(
-                            "Tuyến đường lúc tính: %.2f km · %.1f phút".format(java.util.Locale.forLanguageTag("vi-VN"),
+                            "Tuyến đường còn lại (ước tính): %.2f km · %.1f phút".format(java.util.Locale.forLanguageTag("vi-VN"),
                                 metrics.distanceMeters!! / 1000.0, metrics.durationMs!! / 60_000.0),
                             color = TrackingColors.Secondary,
                         )

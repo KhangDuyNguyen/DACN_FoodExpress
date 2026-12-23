@@ -11,10 +11,12 @@ const snapshot = (location: TrackingSnapshot['latestLocation'], status = 'DELIVE
   status, deliveryPoint, latestLocation: location,
 })
 
-function harness(orderId = 11) {
+const recordedMs = Date.parse(first.recordedAt + '+07:00')
+function harness(orderId = 11, now = recordedMs) {
   let state = initialTrackingState
   let current = true
   let closes = 0
+  let delayMs = 0
   let timer: (() => void) | undefined
   const requests: Array<{ signal: AbortSignal; resolve: (value: unknown) => void; reject: (error: unknown) => void }> = []
   const sockets: TrackingSocketEvents[] = []
@@ -30,7 +32,9 @@ function harness(orderId = 11) {
     accessError: (error) => error === 401 || error === 403 || error === 404 ? error : null,
     isCurrent: () => current,
     emit: (update) => { state = update },
-    scheduleStale: (mark) => {
+    nowMs: () => now,
+    scheduleStale: (mark, delay) => {
+      delayMs = delay
       timer = mark
       return () => { timer = undefined }
     },
@@ -40,6 +44,7 @@ function harness(orderId = 11) {
     ...session, requests, sockets,
     get state() { return state },
     get closes() { return closes },
+    get delayMs() { return delayMs },
     get timer() { return timer },
     changeSession() { current = false },
     async resolve(index: number, value: TrackingSnapshot, id = orderId) {
@@ -251,4 +256,23 @@ test('pickup survives GPS movement, is cleared on access denial and never substi
   await request
   assert.equal(session.state.pickupPoint, null)
   assert.equal(session.state.location, null)
+})
+
+test('a reconnect snapshot older than the GPS lifetime never becomes live', async () => {
+  const session = live(harness(11, recordedMs + 60_000))
+  await session.resolve(1, snapshot(first))
+  assert.equal(session.state.stale, true)
+  assert.equal(session.timer, undefined)
+  session.sockets[0].location(later)
+  assert.equal(session.state.stale, false)
+  assert.equal(session.delayMs, 1_000)
+})
+
+test('late frames get only the remaining fix lifetime and keep the silence cap', () => {
+  const session = live(harness(11, recordedMs + 55_000))
+  session.sockets[0].location(first)
+  assert.equal(session.delayMs, 5_000)
+  const fresh = live()
+  fresh.sockets[0].location(first)
+  assert.equal(fresh.delayMs, 30_000)
 })

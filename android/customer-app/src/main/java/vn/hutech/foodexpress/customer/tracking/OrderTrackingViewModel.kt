@@ -29,6 +29,10 @@ internal class OrderTrackingViewModel @Inject constructor(transport: RetrofitTra
     private fun updateRoute(state: OrderTrackingState, token: String?) {
         if (routeToken != token) { routeJob?.cancel(); planner.clear(); routeTicket = null; routeToken = token }
         planner.update(state)
+        dispatchRoute(state, token)
+    }
+
+    private fun dispatchRoute(state: OrderTrackingState, token: String?) {
         val ticket = planner.display.value.ticket
         if (ticket == routeTicket) return
         routeJob?.cancel()
@@ -37,12 +41,20 @@ internal class OrderTrackingViewModel @Inject constructor(transport: RetrofitTra
         routeJob = viewModelScope.launch {
             delay((ticket.startAt - SystemClock.elapsedRealtime()).coerceAtLeast(0))
             val request = planner.begin(ticket) ?: return@launch
+            var failure: TrackingRoutePlanner.Failure? = null
             var rateLimited = false
             var retryAfterMs: Long? = null
             var wire: TrackingRouteWire? = null
             val points = try { routeApi.read(state.orderId, "Bearer $token").also { wire = it }.pointsFor(state.orderId) }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (http: HttpException) {
+                failure = when (http.code()) {
+                    502, 504 -> TrackingRoutePlanner.Failure.TRANSIENT
+                    503 -> TrackingRoutePlanner.Failure.UNAVAILABLE
+                    409 -> TrackingRoutePlanner.Failure.CONTEXT_CHANGED
+                    429 -> null
+                    else -> TrackingRoutePlanner.Failure.REJECTED
+                }
                 if (http.code() == 429) {
                     val headers = http.response()?.headers()
                     val retrySeconds = headers?.get("Retry-After")?.toLongOrNull()
@@ -52,9 +64,15 @@ internal class OrderTrackingViewModel @Inject constructor(transport: RetrofitTra
                 }
                 null
             }
-            catch (_: Exception) { null }
+            catch (_: java.io.IOException) { failure = TrackingRoutePlanner.Failure.TRANSIENT; null }
+            catch (_: Exception) { failure = TrackingRoutePlanner.Failure.REJECTED; null }
             if (selectedOrder.value == state.orderId && tokenSource?.value == token && routeTicket == ticket) {
-                planner.finish(request, points, rateLimited, retryAfterMs, wire?.distanceMeters, wire?.durationMs)
+                planner.finish(request, points, rateLimited, retryAfterMs, wire?.distanceMeters, wire?.durationMs,
+                    failure ?: if (wire != null && points == null) TrackingRoutePlanner.Failure.REJECTED else null)
+                // finish can issue a cooldown ticket even when no further GPS state is emitted.
+                routeJob = null
+                routeTicket = null
+                dispatchRoute(state, token)
             }
         }
     }

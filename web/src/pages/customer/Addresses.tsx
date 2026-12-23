@@ -52,7 +52,7 @@ function readDraft(owner: number | undefined) {
 }
 
 export default function Addresses() {
-  const { user } = useAuth()
+  const { user, token } = useAuth()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   // Vao tu trang thanh toan (?redirect=/checkout) thi luu xong quay lai do
@@ -97,7 +97,7 @@ export default function Addresses() {
 
   useEffect(() => {
     const persist = () => {
-      if (!user || editing === null || !localStorage.getItem('token')) return
+      if (!user || editing === null || !token || localStorage.getItem('token') !== token) return
       try {
         sessionStorage.setItem('addressDraft', JSON.stringify({
           owner: user.id, until: Date.now() + 900000, id: editing, form: getValues(), point,
@@ -106,7 +106,7 @@ export default function Addresses() {
     }
     window.addEventListener('pagehide', persist)
     return () => window.removeEventListener('pagehide', persist)
-  }, [editing, user, point, getValues])
+  }, [editing, user, token, point, getValues])
 
   function cancelLookup(cancelGps = true) {
     if (cancelGps) {

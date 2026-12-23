@@ -1,5 +1,7 @@
 package vn.hutech.foodexpress.customer.orders.ui
 
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -260,6 +262,7 @@ fun MyOrdersScreen(
     viewModel: MyOrdersViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsState()
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.onResume() }
     var reviewingOrder by remember { mutableStateOf<OrderSummary?>(null) }
 
     Scaffold(

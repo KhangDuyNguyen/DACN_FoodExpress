@@ -252,6 +252,27 @@ class TrackingSessionTest {
         assertTrue(transport.requests.tryReceive().isFailure)
     }
 
+    @Test
+    fun failedRefreshReconcilesDespiteContinuousFramesAndStopsOnTerminal() = exercise(quietMillis = 120) {
+        val (socket, refresh) = connect()
+        refresh.respond(null, destination)
+        state.first { it.status == "DELIVERING" }
+        socket.events.send(TrackingSocketEvent.OrderChanged)
+        transport.requests.receive().result.completeExceptionally(java.io.IOException())
+        state.first { it.problem == TrackingProblem.Unavailable }
+        repeat(16) {
+            socket.send(firstPoint.copy(recordedAt = recordedAt.plusSeconds(it.toLong())))
+            kotlinx.coroutines.delay(20)
+        }
+        val pending = requireNotNull(transport.requests.tryReceive().getOrNull())
+        assertTrue(transport.requests.tryReceive().isFailure)
+        pending.result.complete(TrackingSnapshot(17L, "ORDER-17", "DELIVERED", null, destination))
+        socket.closed.await()
+        assertNull(state.first { it.status == "DELIVERED" }.latestLocation)
+        kotlinx.coroutines.delay(150)
+        assertTrue(transport.requests.tryReceive().isFailure)
+    }
+
     private fun exercise(quietMillis: Long = 30_000, test: suspend Scenario.() -> Unit) = runBlocking {
         withTimeout(5_000) {
             val scenario = Scenario(this, quietMillis)
