@@ -61,6 +61,9 @@ interface CustomerAuthApi {
 @InstallIn(SingletonComponent::class)
 object CustomerAuthModule {
     @Provides
+    fun provideTokenStore(store: CustomerSessionStore): CustomerTokenStore = store
+
+    @Provides
     @Singleton
     fun provideCustomerAuthApi(retrofit: Retrofit): CustomerAuthApi = retrofit.create(CustomerAuthApi::class.java)
 }

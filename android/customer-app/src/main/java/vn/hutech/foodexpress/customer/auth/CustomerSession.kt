@@ -8,8 +8,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import vn.hutech.foodexpress.customer.common.NETWORK_ERROR_MESSAGE
 
@@ -20,7 +18,7 @@ import vn.hutech.foodexpress.customer.common.NETWORK_ERROR_MESSAGE
 @Singleton
 class CustomerSession @Inject constructor(
     private val api: CustomerAuthApi,
-    private val store: CustomerSessionStore,
+    private val store: CustomerTokenStore,
 ) {
     private val token = MutableStateFlow<String?>(null)
     val accessTokens: StateFlow<String?> = token.asStateFlow()
@@ -28,30 +26,43 @@ class CustomerSession @Inject constructor(
     private val currentUser = MutableStateFlow<CustomerUser?>(null)
     val user: StateFlow<CustomerUser?> = currentUser.asStateFlow()
 
-    private val restoreLock = Mutex()
-    private var restored = false
+    // Chỉ khôi phục lúc mở app. Đổi phiên thì bỏ kết quả đang chờ của phiên trước.
+    private enum class RestoreState { NOT_STARTED, CHECKING, FINISHED }
+    private var restoreState = RestoreState.NOT_STARTED
 
     /** "Bearer <jwt>" cho header Authorization, null khi chua dang nhap. */
     fun bearer(): String? = token.value?.let { "Bearer $it" }
 
     /** Mo app: doc token da luu va hoi lai /users/me. Mat mang thi giu token, het han thi dang xuat. */
-    suspend fun restore() = restoreLock.withLock {
-        if (restored) return@withLock
-        restored = true
-        val saved = withContext(Dispatchers.IO) { runCatching { store.readToken() }.getOrNull() } ?: return@withLock
-        token.value = saved
+    suspend fun restore() {
+        val saved = withContext(Dispatchers.IO) { readSavedToken() } ?: return
         try {
             val response = api.me("Bearer $saved")
             val me = response.body()
-            when {
-                response.isSuccessful && me != null && me.isActiveCustomer() -> currentUser.value = me
-                response.isSuccessful || response.code() == 401 || response.code() == 403 -> signOut()
+            synchronized(this) {
+                if (restoreState != RestoreState.CHECKING || token.value != saved) return
+                when {
+                    response.isSuccessful && me != null && me.isActiveCustomer() -> currentUser.value = me
+                    response.isSuccessful || response.code() == 401 || response.code() == 403 -> signOut()
+                }
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            // Khong goi duoc may chu: giu token, lan goi API sau se kiem tra lai.
+            // Lỗi mạng không làm mất phiên. API kế tiếp sẽ kiểm tra lại.
+        } finally {
+            synchronized(this) { restoreState = RestoreState.FINISHED }
         }
+    }
+
+    @Synchronized
+    private fun readSavedToken(): String? {
+        if (restoreState != RestoreState.NOT_STARTED) return null
+        restoreState = RestoreState.FINISHED
+        val saved = runCatching { store.readToken() }.getOrNull() ?: return null
+        restoreState = RestoreState.CHECKING
+        token.value = saved
+        return saved
     }
 
     suspend fun login(identifier: String, password: String): AuthOutcome {
@@ -82,24 +93,35 @@ class CustomerSession @Inject constructor(
     private suspend fun apply(decision: AuthDecision): AuthOutcome {
         val newToken = decision.token
         if (decision.outcome is AuthOutcome.Success && newToken != null) {
-            withContext(Dispatchers.IO) { runCatching { store.saveToken(newToken) } }
-            currentUser.value = decision.user
-            token.value = newToken
+            withContext(Dispatchers.IO) {
+                synchronized(this@CustomerSession) {
+                    restoreState = RestoreState.FINISHED
+                    runCatching { store.saveToken(newToken) }.onFailure { runCatching { store.clear() } }
+                    currentUser.value = decision.user
+                    token.value = newToken
+                }
+            }
         }
         return decision.outcome
     }
 
-    fun updateUser(user: CustomerUser) {
-        if (user.isActiveCustomer()) currentUser.value = user
+    @Synchronized
+    fun updateUser(sentBearer: String, user: CustomerUser): Boolean {
+        if (sentBearer != bearer() || !user.isActiveCustomer() || user.id != currentUser.value?.id) return false
+        currentUser.value = user
+        return true
     }
 
+    @Synchronized
     fun signOut() {
+        restoreState = RestoreState.FINISHED
         runCatching { store.clear() }
         token.value = null
         currentUser.value = null
     }
 
     /** API tra 401 voi token [sentBearer]: token het han/bi thu hoi thi dang xuat (bo qua neu da doi phien). */
+    @Synchronized
     fun onUnauthorized(sentBearer: String?) {
         if (sentBearer != null && sentBearer == bearer()) signOut()
     }

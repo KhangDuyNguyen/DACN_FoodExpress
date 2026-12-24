@@ -41,6 +41,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -101,17 +102,17 @@ internal fun OrderTrackingRoute(
     viewModel: OrderTrackingViewModel = hiltViewModel(),
 ) {
     val update by viewModel.state.collectAsStateWithLifecycle()
-    val token by accessTokens.collectAsStateWithLifecycle()
+    // Theo dõi đổi phiên cả khi vòng đời tạm dừng. Kênh GPS vẫn dừng theo LifecycleStartEffect.
+    val currentToken by accessTokens.collectAsState()
     var retry by remember(orderId, accessTokens) { mutableIntStateOf(0) }
     LifecycleStartEffect(orderId, accessTokens, retry) {
         viewModel.start(orderId, accessTokens)
         onStopOrDispose { viewModel.stop() }
     }
-    val currentToken = accessTokens.value
     val visibleState = if (currentToken.isNullOrBlank()) {
         OrderTrackingState(orderId, problem = TrackingProblem.SessionExpired)
     } else {
-        update?.takeIf { currentToken == token }?.forSelection(orderId, currentToken)
+        update?.forActiveSelection(orderId, currentToken, accessTokens)
             ?: OrderTrackingState(orderId, isLoading = true)
     }
     OrderTrackingScreen(

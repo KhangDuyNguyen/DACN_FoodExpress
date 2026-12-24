@@ -92,6 +92,21 @@ class TrackingSessionTest {
     }
 
     @Test
+    fun oldScreenSnapshotCannotRevealTrackingAfterSessionSwitch() {
+        val identity = MutableStateFlow<String?>("original")
+        val state = OrderTrackingState(17L)
+        val update = TrackingSessionUpdate(identity.value, state)
+        assertEquals(state, update.forActiveSelection(17L, "original", identity))
+        assertNull(update.forActiveSelection(42L, "original", identity))
+        identity.value = "replacement"
+        assertNull(update.forActiveSelection(17L, "original", identity))
+        assertNull(update.forActiveSelection(17L, "replacement", identity))
+        identity.value = null
+        assertNull(update.forActiveSelection(17L, "original", identity))
+        assertNull(update.forActiveSelection(17L, null, identity))
+    }
+
+    @Test
     fun replacingTheTokenForTheSameOrderRejectsOldStateAndLateRest() = exercise {
         val (socket, refresh) = connect()
         refresh.respond(firstPoint, destination)
