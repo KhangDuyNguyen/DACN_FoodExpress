@@ -79,7 +79,6 @@ export default function Addresses() {
     defaultValues: draft?.form ?? { label: '', receiverName: '', receiverPhone: '', addressLine: '', isDefault: false },
   })
 
-  const [keyword, setKeyword] = useState('')
   const [hits, setHits] = useState<Place[]>([])
   const [confirmed, setConfirmed] = useState(false)
   const [locating, setLocating] = useState(false)
@@ -87,7 +86,6 @@ export default function Addresses() {
   const [revision, setRevision] = useState(0)
   const [hint, setHint] = useState('')
   const lookup = useRef<AbortController | null>(null)
-  const suggested = useRef('')
   useEffect(() => () => lookup.current?.abort(), [])
 
   // A short-lived, same-tab draft survives reload. Never persist search responses.
@@ -114,12 +112,11 @@ export default function Addresses() {
       setLocating(false)
     }
     setHits([])
-    setKeyword('')
+    setPointError(null)
     setConfirmed(false)
     setResolving(false)
     lookup.current?.abort()
     lookup.current = null
-    suggested.current = ''
     setHint('')
   }
 
@@ -130,11 +127,12 @@ export default function Addresses() {
   }
 
   function search(value: string) {
-    const previousSuggestion = suggested.current
     cancelLookup()
-    suggested.current = previousSuggestion
-    setKeyword(value)
-    if (value.trim().length < 3) return
+    if (value.trim().length < 3 || value.trim().length > 160) {
+      setHint('Nhập từ 3 đến 160 ký tự để tìm trên bản đồ.')
+      return
+    }
+    setResolving(true)
     setHint('Đang tìm địa điểm…')
     const controller = new AbortController()
     lookup.current = controller
@@ -142,10 +140,16 @@ export default function Addresses() {
       try {
         const results = await searchPlaces(value.trim(), point, controller.signal)
         if (controller.signal.aborted) return
+        if (results.length === 1) {
+          void selectPlace(results[0])
+          return
+        }
         setHits(results)
         setHint(results.length ? 'Chọn địa điểm phù hợp.' : 'Không tìm thấy. Thử tên đường hoặc chọn trên bản đồ.')
       } catch (error) {
         if (!controller.signal.aborted) setHint(failure(error))
+      } finally {
+        if (lookup.current === controller) setResolving(false)
       }
     }, 600)
     controller.signal.addEventListener('abort', () => clearTimeout(timer), { once: true })
@@ -161,7 +165,6 @@ export default function Addresses() {
       const pin = await resolvePlace(hit.refId, controller.signal)
       if (controller.signal.aborted) return
       setConfirmed(false)
-      suggested.current = pin.addressLine
       setValue('addressLine', pin.addressLine, { shouldValidate: true, shouldDirty: true })
       setPoint({ lat: pin.lat, lng: pin.lng })
       setPointError(null)
@@ -174,16 +177,9 @@ export default function Addresses() {
   }
 
   function pickPoint(p: LatLng) {
-    const old = getValues('addressLine')
-    const wasSuggestion = old !== '' && old === suggested.current
     cancelLookup()
     setPoint(p)
     setPointError(null)
-    if (old.trim() && !wasSuggestion) {
-      setHint('Đã giữ địa chỉ bạn nhập. Hãy kiểm tra lại với vị trí mới.')
-      return
-    }
-    if (wasSuggestion) setValue('addressLine', '')
     const controller = new AbortController()
     lookup.current = controller
     setResolving(true)
@@ -191,10 +187,9 @@ export default function Addresses() {
     const timer = setTimeout(async () => {
       try {
         const line = await reverseAddress(p, controller.signal)
-        if (controller.signal.aborted || getValues('addressLine').trim()) return
+        if (controller.signal.aborted) return
         if (line && line.length <= 255) {
           setConfirmed(false)
-          suggested.current = line
           setValue('addressLine', line, { shouldValidate: true, shouldDirty: true })
           setHint('Hãy kiểm tra lại số nhà và địa chỉ.')
           return
@@ -233,7 +228,6 @@ export default function Addresses() {
       addressLine: address.addressLine,
       isDefault: address.isDefault,
     })
-    suggested.current = address.addressLine
     setPoint({ lat: address.lat, lng: address.lng })
     setPointError(null)
     setEditing(address.id)
@@ -270,8 +264,8 @@ export default function Addresses() {
       setPointError('Vui lòng chọn vị trí trên bản đồ')
       return
     }
-    if (!confirmed || keyword.trim() || locating || resolving) {
-      setPointError('Chọn kết quả hoặc xóa từ khóa, sau đó xác nhận địa chỉ khớp ghim.')
+    if (!confirmed || locating || resolving) {
+      setPointError('Hãy xác nhận địa chỉ khớp ghim.')
       return
     }
     cancelLookup()
@@ -340,18 +334,6 @@ export default function Addresses() {
         <form onSubmit={event => void handleSubmit(onSubmit)(event)} noValidate className="space-y-3 rounded-xl border border-gray-200 bg-white p-4">
           <p className="font-medium text-gray-800">{editing === 'new' ? 'Thêm địa chỉ' : 'Sửa địa chỉ'}</p>
 
-          <label className="block text-sm font-medium">Tìm tên địa điểm hoặc địa chỉ
-            <input autoComplete="off" className={fieldClass} placeholder="Nhập ít nhất 3 ký tự" maxLength={160}
-              value={keyword} onChange={e => search(e.target.value)}
-              onKeyDown={e => { if (e.key === 'Enter') e.preventDefault() }} />
-          </label>
-          <p role="status" className="text-sm text-gray-600">{hint}</p>
-          {hits.length > 0 && <ul className="divide-y rounded-lg border">
-            {hits.map(hit => <li key={hit.refId}><button type="button" onClick={() => void selectPlace(hit)}
-              className="block w-full p-3 text-left hover:bg-orange-50 focus:bg-orange-50">
-              <strong>{hit.name}</strong><span className="block text-sm text-gray-600">{hit.addressLine}</span>
-            </button></li>)}
-          </ul>}
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label className="block text-sm text-gray-700">Tên gợi nhớ (không bắt buộc)</label>
@@ -369,8 +351,25 @@ export default function Addresses() {
               {errors.receiverPhone && <p className="mt-1 text-sm text-red-600">{errors.receiverPhone.message}</p>}
             </div>
             <div>
-              <label className="block text-sm text-gray-700">Địa chỉ (số nhà, đường, phường, quận)</label>
-              <input {...register('addressLine')} onChangeCapture={() => cancelLookup()} className={fieldClass} autoComplete="street-address" />
+              <label htmlFor="delivery-address" className="block text-sm text-gray-700">Địa chỉ giao hàng</label>
+              <input id="delivery-address" aria-describedby="address-lookup-hint" {...register('addressLine')} onChangeCapture={() => cancelLookup()}
+                onKeyDown={e => {
+                  if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                    e.preventDefault()
+                    if (!locating && !resolving) search(getValues('addressLine'))
+                  }
+                }} className={fieldClass} autoComplete="street-address" placeholder="Số nhà, đường, phường" />
+              <button type="button" disabled={locating || resolving} onClick={() => search(getValues('addressLine'))}
+                className="mt-2 rounded-lg border border-orange-500 px-3 py-2 text-sm font-medium text-orange-700 disabled:opacity-50">Tìm trên bản đồ</button>
+              <p id="address-lookup-hint" role="status" className="mt-2 text-sm text-gray-600">
+                {hint || 'Nhập địa chỉ rồi bấm Tìm trên bản đồ, hoặc chọn vị trí bên dưới.'}
+              </p>
+              {hits.length > 0 && <ul className="divide-y rounded-lg border">
+                {hits.map(hit => <li key={hit.refId}><button type="button" onClick={() => void selectPlace(hit)}
+                  className="block w-full p-3 text-left hover:bg-orange-50 focus:bg-orange-50">
+                  <strong>{hit.name}</strong><span className="block text-sm text-gray-600">{hit.addressLine}</span>
+                </button></li>)}
+              </ul>}
               {errors.addressLine && <p className="mt-1 text-sm text-red-600">{errors.addressLine.message}</p>}
             </div>
           </div>
@@ -382,15 +381,11 @@ export default function Addresses() {
               key={editing}
               cancelRevision={revision}
               onLocating={setLocating}
-              onLocateStart={() => {
-                const previous = suggested.current
-                cancelLookup(false)
-                suggested.current = previous
-              }}
+              onLocateStart={() => cancelLookup(false)}
               onChange={pickPoint}
             />
             {point && <label className="mt-3 flex items-center gap-2 text-sm font-medium">
-              <input type="checkbox" checked={confirmed} disabled={!!keyword.trim() || locating || resolving}
+              <input type="checkbox" checked={confirmed} disabled={locating || resolving}
                 onChange={e => { setConfirmed(e.target.checked); setPointError(null) }} />
               Địa chỉ khớp ghim giao hàng. Nếu đổi địa điểm, hãy chọn lại ghim.
             </label>}

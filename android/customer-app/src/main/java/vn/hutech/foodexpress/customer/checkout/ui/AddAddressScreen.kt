@@ -98,7 +98,6 @@ data class AddAddressState(
     val lookupStatus: String? = null,
     val editing: Long? = null,
     val confirmed: Boolean = false,
-    val keyword: String = "",
     val hits: List<PlaceHit> = emptyList(),
     val locating: Boolean = false,
     val resolving: Boolean = false,
@@ -109,11 +108,11 @@ data class AddAddressState(
     val fieldErrors: Map<String, String> = emptyMap(),
 )
 
-internal fun AddAddressState.applySuggestion(point: LookupPoint, line: String?): AddAddressState {
-    if (lat != point.lat || lng != point.lng || addressLine.isNotBlank() || saving || saved) return this
+internal fun AddAddressState.applySuggestion(point: LookupPoint, line: String?, originalLine: String = ""): AddAddressState {
+    if (lat != point.lat || lng != point.lng || addressLine != originalLine || saving || saved) return this
     val suggestion = line?.trim()?.takeIf { it.length in 1..255 }
-        ?: return copy(lookupStatus = "Đã lấy vị trí. Hãy nhập địa chỉ thủ công.")
-    return copy(addressLine = suggestion, lookupStatus = "Hãy kiểm tra lại số nhà và địa chỉ.",
+        ?: return copy(confirmed = false, lookupStatus = "Đã lấy vị trí. Hãy nhập địa chỉ thủ công.")
+    return copy(addressLine = suggestion, confirmed = false, lookupStatus = "Hãy kiểm tra lại số nhà và địa chỉ.",
         fieldErrors = fieldErrors - "addressLine")
 }
 
@@ -157,8 +156,6 @@ class AddAddressViewModel @Inject constructor(
     private var lookup: Job? = null
     private var generation = 0
 
-    private var suggested = ""
-
     init {
         val id = savedState.get<Long>("editId") ?: 0L
         val draft = savedState.get<android.os.Bundle>("addressDraft")
@@ -177,7 +174,6 @@ class AddAddressViewModel @Inject constructor(
                 try {
                     val row = api.addresses(bearer).first { it.id == id }
                     if (session.bearer() != bearer) return@launch update { copy(needLogin = true) }
-                    suggested = row.addressLine
                     update {
                         copy(receiverName = row.receiverName, receiverPhone = row.receiverPhone, label = row.label.orEmpty(),
                             addressLine = row.addressLine, lat = row.lat, lng = row.lng, isDefault = row.isDefault, saving = false)
@@ -194,7 +190,7 @@ class AddAddressViewModel @Inject constructor(
     fun cancelLookup() {
         generation++
         lookup?.cancel()
-        update { copy(lookupStatus = null, locating = false, resolving = false, hits = emptyList(), keyword = "", confirmed = false) }
+        update { copy(lookupStatus = null, locating = false, resolving = false, hits = emptyList(), confirmed = false) }
     }
 
     fun startLocating() {
@@ -204,7 +200,6 @@ class AddAddressViewModel @Inject constructor(
 
     fun editLine(value: String) {
         cancelLookup()
-        suggested = ""
         update { copy(addressLine = value, fieldErrors = fieldErrors - "addressLine") }
     }
 
@@ -216,18 +211,22 @@ class AddAddressViewModel @Inject constructor(
         if (value.length > 160) return
         cancelLookup()
         val text = value.trim()
-        update { copy(keyword = value, message = null) }
+        update { copy(message = null) }
         if (text.length < 3) return
         val own = generation
         val bearer = session.bearer() ?: return
         val s = state.value
         val focus = if (s.lat != null && s.lng != null) LookupPoint(s.lat, s.lng) else null
-        update { copy(lookupStatus = "Đang tìm địa điểm…") }
+        update { copy(resolving = true, lookupStatus = "Đang tìm địa điểm…") }
         lookup = viewModelScope.launch {
             delay(600)
             try {
                 val rows = withTimeoutOrNull(5_000) { places.search(bearer, PlaceQuery(text, focus)) }
                 if (generation != own || session.bearer() != bearer) return@launch
+                if (rows?.size == 1) {
+                    select(rows.single())
+                    return@launch
+                }
                 update { copy(hits = rows.orEmpty(), lookupStatus = when {
                     rows == null -> "Tra cứu quá thời gian. Chọn ghim và nhập thủ công."
                     rows.isEmpty() -> "Không tìm thấy. Thử tên đường hoặc chọn ghim."
@@ -237,6 +236,8 @@ class AddAddressViewModel @Inject constructor(
                 throw e
             } catch (e: Exception) {
                 if (own == generation) update { copy(lookupStatus = failure(e)) }
+            } finally {
+                if (own == generation) update { copy(resolving = false) }
             }
         }
     }
@@ -253,7 +254,6 @@ class AddAddressViewModel @Inject constructor(
                 val line = requireNotNull(pin.addressLine).trim()
                 require(line.length in 1..255 && pin.lat != null && pin.lat in -90.0..90.0 &&
                         pin.lng != null && pin.lng in -180.0..180.0)
-                suggested = line
                 update { copy(lat = pin.lat, lng = pin.lng, addressLine = line, confirmed = false,
                     lookupStatus = "Kiểm tra số nhà và ghim giao hàng.", fieldErrors = fieldErrors - "addressLine" - "location") }
             } catch (e: CancellationException) {
@@ -269,11 +269,9 @@ class AddAddressViewModel @Inject constructor(
     fun pin(point: LookupPoint) {
         if (state.value.saving) return
         cancelLookup()
-        val manual = state.value.addressLine.isNotBlank() && state.value.addressLine != suggested
-        update { copy(lat = point.lat, lng = point.lng, addressLine = if (manual) addressLine else "",
-            message = null, fieldErrors = fieldErrors - "location",
-            resolving = !manual, lookupStatus = if (manual) "Đã giữ nội dung bạn nhập. Hãy kiểm tra với ghim mới." else "Đang tìm địa chỉ…") }
-        if (manual) return
+        val originalLine = state.value.addressLine
+        update { copy(lat = point.lat, lng = point.lng, message = null,
+            fieldErrors = fieldErrors - "location", resolving = true, lookupStatus = "Đang tìm địa chỉ…") }
         val own = generation
         val bearer = session.bearer() ?: return update { copy(resolving = false, needLogin = true) }
         lookup = viewModelScope.launch {
@@ -281,8 +279,7 @@ class AddAddressViewModel @Inject constructor(
             try {
                 val line = withTimeoutOrNull(5_000) { api.suggestAddress(bearer, point).addressLine }
                 if (own != generation || session.bearer() != bearer) return@launch
-                update { applySuggestion(point, line).copy(confirmed = false) }
-                suggested = state.value.addressLine
+                update { applySuggestion(point, line, originalLine) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -305,8 +302,8 @@ class AddAddressViewModel @Inject constructor(
         val s = _state.value
         if (s.saving || s.saved) return
         if (owner == null || session.user.value?.id != owner) return update { copy(needLogin = true) }
-        if (!s.confirmed || s.keyword.isNotBlank() || s.locating || s.resolving) return update {
-            copy(message = "Hãy chọn địa điểm hoặc xóa từ khóa rồi xác nhận địa chỉ khớp ghim.")
+        if (!s.confirmed || s.locating || s.resolving) return update {
+            copy(message = "Hãy kiểm tra và xác nhận địa chỉ khớp ghim.")
         }
         cancelLookup()
         val errors = validateAddress(s.receiverName, s.receiverPhone, s.addressLine, s.lat != null && s.lng != null)
@@ -467,7 +464,16 @@ fun AddAddressContent(
             }
             Field(state.receiverName, "Tên người nhận", state.fieldErrors["receiverName"]) { onChange { copy(receiverName = it, fieldErrors = fieldErrors - "receiverName") } }
             Field(state.receiverPhone, "Số điện thoại", state.fieldErrors["receiverPhone"], KeyboardType.Phone) { onChange { copy(receiverPhone = it, fieldErrors = fieldErrors - "receiverPhone") } }
-            Field(state.keyword, "Tìm tên địa điểm hoặc địa chỉ", null, onChange = onSearch)
+            Field(state.addressLine, "Địa chỉ giao hàng", state.fieldErrors["addressLine"]) {
+                onChange { copy(addressLine = it, fieldErrors = fieldErrors - "addressLine") }
+            }
+            Text("Nhập địa chỉ rồi tìm trên bản đồ, hoặc chọn vị trí bên dưới.", fontSize = 13.sp)
+            OutlinedButton(
+                onClick = { onSearch(state.addressLine.trim()) },
+                enabled = state.addressLine.trim().length in 3..160 && !state.locating && !state.resolving,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Tìm trên bản đồ") }
+            state.lookupStatus?.let { Text(it, fontSize = 13.sp) }
             state.hits.forEach { hit ->
                 androidx.compose.material3.TextButton(onClick = { onSelect(hit) }, modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.fillMaxWidth()) {
@@ -476,7 +482,6 @@ fun AddAddressContent(
                     }
                 }
             }
-            Field(state.addressLine, "Địa chỉ (số nhà, đường, phường, quận)", state.fieldErrors["addressLine"]) { onChange { copy(addressLine = it, fieldErrors = fieldErrors - "addressLine") } }
             OutlinedButton(onClick = onLocate, enabled = !state.locating, modifier = Modifier.fillMaxWidth()) {
                 Text(if (state.locating) "Đang lấy vị trí..." else "📍 Lấy vị trí hiện tại", color = BrandOrange)
             }
@@ -498,13 +503,12 @@ fun AddAddressContent(
             }
             if (state.lat != null && state.lng != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(state.confirmed, enabled = state.keyword.isBlank() && !state.locating && !state.resolving,
+                    Checkbox(state.confirmed, enabled = !state.locating && !state.resolving,
                         onCheckedChange = { onChange { copy(confirmed = it, message = null) } })
                     Text("Địa chỉ khớp ghim. Nếu đổi địa điểm, hãy chọn lại ghim.")
                 }
                 Text("✅ Đã lấy vị trí: %.5f, %.5f".format(state.lat, state.lng), color = SuccessGreen, fontSize = 13.sp)
             }
-            state.lookupStatus?.let { Text(it, fontSize = 13.sp) }
             state.fieldErrors["location"]?.let { Text(it, color = ErrorRed, fontSize = 13.sp) }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(

@@ -21,4 +21,25 @@ class AddressSuggestionTest {
             assertSame(current, current.applySuggestion(point, "Old"))
         }
     }
+
+    @Test fun explicitPinReplacesOnlyTextPresentWhenRequestStarted() {
+        val original = state.copy(addressLine = "First", confirmed = true)
+        val result = original.applySuggestion(point, "Second", "First")
+        assertEquals("Second", result.addressLine)
+        assertFalse(result.confirmed)
+        val edited = original.copy(addressLine = "Added house number")
+        assertSame(edited, edited.applySuggestion(point, "Late", "First"))
+        val moved = original.copy(lng = 107.0)
+        assertSame(moved, moved.applySuggestion(point, "Late", "First"))
+    }
+
+    @Test fun failedReverseKeepsManualTextAndRequiresConfirmation() {
+        val manual = state.copy(addressLine = "Manual", confirmed = true)
+        for (response in listOf(null, " ", "x".repeat(256))) {
+            val result = manual.applySuggestion(point, response, "Manual")
+            assertEquals("Manual", result.addressLine)
+            assertFalse(result.confirmed)
+            assertNotNull(result.lookupStatus)
+        }
+    }
 }

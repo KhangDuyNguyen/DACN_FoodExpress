@@ -9,6 +9,7 @@ services:
     environment:
       SPRING_FLYWAY_ENABLED: "false"
       TRACKING_ROUTE_ENABLED: "${FINAL_ROUTING_ENABLED:-false}"
+      VIETMAP_PLACES_ENABLED: "${FINAL_PLACES_ENABLED:-false}"
       REVERSE_GEOCODING_ENABLED: "${FINAL_REVERSE_ENABLED:-false}"
     # Persistent, dedicated host directory. Never auto-initialize or reset a campaign.
     volumes:

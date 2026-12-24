@@ -34,6 +34,7 @@ final class VietmapPlaces {
     private final LocalVietmapBudget budget;
     private final String base;
     private final ReverseBudget production;
+    private final ReverseBudget productionPlaces;
     private record Lookup(long user, BigDecimal lat, BigDecimal lng) {}
     private record Cached(Suggestion value, Instant expires) {}
     private final Map<Lookup, Cached> cache = new LinkedHashMap<>();
@@ -44,10 +45,12 @@ final class VietmapPlaces {
         budget = new LocalVietmapBudget(env);
         boolean enabled = noStub && !ReverseGeocodeService.productionLocked() && env.matchesProfiles("local & !prod & !production & !test")
                 && "true".equals(env.getProperty("LOCAL_VIETMAP_ADDRESS_ENABLED"));
-        boolean live = noStub && env.matchesProfiles("(prod | production) & !local & !test")
-                && "true".equals(env.getProperty("REVERSE_GEOCODING_ENABLED"));
+        boolean official = noStub && env.matchesProfiles("(prod | production) & !local & !test");
+        boolean live = official && "true".equals(env.getProperty("REVERSE_GEOCODING_ENABLED"));
         production = live ? new ReverseBudget(Path.of("/run/foodexpress/reverse.ledger"), Clock.systemUTC()) : null;
-        key = enabled || live ? env.getProperty("VIETMAP_SERVICES_KEY", "").strip() : "";
+        productionPlaces = official && "true".equals(env.getProperty("VIETMAP_PLACES_ENABLED"))
+                ? ReverseBudget.places(Path.of("/run/foodexpress/places.ledger"), Clock.systemUTC()) : null;
+        key = enabled || live || productionPlaces != null ? env.getProperty("VIETMAP_SERVICES_KEY", "").strip() : "";
         base = "https://maps.vietmap.vn/api/";
     }
 
@@ -57,6 +60,12 @@ final class VietmapPlaces {
     }
 
     VietmapPlaces(ObjectMapper json, LocalVietmapBudget budget, int port, ReverseBudget production) {
+        this(json, budget, port, production, null);
+    }
+
+    VietmapPlaces(ObjectMapper json, LocalVietmapBudget budget, int port,
+                  ReverseBudget production, ReverseBudget productionPlaces) {
+        this.productionPlaces = productionPlaces;
         this.json = json;
         this.budget = budget;
         this.production = production;
@@ -166,9 +175,11 @@ final class VietmapPlaces {
         recent.values().removeIf(q -> q.isEmpty() || !q.peekLast().isAfter(now.minusSeconds(60)));
         var window = recent.computeIfAbsent(user, id -> new ArrayDeque<>());
         while (!window.isEmpty() && !window.peek().isAfter(now.minusSeconds(60))) window.remove();
-        boolean allowed = window.size() < 12 && (production != null
-                ? action.equals("reverse") && production.acquire()
-                : budget.acquire(action.equals("reverse") ? REVERSE : PLACE));
+        boolean reverse = action.equals("reverse");
+        ReverseBudget ledger = reverse ? production : productionPlaces;
+        boolean allowed = window.size() < 12 && (production != null || productionPlaces != null
+                ? ledger != null && ledger.acquire()
+                : budget.acquire(reverse ? REVERSE : PLACE));
         if (!allowed) {
             if (window.isEmpty()) recent.remove(user);
             throw limited();
@@ -177,7 +188,9 @@ final class VietmapPlaces {
     }
 
     private JsonNode request(long user, String action, Map<String,String> params) {
-        if ((production != null && !action.equals("reverse")) || key.isBlank() || !(LoggerFactory.getILoggerFactory() instanceof LoggerContext context)
+        if ((production != null || productionPlaces != null)
+                && (action.equals("reverse") ? production : productionPlaces) == null) throw unavailable();
+        if (!Set.of("reverse", "autocomplete", "place").contains(action) || key.isBlank() || !(LoggerFactory.getILoggerFactory() instanceof LoggerContext context)
                 || context.getLogger("org.apache.hc").isDebugEnabled()
                 || context.getLoggerList().stream().anyMatch(l ->
                     l.getName().startsWith("org.apache.hc.") && l.isDebugEnabled())) throw unavailable();

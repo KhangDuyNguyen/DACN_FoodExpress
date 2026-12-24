@@ -12,14 +12,27 @@ import static java.nio.file.StandardOpenOption.*;
 
 /**
  * One pre-provisioned, persistent file for all production replicas on the same host.
- * Header: FE-REVERSE-1 <already charged outside this file> <campaign cap> <expiry epoch seconds>.
+ * Header: FE-REVERSE-1 or FE-PLACES-1 followed by <already charged outside this file> <campaign cap> <expiry epoch seconds>.
  * Never create, reset or refund a reservation. Only timestamps are stored.
  */
 final class ReverseBudget {
     private final Path file;
     private final Clock clock;
 
+    private final String magic;
+    private final int maximum;
+
     ReverseBudget(Path file, Clock clock) {
+        this(file, clock, "FE-REVERSE-1", 100);
+    }
+
+    static ReverseBudget places(Path file, Clock clock) {
+        return new ReverseBudget(file, clock, "FE-PLACES-1", 6);
+    }
+
+    private ReverseBudget(Path file, Clock clock, String magic, int maximum) {
+        this.magic = magic;
+        this.maximum = maximum;
         this.file = file;
         this.clock = clock;
     }
@@ -35,11 +48,11 @@ final class ReverseBudget {
             if (!log.endsWith("\n")) return false;
             String[] lines = log.substring(0, log.length() - 1).split("\n", -1);
             String[] header = lines[0].split(" ", -1);
-            if (header.length != 4 || !header[0].equals("FE-REVERSE-1")) return false;
+            if (header.length != 4 || !header[0].equals(magic)) return false;
             int prior = Integer.parseInt(header[1]);
             int cap = Integer.parseInt(header[2]);
             Instant now = clock.instant();
-            if (prior < 0 || cap < 1 || cap > 100 || prior >= cap || lines.length - 1 >= cap - prior
+            if (prior < 0 || cap < 1 || cap > maximum || prior >= cap || lines.length - 1 >= cap - prior
                     || now.getEpochSecond() >= Long.parseLong(header[3])) return false;
             int recent = 0;
             long last = 0;
