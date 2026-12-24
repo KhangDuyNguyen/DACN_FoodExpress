@@ -43,7 +43,7 @@ public class ReverseGeocodeController {
         this.service = service;
     }
 
-    @Operation(summary = "Gợi ý địa chỉ từ tọa độ (thử nghiệm cục bộ, mặc định tắt)")
+    @Operation(summary = "Gợi ý địa chỉ từ tọa độ (mặc định tắt)")
     @PostMapping("/reverse-geocode")
     @PreAuthorize("hasRole('CUSTOMER')")
     public Suggestion lookup(@AuthenticationPrincipal AuthUser user, @Valid @RequestBody Point point) {

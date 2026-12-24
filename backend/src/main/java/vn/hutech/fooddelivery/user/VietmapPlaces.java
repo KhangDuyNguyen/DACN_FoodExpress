@@ -15,6 +15,12 @@ import vn.hutech.fooddelivery.user.ReverseGeocodeController.*;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.Clock;
+import java.nio.file.Path;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.*;
 import static vn.hutech.fooddelivery.common.LocalVietmapBudget.Kind.*;
 
@@ -27,20 +33,33 @@ final class VietmapPlaces {
     private final String key;
     private final LocalVietmapBudget budget;
     private final String base;
+    private final ReverseBudget production;
+    private record Lookup(long user, BigDecimal lat, BigDecimal lng) {}
+    private record Cached(Suggestion value, Instant expires) {}
+    private final Map<Lookup, Cached> cache = new LinkedHashMap<>();
+    private final Map<Lookup, CompletableFuture<Suggestion>> pending = new HashMap<>();
 
     VietmapPlaces(Environment env, ObjectMapper json, boolean noStub) {
         this.json = json;
         budget = new LocalVietmapBudget(env);
-        boolean enabled = noStub && env.matchesProfiles("local & !prod & !production & !test")
+        boolean enabled = noStub && !ReverseGeocodeService.productionLocked() && env.matchesProfiles("local & !prod & !production & !test")
                 && "true".equals(env.getProperty("LOCAL_VIETMAP_ADDRESS_ENABLED"));
-        key = enabled ? env.getProperty("VIETMAP_SERVICES_KEY", "").strip() : "";
+        boolean live = noStub && env.matchesProfiles("(prod | production) & !local & !test")
+                && "true".equals(env.getProperty("REVERSE_GEOCODING_ENABLED"));
+        production = live ? new ReverseBudget(Path.of("/run/foodexpress/reverse.ledger"), Clock.systemUTC()) : null;
+        key = enabled || live ? env.getProperty("VIETMAP_SERVICES_KEY", "").strip() : "";
         base = "https://maps.vietmap.vn/api/";
     }
 
     // Package-private loopback fixture, no deployment key or configurable host.
     VietmapPlaces(ObjectMapper json, LocalVietmapBudget budget, int port) {
+        this(json, budget, port, null);
+    }
+
+    VietmapPlaces(ObjectMapper json, LocalVietmapBudget budget, int port, ReverseBudget production) {
         this.json = json;
         this.budget = budget;
+        this.production = production;
         key = "fixture";
         base = "http://127.0.0.1:" + port + "/api/";
     }
@@ -89,6 +108,46 @@ final class VietmapPlaces {
     }
 
     Suggestion reverse(long user, Point point) {
+        Lookup lookup = new Lookup(user, point.lat().stripTrailingZeros(), point.lng().stripTrailingZeros());
+        var mine = new CompletableFuture<Suggestion>();
+        CompletableFuture<Suggestion> current;
+        synchronized (cache) {
+            Instant now = Instant.now();
+            cache.values().removeIf(item -> !item.expires().isAfter(now));
+            Cached hit = cache.get(lookup);
+            if (hit != null) return hit.value();
+            current = pending.putIfAbsent(lookup, mine);
+        }
+        if (current != null) {
+            try {
+                return current.get(4, TimeUnit.SECONDS);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                throw unavailable();
+            } catch (TimeoutException ex) {
+                throw unavailable();
+            } catch (ExecutionException ex) {
+                if (ex.getCause() instanceof TooManyRequestsException) throw limited();
+                throw unavailable();
+            }
+        }
+        try {
+            Suggestion result = fetchReverse(user, point);
+            synchronized (cache) {
+                if (cache.size() >= 128) cache.remove(cache.keySet().iterator().next());
+                cache.put(lookup, new Cached(result, Instant.now().plusSeconds(60)));
+            }
+            mine.complete(result);
+            return result;
+        } catch (RuntimeException | Error ex) {
+            mine.completeExceptionally(ex);
+            throw ex;
+        } finally {
+            synchronized (cache) { pending.remove(lookup, mine); }
+        }
+    }
+
+    private Suggestion fetchReverse(long user, Point point) {
         JsonNode rows = request(user, "reverse", Map.of("lat", point.lat().toPlainString(),
                 "lng", point.lng().toPlainString()));
         String address = line(rows.path(0));
@@ -97,15 +156,20 @@ final class VietmapPlaces {
     }
 
     private String line(JsonNode row) {
-        String display = row.path("display").asText("").strip();
+        if (!row.path("display").isTextual()) return "";
+        String display = row.path("display").textValue().strip();
         return display.length() > 255 ? "" : display;
     }
 
     private synchronized void reserve(long user, String action) {
         Instant now = Instant.now();
+        recent.values().removeIf(q -> q.isEmpty() || !q.peekLast().isAfter(now.minusSeconds(60)));
         var window = recent.computeIfAbsent(user, id -> new ArrayDeque<>());
         while (!window.isEmpty() && !window.peek().isAfter(now.minusSeconds(60))) window.remove();
-        if (window.size() >= 12 || !budget.acquire(action.equals("reverse") ? REVERSE : PLACE)) {
+        boolean allowed = window.size() < 12 && (production != null
+                ? action.equals("reverse") && production.acquire()
+                : budget.acquire(action.equals("reverse") ? REVERSE : PLACE));
+        if (!allowed) {
             if (window.isEmpty()) recent.remove(user);
             throw limited();
         }
@@ -113,7 +177,7 @@ final class VietmapPlaces {
     }
 
     private JsonNode request(long user, String action, Map<String,String> params) {
-        if (key.isBlank() || !(LoggerFactory.getILoggerFactory() instanceof LoggerContext context)
+        if ((production != null && !action.equals("reverse")) || key.isBlank() || !(LoggerFactory.getILoggerFactory() instanceof LoggerContext context)
                 || context.getLogger("org.apache.hc").isDebugEnabled()
                 || context.getLoggerList().stream().anyMatch(l ->
                     l.getName().startsWith("org.apache.hc.") && l.isDebugEnabled())) throw unavailable();
