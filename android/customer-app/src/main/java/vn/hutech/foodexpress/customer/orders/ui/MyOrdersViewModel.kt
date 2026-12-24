@@ -6,6 +6,8 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import vn.hutech.foodexpress.customer.orders.data.api.CreateReviewRequest
 import vn.hutech.foodexpress.customer.orders.data.api.OrderApiService
 import vn.hutech.foodexpress.customer.orders.data.api.OrderSummary
@@ -53,7 +55,13 @@ class MyOrdersViewModel @Inject constructor(
     private val _reviewState = MutableStateFlow<ReviewState>(ReviewState.Idle)
     val reviewState: StateFlow<ReviewState> = _reviewState
 
-    init { loadOrders(0) }
+    private var listRequest: Job? = null
+
+    // The navigation entry can keep this ViewModel while another screen changes the order.
+    fun onResume() {
+        listRequest?.cancel()
+        loadOrders(_uiState.value.page, replace = true)
+    }
 
     fun loadPage(page: Int) = loadOrders(page)
 
@@ -63,12 +71,12 @@ class MyOrdersViewModel @Inject constructor(
         loadOrders(0)
     }
 
-    private fun loadOrders(page: Int) {
-        if (_uiState.value.isLoading) return
+    private fun loadOrders(page: Int, replace: Boolean = false) {
+        if (!replace && _uiState.value.isLoading) return
         val selected = _uiState.value.status
         _uiState.value = _uiState.value.copy(isLoading = true, error = null)
         val sent = bearer
-        viewModelScope.launch {
+        listRequest = viewModelScope.launch {
             runCatching {
                 api.getMyOrders(
                     authorization = sent,
@@ -77,6 +85,7 @@ class MyOrdersViewModel @Inject constructor(
                     status = selected,
                 )
             }.onSuccess { resp ->
+                if (!isActive) return@launch
                 _uiState.value = MyOrdersUiState(
                     isLoading = false,
                     status = selected,
@@ -85,6 +94,7 @@ class MyOrdersViewModel @Inject constructor(
                     totalPages = resp.totalPages,
                 )
             }.onFailure { err ->
+                if (!isActive) return@launch
                 unauthorized(err, sent)
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,

@@ -207,7 +207,9 @@ fun CustomerAppNavigation(
                 )
             }
         }
-        composable(ADD_ADDRESS_ROUTE) {
+        composable("$ADD_ADDRESS_ROUTE?editId={editId}", arguments = listOf(
+            navArgument("editId") { type = NavType.LongType; defaultValue = 0L }
+        )) {
             RequireLogin(token, ADD_ADDRESS_ROUTE, navController) {
                 AddAddressScreen(
                     onBack = { navController.popBackStack() },
@@ -276,7 +278,8 @@ fun CustomerAppNavigation(
         }
         composable(ADDRESS_BOOK_ROUTE) {
             RequireLogin(token, ADDRESS_BOOK_ROUTE, navController) {
-                AddressBookScreen(onBack = { navController.popBackStack() }, onAdd = { navController.navigate(ADD_ADDRESS_ROUTE) })
+                AddressBookScreen(onBack = { navController.popBackStack() }, onAdd = { navController.navigate(ADD_ADDRESS_ROUTE) },
+                    onEdit = { navController.navigate("$ADD_ADDRESS_ROUTE?editId=$it") })
             }
         }
         composable(SUPPORT_ROUTE) {

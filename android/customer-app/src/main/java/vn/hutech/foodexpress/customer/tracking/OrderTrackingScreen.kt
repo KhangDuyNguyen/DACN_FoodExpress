@@ -41,6 +41,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -97,20 +98,21 @@ internal fun OrderTrackingRoute(
     onRetryMap: (() -> Unit)? = null,
     mapContent: (@Composable (TrackingMapLayers) -> Unit)? = null,
     eta: EtaView? = null,
+    routeFailed: Boolean = false,
     viewModel: OrderTrackingViewModel = hiltViewModel(),
 ) {
     val update by viewModel.state.collectAsStateWithLifecycle()
-    val token by accessTokens.collectAsStateWithLifecycle()
+    // Theo dõi đổi phiên cả khi vòng đời tạm dừng. Kênh GPS vẫn dừng theo LifecycleStartEffect.
+    val currentToken by accessTokens.collectAsState()
     var retry by remember(orderId, accessTokens) { mutableIntStateOf(0) }
     LifecycleStartEffect(orderId, accessTokens, retry) {
         viewModel.start(orderId, accessTokens)
         onStopOrDispose { viewModel.stop() }
     }
-    val currentToken = accessTokens.value
     val visibleState = if (currentToken.isNullOrBlank()) {
         OrderTrackingState(orderId, problem = TrackingProblem.SessionExpired)
     } else {
-        update?.takeIf { currentToken == token }?.forSelection(orderId, currentToken)
+        update?.forActiveSelection(orderId, currentToken, accessTokens)
             ?: OrderTrackingState(orderId, isLoading = true)
     }
     OrderTrackingScreen(
@@ -119,6 +121,7 @@ internal fun OrderTrackingRoute(
         onSignIn = onSignIn,
         details = details,
         route = route,
+        routeFailed = routeFailed,
         mapStatus = mapStatus,
         onRetryMap = onRetryMap,
         onRetryOrder = { retry++ },
@@ -140,6 +143,7 @@ internal fun OrderTrackingScreen(
     onRetryOrder: (() -> Unit)? = null,
     mapContent: (@Composable (TrackingMapLayers) -> Unit)? = null,
     eta: EtaView? = null,
+    routeFailed: Boolean = false,
 ) {
     Scaffold(
         containerColor = TrackingColors.Background,
@@ -215,7 +219,7 @@ internal fun OrderTrackingScreen(
                                 !state.expiredFix && state.connection == TrackingConnection.Connected && it.distanceMeters != null && it.durationMs != null
                         }
                         if (metrics != null) Text(
-                            "Tuyến đường lúc tính: %.2f km · %.1f phút".format(java.util.Locale.forLanguageTag("vi-VN"),
+                            "Tuyến đường còn lại (ước tính): %.2f km · %.1f phút".format(java.util.Locale.forLanguageTag("vi-VN"),
                                 metrics.distanceMeters!! / 1000.0, metrics.durationMs!! / 60_000.0),
                             color = TrackingColors.Secondary,
                         )
@@ -228,6 +232,10 @@ internal fun OrderTrackingScreen(
                             }
                         } else {
                             OrderTrackingMap(content, mapHeight, mapStatus, onRetryMap, mapContent)
+                            if (routeFailed && content.status == "DELIVERING" && content.mapLayers.driverPoint != null) {
+                                Text("Chưa có tuyến đường. Vị trí tài xế được cập nhật riêng.",
+                                    color = TrackingColors.Secondary)
+                            }
                         }
                         OrderDetailsCard(content.details)
                     }

@@ -113,15 +113,19 @@ class OrderTrackingIntegrationTest {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.status").value(403))
                 .andExpect(jsonPath("$.latestLocation").doesNotExist())
+                .andExpect(jsonPath("$.pickupPoint").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$.deliveryPoint").doesNotHaveJsonPath());
     }
 
     @Test
     void ownerGetsDeliveryPointEvenWithoutOrderGps() throws Exception {
+        var pickup = jdbc.queryForMap("SELECT lat,lng FROM restaurants WHERE id = 1", Map.of());
         tracking(ORDER, OWNER, "CUSTOMER")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.deliveryPoint.lat").value(10.76))
                 .andExpect(jsonPath("$.deliveryPoint.lng").value(106.66))
+                .andExpect(jsonPath("$.pickupPoint.lat").value(((Number) pickup.get("lat")).doubleValue()))
+                .andExpect(jsonPath("$.pickupPoint.lng").value(((Number) pickup.get("lng")).doubleValue()))
                 .andExpect(jsonPath("$.deliveryPoint.recordedAt").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$.latestLocation").value(nullValue()));
     }
@@ -208,8 +212,10 @@ class OrderTrackingIntegrationTest {
     @Test
     void trackingRequiresCustomerRole() throws Exception {
         mockMvc.perform(get(URL, ORDER)).andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.pickupPoint").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$.deliveryPoint").doesNotHaveJsonPath());
         tracking(ORDER, DRIVER_USER, "DRIVER").andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.pickupPoint").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$.deliveryPoint").doesNotHaveJsonPath());
     }
 

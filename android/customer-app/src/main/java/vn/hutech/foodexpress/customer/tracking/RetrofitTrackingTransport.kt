@@ -42,6 +42,7 @@ internal class RetrofitTrackingTransport @Inject constructor(retrofit: Retrofit)
             requireNotNull(result.status),
             result.latestLocation?.let { requireNotNull(it.toLocation()) },
             result.deliveryPoint?.toPoint(),
+            result.pickupPoint?.toPoint(),
         )
     }
 
@@ -164,6 +165,7 @@ private data class SnapshotWire(
     val status: String?,
     val latestLocation: LocationWire?,
     val deliveryPoint: DeliveryPointWire?,
+    val pickupPoint: DeliveryPointWire? = null,
 )
 
 private data class DeliveryPointWire(val lat: Double?, val lng: Double?) {

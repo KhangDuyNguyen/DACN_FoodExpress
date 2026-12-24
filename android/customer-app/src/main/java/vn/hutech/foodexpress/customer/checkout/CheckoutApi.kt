@@ -77,6 +77,23 @@ data class CreatedOrder(
 data class LookupPoint(val lat: Double, val lng: Double)
 data class AddressSuggestion(val addressLine: String?)
 
+data class PlaceQuery(val text: String, val focus: LookupPoint?)
+data class PlaceChoice(val refId: String)
+data class PlaceHit(val refId: String, val name: String, val addressLine: String)
+data class PlacePin(val lat: Double?, val lng: Double?, val addressLine: String?)
+
+interface AddressLookupApi {
+    @POST("users/me/addresses/places")
+    suspend fun search(@Header("Authorization") bearer: String, @Body query: PlaceQuery): List<PlaceHit>
+
+    @POST("users/me/addresses/place")
+    suspend fun select(@Header("Authorization") bearer: String, @Body choice: PlaceChoice): PlacePin
+
+    @retrofit2.http.PUT("users/me/addresses/{id}")
+    suspend fun edit(@Header("Authorization") bearer: String, @retrofit2.http.Path("id") id: Long,
+                     @Body body: AddressRequest): Address
+}
+
 interface CheckoutApi {
     @POST("users/me/addresses/reverse-geocode")
     suspend fun suggestAddress(
@@ -104,6 +121,10 @@ interface CheckoutApi {
 @Module
 @InstallIn(SingletonComponent::class)
 object CheckoutModule {
+    @Provides
+    @Singleton
+    fun provideLookupApi(retrofit: Retrofit): AddressLookupApi = retrofit.create(AddressLookupApi::class.java)
+
     @Provides
     @Singleton
     fun provideCheckoutApi(retrofit: Retrofit): CheckoutApi = retrofit.create(CheckoutApi::class.java)

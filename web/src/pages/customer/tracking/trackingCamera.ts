@@ -38,8 +38,18 @@ export function createTrackingCamera(
     map.easeTo({ center: position(point), duration: CAMERA_DURATION, easeId: 'tracking-driver-follow' })
   }
 
-  function frame(delivery: TrackingPoint | null, driver: TrackingPoint | null, duration: number) {
-    const first = delivery ?? driver
+  function frame(delivery: TrackingPoint | null, driver: TrackingPoint | null, duration: number, pickup: TrackingPoint | null) {
+    const first = delivery ?? driver ?? pickup
+    if (pickup && first) {
+      const points = [pickup, delivery, driver].filter((p): p is TrackingPoint => p !== null)
+      if (points.some(p => !samePosition(first, p))) {
+        const x = points.map(p => p.lng)
+        const y = points.map(p => p.lat)
+        map.fitBounds([[Math.min(...x), Math.min(...y)], [Math.max(...x), Math.max(...y)]],
+          { padding: OVERVIEW_PADDING, maxZoom: OVERVIEW_MAX_ZOOM, duration })
+        return
+      }
+    }
     if (!first) return
     if (delivery && driver && !samePosition(delivery, driver)) {
       map.fitBounds([position(delivery), position(driver)], {
@@ -51,16 +61,16 @@ export function createTrackingCamera(
   }
 
   return {
-    update(delivery: TrackingPoint | null, driver: TrackingPoint | null) {
+    update(delivery: TrackingPoint | null, driver: TrackingPoint | null, pickup: TrackingPoint | null = null) {
       if (following) {
         if (driver) follow(driver)
         else stopFollowing(true)
         return
       }
-      const pointCount = Number(delivery !== null) + Number(driver !== null)
+      const pointCount = Number(delivery !== null) + Number(driver !== null) + Number(pickup !== null)
       if (!autoFrame || pointCount <= framedPoints) return
       framedPoints = pointCount
-      frame(delivery, driver, 0)
+      frame(delivery, driver, 0, pickup)
     },
     toggleFollow(driver: TrackingPoint | null) {
       if (!driver) return
@@ -79,11 +89,11 @@ export function createTrackingCamera(
       // The SDK owns the active gesture and its inertia.
       stopFollowing(false)
     },
-    overview(delivery: TrackingPoint | null, driver: TrackingPoint | null) {
-      if (!delivery && !driver) return
+    overview(delivery: TrackingPoint | null, driver: TrackingPoint | null, pickup: TrackingPoint | null = null) {
+      if (!delivery && !driver && !pickup) return
       autoFrame = false
       stopFollowing(false)
-      frame(delivery, driver, CAMERA_DURATION)
+      frame(delivery, driver, CAMERA_DURATION, pickup)
     },
   }
 }

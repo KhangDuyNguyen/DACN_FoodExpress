@@ -108,8 +108,7 @@ class ProfileViewModel @Inject constructor(
                 if (sent == session.bearer()) {
                     if (response.code() == 401) session.onUnauthorized(sent)
                     val body = response.body()
-                    if (response.isSuccessful && body != null && body.id == user.value?.id) {
-                        session.updateUser(body)
+                    if (response.isSuccessful && body != null && session.updateUser(sent, body)) {
                         _state.value = ProfileUiState()
                     } else _state.value = ProfileUiState(message = "Chưa cập nhật được hồ sơ")
                 }
@@ -135,7 +134,9 @@ class ProfileViewModel @Inject constructor(
                 val response = api.updateProfile(bearer, UpdateProfileRequest(fullName.trim(), email.trim().ifBlank { null }))
                 val body = response.body()
                 when {
-                    response.isSuccessful && body != null -> { session.updateUser(body); ProfileUiState(saved = true) }
+                    bearer != session.bearer() -> ProfileUiState()
+                    response.isSuccessful && body != null && session.updateUser(bearer, body) ->
+                        ProfileUiState(saved = true)
                     response.code() == 401 -> { session.onUnauthorized(bearer); ProfileUiState() }
                     else -> {
                         val error = parseApiError(response.errorBody()?.string())

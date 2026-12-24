@@ -241,6 +241,8 @@
   .fe-shop-title h3 { font-size:15px }
   .fe-shop-title p,.fe-address,.fe-stats,.fe-shop-foot { font-size:12px }
   .fe-restaurant { grid-template-columns:36% minmax(0,1fr) }
+  /* Keep the whole shop sign visible below the status badge on narrow cards. */
+  .fe-restaurant .fe-photo img { object-fit:contain; padding-top:22px }
   .fe-status { font-size:10px; top:6px; right:5px; padding:4px 6px }
   .fe-dish-title strong,.fe-shop,.fe-description,.fe-reason,.fe-price { margin-inline:10px }
   .fe-dish-title strong { font-size:16px }

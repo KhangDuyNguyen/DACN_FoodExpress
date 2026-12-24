@@ -15,11 +15,12 @@ import java.time.*;
 import java.util.HashMap;
 import java.util.Map;
 
-/** Local/test HTTP stub only. Never accepts a provider URL or credentials. */
+/** Loopback stub for local/test only. Live reverse requires explicit activation and a persistent budget. */
 @Service
 public class ReverseGeocodeService {
     private static final String UNAVAILABLE = "Không thể tra địa chỉ lúc này. Vui lòng nhập địa chỉ thủ công.";
     private static final Duration TIMEOUT = Duration.ofSeconds(4);
+    final VietmapPlaces places;
     private final ObjectMapper json;
     private final URI endpoint;
     private final HttpClient http;
@@ -27,12 +28,17 @@ public class ReverseGeocodeService {
     private LocalDate day;
     private int total;
 
+    static boolean productionLocked() {
+        return java.nio.file.Files.exists(java.nio.file.Path.of("/app/.foodexpress-production"));
+    }
+
     public ReverseGeocodeService(Environment env, ObjectMapper json) {
         this.json = json;
         String port = env.getProperty("REVERSE_GEOCODING_STUB_PORT", "");
-        boolean enabled = env.matchesProfiles("(local | test) & !prod & !production")
+        boolean enabled = !productionLocked() && env.matchesProfiles("(local | test) & !prod & !production")
                 && "true".equalsIgnoreCase(env.getProperty("REVERSE_GEOCODING_ENABLED"))
                 && port.matches("[1-9][0-9]{0,4}") && Integer.parseInt(port) <= 65535;
+        places = new VietmapPlaces(env, json, port.isEmpty());
         endpoint = enabled ? URI.create("http://127.0.0.1:" + port + "/reverse") : null;
         http = enabled ? HttpClient.newBuilder().connectTimeout(TIMEOUT)
                 .proxy(HttpClient.Builder.NO_PROXY).followRedirects(HttpClient.Redirect.NEVER).build() : null;
@@ -55,7 +61,7 @@ public class ReverseGeocodeService {
     }
 
     Suggestion lookup(long userId, Point point) {
-        if (endpoint == null) throw new ServiceUnavailableException(UNAVAILABLE);
+        if (endpoint == null) return places.reverse(userId, point);
         reserve(userId, LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh")));
         try {
             HttpRequest request = HttpRequest.newBuilder(endpoint).timeout(TIMEOUT)

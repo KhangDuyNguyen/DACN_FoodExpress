@@ -89,8 +89,8 @@ export function useOrderTrackingRealtime(
       accessError: trackingAccessError,
       isCurrent,
       emit: setState,
-      scheduleStale: (markStale) => {
-        const timer = window.setTimeout(markStale, 30_000)
+      scheduleStale: (markStale, delayMs) => {
+        const timer = window.setTimeout(markStale, delayMs)
         return () => window.clearTimeout(timer)
       },
     })

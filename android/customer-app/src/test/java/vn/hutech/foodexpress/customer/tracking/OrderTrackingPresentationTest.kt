@@ -22,6 +22,21 @@ class OrderTrackingPresentationTest {
     private val route = TrackingRouteUpdate.Ready(1082, listOf(driver, TrackingMapPoint(10.7750, 106.7030), destination))
 
     @Test
+    fun pickupDoesNotReplaceDestinationOrMoveWithDriver() {
+        val pickup = TrackingMapPoint(10.79, 106.73)
+        val active = state.copy(pickupPoint = pickup)
+        val moved = active.copy(latestLocation = active.latestLocation!!.copy(lat = 10.775))
+        val layers = (moved.toContent(details, route) as OrderTrackingContent.Order).mapLayers
+        assertEquals(pickup, layers.pickupPoint)
+        assertEquals(destination, layers.deliveryPoint)
+        assertEquals(TrackingMapPoint(10.775, driver.lng), layers.driverPoint)
+        val finished = active.copy(status = "DELIVERED")
+        val terminal = (finished.toContent(details, route) as OrderTrackingContent.Order).mapLayers
+        assertNull(terminal.driverPoint)
+        assertTrue(terminal.routePoints.isEmpty())
+    }
+
+    @Test
     fun loadingDoesNotExposeDetailsBeforeTheOrderSnapshot() {
         assertEquals(
             OrderTrackingContent.Loading,

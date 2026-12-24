@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { useDeviceLocation } from '../../hooks/useDeviceLocation'
 import { CircleMarker, MapContainer, TileLayer, useMap, useMapEvents } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
@@ -12,6 +12,9 @@ export interface LatLng {
 const DEFAULT_CENTER: LatLng = { lat: 10.7769, lng: 106.7009 }
 
 interface Props {
+  onLocateStart?: () => void
+  onLocating?: (value: boolean) => void
+  cancelRevision?: number
   value: LatLng | null
   onChange: (point: LatLng) => void
 }
@@ -43,8 +46,12 @@ function FollowPoint({ point }: { point: LatLng | null }) {
  * hoac lay vi tri hien tai tu trinh duyet. Diem duoc ve bang CircleMarker (cham tron vector)
  * nen khong can file anh icon cua Leaflet.
  */
-export default function LocationPicker({ value, onChange }: Props) {
+export default function LocationPicker({ value, onChange, onLocateStart, onLocating, cancelRevision }: Props) {
   const { locating, error: locateError, locate: locateMe, cancel } = useDeviceLocation(onChange)
+  useEffect(() => { onLocating?.(locating) }, [locating, onLocating])
+  const latestCancel = useRef(cancel)
+  useEffect(() => { latestCancel.current = cancel }, [cancel])
+  useEffect(() => { latestCancel.current() }, [cancelRevision])
   const center = value ?? DEFAULT_CENTER
 
 
@@ -70,7 +77,7 @@ export default function LocationPicker({ value, onChange }: Props) {
       <div className="mt-2 flex flex-wrap items-center gap-3 text-sm">
         <button
           type="button"
-          onClick={locateMe}
+          onClick={() => { onLocateStart?.(); void locateMe() }}
           disabled={locating}
           className="rounded border px-3 py-1 hover:bg-gray-100 disabled:opacity-50"
         >

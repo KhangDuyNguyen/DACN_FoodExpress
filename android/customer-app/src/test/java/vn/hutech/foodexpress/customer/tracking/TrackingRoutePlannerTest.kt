@@ -142,6 +142,158 @@ class TrackingRoutePlannerTest {
         assertTrue(planner.display.value.failed)
     }
 
+    @Test
+    fun stationaryAndJitteringFixesDoNotConsumeReroutes() {
+        loadInitialRoute()
+        val stopped = state(detour[0])
+        repeat(30) { index ->
+            val location = requireNotNull(stopped.latestLocation)
+            planner.update(stopped.copy(latestLocation = location.copy(
+                lat = location.lat + (index % 2) * 0.00001,
+                recordedAt = location.recordedAt.plusSeconds(index.toLong()),
+            )))
+        }
+        assertNull(planner.display.value.ticket)
+        assertEquals(route, readyPoints())
+    }
+
+    @Test
+    fun rejoinBeforeCooldownCancelsTicketAndTrimsRemainingMetrics() {
+        planner.update(state(start))
+        planner.finish(begin(), route, distanceMeters = 1000.0, durationMs = 120_000L)
+        detour.take(3).forEach { planner.update(state(it)) }
+        val pending = requireNotNull(planner.display.value.ticket)
+        planner.update(state(mid))
+        val ready = planner.display.value.route as TrackingRouteUpdate.Ready
+        assertEquals(listOf(mid, destination), ready.points)
+        assertTrue(requireNotNull(ready.distanceMeters) in 650.0..750.0)
+        assertEquals(ready.distanceMeters!! * 120, ready.durationMs!!.toDouble(), 1.0)
+        now = pending.startAt
+        assertNull(planner.begin(pending))
+    }
+
+    @Test
+    fun exhaustedOrderOnlyRecoversAConfirmedRejoinAndNeverCallsAgain() {
+        loadInitialRoute()
+        detour.take(3).forEach { planner.update(state(it)) }
+        planner.finish(begin(), null, rateLimited = true)
+        planner.update(state(detour[3]))
+        assertNull(planner.display.value.route)
+        planner.update(state(mid))
+        assertEquals(listOf(mid, destination), readyPoints())
+        detour.take(3).forEach { planner.update(state(it)) }
+        assertNull(planner.display.value.ticket)
+        assertNull(planner.display.value.route)
+        assertTrue(planner.display.value.failed)
+    }
+
+    @Test
+    fun transientTimeoutRetriesOnceAndTerminalClearsRecoveredGeometry() {
+        loadInitialRoute()
+        detour.take(3).forEach { planner.update(state(it)) }
+        planner.finish(begin(), null, failure = TrackingRoutePlanner.Failure.TRANSIENT)
+        val retry = requireNotNull(planner.display.value.ticket)
+        assertEquals(now + 15_000L, retry.startAt)
+        planner.finish(begin(), null, failure = TrackingRoutePlanner.Failure.TRANSIENT)
+        assertNull(planner.display.value.ticket)
+        planner.update(state(mid))
+        assertEquals(listOf(mid, destination), readyPoints())
+        planner.update(state(start).copy(status = "DELIVERED"))
+        assertNull(planner.display.value.route)
+    }
+
+    @Test
+    fun authorizationFailureClearsLastConfirmedPath() {
+        loadInitialRoute()
+        detour.take(3).forEach { planner.update(state(it)) }
+        planner.finish(begin(), null, failure = TrackingRoutePlanner.Failure.REJECTED)
+        planner.update(state(mid))
+        assertNull(planner.display.value.ticket)
+        assertNull(planner.display.value.route)
+    }
+
+    @Test
+    fun inFlightRejectedRerouteCanRecoverCurrentConfirmedPosition() {
+        loadInitialRoute()
+        detour.take(3).forEach { planner.update(state(it)) }
+        val request = begin()
+        planner.update(state(mid))
+        planner.finish(request, null, failure = TrackingRoutePlanner.Failure.UNAVAILABLE)
+        assertEquals(listOf(mid, destination), readyPoints())
+    }
+
+    @Test
+    fun providerReplacementReplacesHiddenRouteAndUpdatesMetrics() {
+        loadInitialRoute()
+        detour.take(3).forEach { planner.update(state(it)) }
+        val request = begin()
+        val next = listOf(request.from, detour.last(), destination)
+        planner.finish(request, next, distanceMeters = 700.0, durationMs = 80_000L)
+        assertEquals(next, readyPoints())
+        val ready = planner.display.value.route as TrackingRouteUpdate.Ready
+        assertEquals(700.0, ready.distanceMeters!!, 0.0)
+        assertEquals(80_000L, ready.durationMs)
+        planner.update(state(detour.last()).copy(expiredFix = true))
+        assertNull(planner.display.value.route)
+    }
+
+    @Test
+    fun limitedRouteSurvivesSilencePrivatelyButNeverSurvivesTerminal() {
+        loadInitialRoute()
+        detour.take(3).forEach { planner.update(state(it)) }
+        planner.finish(begin(), null, rateLimited = true)
+        planner.update(state(mid).copy(expiredFix = true))
+        assertNull(planner.display.value.route)
+        planner.update(state(mid).copy(connection = TrackingConnection.Disconnected))
+        assertNull(planner.display.value.route)
+        planner.update(state(mid))
+        assertEquals(listOf(mid, destination), readyPoints())
+        assertNull(planner.display.value.ticket)
+        planner.update(state(mid).copy(status = "DELIVERED"))
+        planner.update(state(mid))
+        assertNull(planner.display.value.route)
+        assertNull(planner.display.value.ticket)
+    }
+
+    @Test
+    fun expiredThenReconnectedTimeoutRestoresOnlyRematchedGeometry() {
+        loadInitialRoute()
+        planner.update(state(start).copy(expiredFix = true))
+        planner.update(state(start).copy(connection = TrackingConnection.Disconnected))
+        assertNull(planner.display.value.route)
+        planner.update(state(mid))
+        planner.finish(begin(), null, failure = TrackingRoutePlanner.Failure.TRANSIENT)
+        assertEquals(listOf(mid, destination), readyPoints())
+        assertNull(planner.display.value.ticket)
+    }
+
+    @Test
+    fun expiredThenRejectedNeverRestoresGeometry() {
+        loadInitialRoute()
+        planner.update(state(start).copy(expiredFix = true))
+        planner.update(state(mid))
+        planner.finish(begin(), null, failure = TrackingRoutePlanner.Failure.REJECTED)
+        planner.update(state(destination))
+        assertNull(planner.display.value.route)
+        assertNull(planner.display.value.ticket)
+    }
+
+    @Test
+    fun temporarySnapshotFailureHidesGeometryUntilAuthorizedRefreshAndRematch() {
+        loadInitialRoute()
+        planner.update(state(start).copy(connection = TrackingConnection.Disconnected))
+        planner.update(state(mid).copy(problem = TrackingProblem.Unavailable))
+        assertNull(planner.display.value.route)
+        assertNull(planner.display.value.ticket)
+        planner.update(state(mid))
+        planner.finish(begin(), null, rateLimited = true)
+        assertEquals(listOf(mid, destination), readyPoints())
+        planner.update(state(mid).copy(problem = TrackingProblem.AccessDenied))
+        planner.update(state(mid))
+        assertNull(planner.display.value.route)
+        assertNull(planner.display.value.ticket)
+    }
+
     private fun loadInitialRoute() {
         planner.update(state(start))
         planner.finish(begin(), route)

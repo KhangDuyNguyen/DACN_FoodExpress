@@ -27,6 +27,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.util.UriComponentsBuilder;
 
+import org.springframework.core.env.Environment;
+import vn.hutech.fooddelivery.common.LocalVietmapBudget;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.SocketTimeoutException;
@@ -44,6 +46,14 @@ class VietmapRoutingClient {
     private static final URI VIETMAP_ENDPOINT = URI.create("https://maps.vietmap.vn/api/route/v4");
     static final int MAX_RESPONSE_BYTES = 1_048_576;
     private static final String HTTP_LOGGER_PREFIX = "org.apache.hc";
+
+    private LocalVietmapBudget localBudget;
+
+    @Autowired
+    void configureLocalBudget(Environment env) {
+        if (env.matchesProfiles("local & !prod & !production"))
+            localBudget = new LocalVietmapBudget(env);
+    }
 
     private final ObjectMapper mapper;
     private final String key;
@@ -115,6 +125,8 @@ class VietmapRoutingClient {
                     .toUri();
             var request = new BasicHttpRequest(Method.GET, uri);
             request.setHeader(HttpHeaders.ACCEPT, "application/json");
+            if (localBudget != null && !localBudget.acquire(LocalVietmapBudget.Kind.ROUTE))
+                throw new TrackingRouteException(ROUTE_UNAVAILABLE);
             var pending = http.execute(new BasicRequestProducer(request, null),
                     new BasicResponseConsumer<>(new BoundedBody()), null);
             try {

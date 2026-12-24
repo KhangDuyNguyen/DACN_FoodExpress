@@ -8,19 +8,25 @@ import java.io.FileNotFoundException
 import javax.inject.Inject
 import javax.inject.Singleton
 
+interface CustomerTokenStore {
+    fun readToken(): String?
+    fun saveToken(token: String)
+    fun clear()
+}
+
 /** Luu JWT cua khach trong bo nho rieng cua app, khong backup/chuyen may (giong DriverSessionStore). */
 @Singleton
-class CustomerSessionStore @Inject constructor(@ApplicationContext context: Context) {
+class CustomerSessionStore @Inject constructor(@ApplicationContext context: Context) : CustomerTokenStore {
     private val tokenFile = AtomicFile(File(context.noBackupFilesDir, "customer_session"))
 
-    fun readToken(): String? = try {
+    override fun readToken(): String? = try {
         tokenFile.openRead().bufferedReader(Charsets.UTF_8).use { it.readText() }.takeIf { it.isNotBlank() }
     } catch (error: FileNotFoundException) {
         if (tokenFile.baseFile.exists() || File(tokenFile.baseFile.path + ".bak").exists()) throw error
         null
     }
 
-    fun saveToken(token: String) {
+    override fun saveToken(token: String) {
         val stream = tokenFile.startWrite()
         try {
             stream.write(token.toByteArray(Charsets.UTF_8))
@@ -31,7 +37,7 @@ class CustomerSessionStore @Inject constructor(@ApplicationContext context: Cont
         }
     }
 
-    fun clear() {
+    override fun clear() {
         tokenFile.delete()
     }
 }

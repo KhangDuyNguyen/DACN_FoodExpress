@@ -41,6 +41,7 @@ internal fun CustomerOrderTracking(
         onSignIn = onSignIn,
         details = details ?: loadedDetails,
         route = route ?: plannedRoute.route,
+        routeFailed = route == null && plannedRoute.failed,
         mapStatus = mapStatus,
         onRetryMap = if (configured && mapRetries < 1) ({ mapRetries++; mapStatus = TrackingMapStatus.Loading }) else null,
         mapContent = if (configured) ({ layers ->

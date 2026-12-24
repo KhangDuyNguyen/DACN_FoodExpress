@@ -31,8 +31,8 @@ android {
         applicationId = "vn.hutech.foodexpress.driver"
         minSdk = 26
         targetSdk = 36
-        versionCode = 4
-        versionName = "1.1.2-beta"
+        versionCode = 6
+        versionName = "1.1.4"
         testInstrumentationRunner = "vn.hutech.foodexpress.driver.offer.OfferUiInstrumentation"
         if (!providers.gradleProperty("driverOfflineStaging").isPresent && driverFirebase.values.all { it.isNotEmpty() }) {
             driverFirebase.forEach { (resource, value) -> resValue("string", resource, value) }

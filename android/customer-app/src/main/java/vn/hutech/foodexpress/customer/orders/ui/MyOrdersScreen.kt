@@ -1,5 +1,7 @@
 package vn.hutech.foodexpress.customer.orders.ui
 
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -260,6 +262,7 @@ fun MyOrdersScreen(
     viewModel: MyOrdersViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsState()
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.onResume() }
     var reviewingOrder by remember { mutableStateOf<OrderSummary?>(null) }
 
     Scaffold(
@@ -314,7 +317,12 @@ fun MyOrdersScreen(
             ) {
                 Text("🧾", fontSize = 48.sp)
                 Spacer(Modifier.height(8.dp))
-                Text("Chưa có đơn hàng nào", color = Color.Gray)
+                Text(when (state.status) {
+                    "DELIVERING" -> "Bạn không có đơn hàng đang giao."
+                    "DELIVERED" -> "Chưa có đơn hàng đã giao."
+                    "CANCELLED" -> "Chưa có đơn hàng đã hủy."
+                    else -> "Chưa có đơn hàng nào"
+                }, color = Color.Gray)
             }
 
             else -> LazyColumn(

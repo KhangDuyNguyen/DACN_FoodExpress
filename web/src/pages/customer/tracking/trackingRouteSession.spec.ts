@@ -162,3 +162,22 @@ test('ten route calls exhaust only Routing while fresh caller GPS remains live a
   assert.equal(freshGps.recordedAt, '2026-11-25T22:01:00')
   h.session.dispose()
 })
+
+test('GPS rejoin removes queued reroute before it reaches the server', async () => {
+  const h = setup()
+  h.session.update(input)
+  h.advance()
+  h.requests[0].finish(payload)
+  await Promise.resolve()
+  for (const lng of [106.7002, 106.7004, 106.7006]) {
+    h.session.update({ ...input, location: { ...input.location!, lng, lat: 10.781 } })
+  }
+  assert.equal(h.entries.size, 1)
+  assert.equal(h.events.at(-1)?.state.status, 'updating')
+  h.session.update({ ...input, location: { ...input.location!, lng: 106.701 } })
+  assert.equal(h.entries.size, 0)
+  assert.equal(h.events.at(-1)?.state.status, 'ready')
+  h.advance(15_000)
+  assert.equal(h.requests.length, 1)
+  h.session.dispose()
+})

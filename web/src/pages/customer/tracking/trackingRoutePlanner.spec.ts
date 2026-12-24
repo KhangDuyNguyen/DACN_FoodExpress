@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  createTrackingRoutePlanner, type TrackingRouteFailure, type TrackingRouteInput,
+  createTrackingRoutePlanner, remainingRoadMeters, type TrackingRouteFailure, type TrackingRouteInput,
 } from './trackingRoutePlanner.ts'
 import type { TrackingPoint } from './trackingSnapshot.ts'
 
@@ -612,4 +612,152 @@ test('a successful recovery resets only the transient retry burst, not per-order
   h.advance(15_000)
   h.planner.fail(h.begin(),{status:429,retryAfterMs:15_000})
   assert.equal(h.planner.getState().status,'updating')
+})
+
+function deviate(h: ReturnType<typeof setup>) {
+  h.fix(point(20, 65))
+  h.fix(point(30, 65))
+  h.fix(point(40, 65))
+}
+
+test('rejoining a confirmed route during cooldown cancels the ticket and recomputes progress locally', () => {
+  const h = setup()
+  h.load()
+  deviate(h)
+  const pending = h.ticket()
+  h.fix(point(75, 32))
+  assert.equal(h.ticket(), pending)
+  h.fix(point(80, 25))
+  approx(h.ready().remainingDistanceMeters, 220)
+  approx(h.ready().estimatedDurationMs, 88_000, 1)
+  h.advance(15_000)
+  assert.equal(h.planner.begin(pending), null)
+})
+
+test('a hard limit permits rejoining but cannot be bypassed by a second deviation', () => {
+  const h = setup()
+  h.load()
+  deviate(h)
+  h.advance(15_000)
+  h.planner.fail(h.begin(), { status: 429 })
+  h.fix(point(46, 42))
+  assert.deepEqual(h.planner.getState(), { status: 'unavailable', reason: 'ROUTE_RATE_LIMITED' })
+  h.fix(point(52, 2))
+  approx(h.ready().remainingDistanceMeters, 248)
+  h.fix(point(60))
+  approx(h.ready().remainingDistanceMeters, 240)
+  deviate(h)
+  h.advance(60_000)
+  assert.deepEqual(h.planner.getState(), { status: 'unavailable', reason: 'ROUTE_RATE_LIMITED' })
+})
+
+test('recovery during an in-flight reroute avoids timeout retry when the previous line is valid again', () => {
+  const h = setup()
+  h.load()
+  deviate(h)
+  h.advance(15_000)
+  const request = h.begin()
+  h.fix(point(60))
+  h.planner.fail(request, { status: 504 })
+  approx(h.ready().remainingDistanceMeters, 240)
+})
+
+test('auth denial never restores a previous route even on a later matching fix', () => {
+  const h = setup()
+  h.load()
+  deviate(h)
+  h.advance(15_000)
+  h.planner.fail(h.begin(), { status: 403 })
+  h.fix(point(60))
+  assert.deepEqual(h.planner.getState(), { status: 'unavailable', reason: 'ROUTE_FORBIDDEN' })
+})
+
+test('session replacement cannot reacquire a private fallback from the previous customer', () => {
+  const h = setup()
+  h.load()
+  deviate(h)
+  h.advance(15_000)
+  h.planner.fail(h.begin(), { status: 503 })
+  h.update({ sessionId: 'replacement' })
+  h.fix(point(60))
+  assert.equal(h.planner.getState().status, 'updating')
+})
+
+test('a tenth call that diverges can rematch locally without making an eleventh request', () => {
+  const h = setup()
+  for (let i = 0; i < 10; i++) {
+    h.load()
+    if (i !== 9) {
+      h.update({ connection: 'offline' })
+      h.advance(15_000)
+      h.update({ connection: 'live' })
+    }
+  }
+  deviate(h)
+  assert.deepEqual(h.planner.getState(), { status: 'unavailable', reason: 'ROUTE_CLIENT_BUDGET_EXHAUSTED' })
+  h.fix(point(72))
+  approx(h.ready().remainingDistanceMeters, 228)
+  deviate(h)
+  assert.deepEqual(h.planner.getState(), { status: 'unavailable', reason: 'ROUTE_CLIENT_BUDGET_EXHAUSTED' })
+})
+
+test('road metres and elapsed route duration use the same geometry fraction even after local rejoin', () => {
+  const h = setup()
+  approx(remainingRoadMeters(h.load()), 330)
+  h.fix(point(75))
+  approx(remainingRoadMeters(h.ready()), 247.5)
+  deviate(h)
+  h.fix(point(150))
+  approx(remainingRoadMeters(h.ready()), 165)
+  approx(h.ready().estimatedDurationMs, 60_000, 1)
+})
+
+test('a hard-limited route stays private across silence until a valid rejoin and never survives terminal', () => {
+  const h = setup()
+  h.load()
+  deviate(h)
+  h.advance(15_000)
+  h.planner.fail(h.begin(), { status: 429 })
+  h.update({ stale: true })
+  assert.equal(h.planner.getState().status, 'inactive')
+  h.update({ stale: false, connection: 'offline' })
+  assert.equal(h.planner.getState().status, 'inactive')
+  h.update({ connection: 'live' })
+  assert.equal(h.planner.getState().status, 'unavailable')
+  h.fix(point(60))
+  approx(h.ready().remainingDistanceMeters, 240)
+  h.update({ status: 'DELIVERED' })
+  h.update({ status: 'DELIVERING' })
+  assert.equal(h.planner.getState().status, 'inactive')
+})
+
+for (const status of [504, 429, 503, 403]) {
+  test(`reconnected after stale GPS, HTTP ${status} honors geometry and authorization`, () => {
+    const h = setup()
+    h.load()
+    h.update({ stale: true })
+    h.update({ connection: 'offline' })
+    assert.equal(h.planner.getState().status, 'inactive')
+    h.advance(60_000)
+    h.fix(point(60))
+    h.update({ stale: false, connection: 'live' })
+    h.planner.fail(h.begin(), { status })
+    if (status === 403) assert.equal(h.planner.getState().status, 'unavailable')
+    else approx(h.ready().remainingDistanceMeters, 240)
+  })
+}
+
+test('first fresh fix following the tenth route and a stale gap can immediately rematch without HTTP', () => {
+  const h = setup()
+  for (let i = 0; i < 10; i++) {
+    h.load()
+    h.update({ stale: true, connection: 'offline' })
+    h.advance(65_000)
+    if (i < 9) h.update({ stale: false, connection: 'live' })
+  }
+  assert.equal(h.planner.getState().status, 'inactive')
+  h.update({ stale: false, connection: 'live', location: { ...point(100), recordedAt: '2026-11-25T13:00:00' } })
+  approx(h.ready().remainingDistanceMeters, 200)
+  approx(remainingRoadMeters(h.ready()), 220)
+  approx(h.ready().estimatedDurationMs, 80_000, 1)
 })

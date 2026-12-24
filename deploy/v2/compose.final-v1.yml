@@ -9,7 +9,15 @@ services:
     environment:
       SPRING_FLYWAY_ENABLED: "false"
       TRACKING_ROUTE_ENABLED: "${FINAL_ROUTING_ENABLED:-false}"
-      REVERSE_GEOCODING_ENABLED: "false"
+      VIETMAP_PLACES_ENABLED: "${FINAL_PLACES_ENABLED:-false}"
+      REVERSE_GEOCODING_ENABLED: "${FINAL_REVERSE_ENABLED:-false}"
+    # Persistent, dedicated host directory. Never auto-initialize or reset a campaign.
+    volumes:
+      - type: bind
+        source: /srv/foodexpress-private/reverse-budget
+        target: /run/foodexpress
+        bind:
+          create_host_path: false
   ai:
     image: foodexpress-ai:final-v1-${FINAL_SHA12:?Reviewed 12-character SHA required}
     pull_policy: never
