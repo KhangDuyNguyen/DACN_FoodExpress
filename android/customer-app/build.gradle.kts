@@ -29,8 +29,8 @@ android {
         applicationId = "vn.hutech.foodexpress.customer"
         minSdk = 26
         targetSdk = 36
-        versionCode = 6
-        versionName = "1.0.5"
+        versionCode = 7
+        versionName = "1.0.6"
         // Enable separately only after the matching Sandbox provider is configured/tested.
         buildConfigField("boolean", "VNPAY_SANDBOX_ENABLED", providers.gradleProperty("VNPAY_SANDBOX_ENABLED").orElse("false").get().toBoolean().toString())
         buildConfigField("boolean", "MOMO_SANDBOX_ENABLED", providers.gradleProperty("MOMO_SANDBOX_ENABLED").orElse("false").get().toBoolean().toString())

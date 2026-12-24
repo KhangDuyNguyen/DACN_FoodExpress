@@ -9,7 +9,17 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
+import retrofit2.Response
 import vn.hutech.foodexpress.customer.common.NETWORK_ERROR_MESSAGE
+
+// 403 từ cổng mạng dạng HTML không chứng minh JWT bị thu hồi.
+private fun Response<*>.isGatewayDenial(): Boolean {
+    if (code() != 403) return false
+    val types = headers().values("Content-Type")
+    if (types.size > 1) return false
+    val type = types.singleOrNull() ?: errorBody()?.contentType()?.toString()
+    return type?.substringBefore(';')?.trim().equals("text/html", ignoreCase = true)
+}
 
 /**
  * Phien dang nhap cua khach cho ca app: giu JWT (accessTokens) va thong tin nguoi dung.
@@ -26,32 +36,41 @@ class CustomerSession @Inject constructor(
     private val currentUser = MutableStateFlow<CustomerUser?>(null)
     val user: StateFlow<CustomerUser?> = currentUser.asStateFlow()
 
-    // Chỉ khôi phục lúc mở app. Đổi phiên thì bỏ kết quả đang chờ của phiên trước.
+    // Chỉ công bố phiên khi /users/me xác nhận. Bỏ phản hồi cũ khi đã đổi tài khoản.
     private enum class RestoreState { NOT_STARTED, CHECKING, FINISHED }
     private var restoreState = RestoreState.NOT_STARTED
 
     /** "Bearer <jwt>" cho header Authorization, null khi chua dang nhap. */
     fun bearer(): String? = token.value?.let { "Bearer $it" }
 
-    /** Mo app: doc token da luu va hoi lai /users/me. Mat mang thi giu token, het han thi dang xuat. */
+    /** Giữ token trong kho nếu chưa xác minh được để lần restore tiếp theo có thể thử lại. */
     suspend fun restore() {
         val saved = withContext(Dispatchers.IO) { readSavedToken() } ?: return
         try {
             val response = api.me("Bearer $saved")
             val me = response.body()
+            val gatewayDenied = response.isGatewayDenial()
+            response.errorBody()?.close()
             synchronized(this) {
-                if (restoreState != RestoreState.CHECKING || token.value != saved) return
+                if (restoreState != RestoreState.CHECKING) return
                 when {
-                    response.isSuccessful && me != null && me.isActiveCustomer() -> currentUser.value = me
+                    response.isSuccessful && me != null && me.isActiveCustomer() -> {
+                        restoreState = RestoreState.FINISHED
+                        currentUser.value = me
+                        token.value = saved
+                    }
+                    gatewayDenied -> return
                     response.isSuccessful || response.code() == 401 || response.code() == 403 -> signOut()
                 }
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            // Lỗi mạng không làm mất phiên. API kế tiếp sẽ kiểm tra lại.
+            // Không tạo phiên hoặc xóa token đã lưu khi chưa nhận được phản hồi tin cậy.
         } finally {
-            synchronized(this) { restoreState = RestoreState.FINISHED }
+            synchronized(this) {
+                if (restoreState == RestoreState.CHECKING) restoreState = RestoreState.NOT_STARTED
+            }
         }
     }
 
@@ -61,7 +80,6 @@ class CustomerSession @Inject constructor(
         restoreState = RestoreState.FINISHED
         val saved = runCatching { store.readToken() }.getOrNull() ?: return null
         restoreState = RestoreState.CHECKING
-        token.value = saved
         return saved
     }
 
@@ -71,6 +89,10 @@ class CustomerSession @Inject constructor(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: IOException) {
+            return AuthOutcome.Failed(NETWORK_ERROR_MESSAGE)
+        }
+        if (response.isGatewayDenial()) {
+            response.errorBody()?.close()
             return AuthOutcome.Failed(NETWORK_ERROR_MESSAGE)
         }
         return apply(decideLogin(response.code(), response.body(), response.errorBody()?.string()))

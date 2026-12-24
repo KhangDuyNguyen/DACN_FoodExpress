@@ -10,7 +10,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import retrofit2.Response
 import vn.hutech.foodexpress.driver.data.session.DriverSessionStore
+
+// Backend denials are JSON. An HTML 403 can come from the proxy before JWT verification.
+// Keep the session for a retry, but never interpret this response as authenticated.
+internal fun Response<*>.isHtmlAccessDenial(): Boolean =
+    code() == 403 && headers().values("Content-Type").singleOrNull()
+        ?.substringBefore(';')?.trim().equals("text/html", ignoreCase = true)
 
 sealed interface DriverAuthResult {
     data object NoSession : DriverAuthResult
@@ -88,6 +95,7 @@ class DriverAuthRepository @Inject constructor(
         }
         if (!response.isSuccessful) {
             response.errorBody()?.close()
+            if (response.isHtmlAccessDenial()) return DriverAuthResult.Retry(SERVER_ERROR)
             return when (response.code()) {
                 400 -> DriverAuthResult.Rejected("Thông tin đăng nhập không hợp lệ. Vui lòng kiểm tra lại.")
                 401 -> DriverAuthResult.Rejected("Sai tài khoản hoặc mật khẩu.")
@@ -140,6 +148,7 @@ class DriverAuthRepository @Inject constructor(
         }
         if (!response.isSuccessful) {
             response.errorBody()?.close()
+            if (response.isHtmlAccessDenial()) return DriverAuthResult.Retry(SERVER_ERROR)
             return when (response.code()) {
                 401 -> discardSession(SESSION_EXPIRED)
                 403 -> discardSession("Tài khoản không còn quyền truy cập Driver App.")

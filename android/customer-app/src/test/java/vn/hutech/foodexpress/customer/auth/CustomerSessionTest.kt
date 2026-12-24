@@ -4,6 +4,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -14,7 +15,7 @@ class CustomerSessionTest {
     private val first = CustomerUser(id = 1, role = "CUSTOMER", status = "ACTIVE")
     private val second = first.copy(id = 2)
     private val requested = CompletableDeferred<Unit>()
-    private val reply = CompletableDeferred<Response<CustomerUser>>()
+    private var reply = CompletableDeferred<Response<CustomerUser>>()
     private var saved: String? = "first-session"
 
     private val store = object : CustomerTokenStore {
@@ -102,6 +103,42 @@ class CustomerSessionTest {
         assertNull(session.user.value)
         assertNull(session.bearer())
         assertNull(saved)
+    }
+
+    private fun gatewayError(code: Int = 403): Response<CustomerUser> =
+        Response.error(code, "<html>Forbidden</html>".toResponseBody("text/html; charset=utf-8".toMediaType()))
+
+    @Test fun gatewayDenialRetainsStoredTokenButDoesNotGrantAccessUntilVerified() {
+        restoreWhile(gatewayError()) {
+            assertNull(session.bearer())
+            assertNull(session.user.value)
+        }
+        assertEquals("first-session", saved)
+        assertNull(session.user.value)
+        assertNull(session.bearer())
+        reply = CompletableDeferred(Response.success(first))
+        runBlocking { session.restore() }
+        assertEquals(first, session.user.value)
+        assertEquals("Bearer first-session", session.bearer())
+    }
+
+    @Test fun jsonForbiddenStillClearsStoredSession() {
+        restoreWhile(Response.error(403, "{}".toResponseBody("application/json".toMediaType()))) {}
+        assertNull(session.user.value)
+        assertNull(session.bearer())
+        assertNull(saved)
+    }
+
+    @Test fun htmlUnauthorizedStillClearsStoredSession() {
+        restoreWhile(gatewayError(401)) {}
+        assertNull(session.user.value)
+        assertNull(session.bearer())
+        assertNull(saved)
+    }
+
+    @Test fun lateGatewayDenialDoesNotClearNewLogin() {
+        restoreWhile(gatewayError()) { login() }
+        checkSecondSession()
     }
 
     @Test fun validCurrentSessionStillRestores() {
