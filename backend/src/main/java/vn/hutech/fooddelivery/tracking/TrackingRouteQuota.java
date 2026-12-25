@@ -19,7 +19,7 @@ final class TrackingRouteQuota {
     static final int MAX_CONCURRENT = 4;
     private static final int MAX_WAITERS_PER_ORDER = 4;
     private static final int MAX_PER_DAY = 50;
-    private static final int MAX_PER_ACCOUNT_DAY = 15;
+    private static final int MAX_PER_ACCOUNT_DAY = 30;
     private static final int MAX_PER_ORDER = 10;
     static final int MAX_TRACKED_ORDERS = 4096;
     private static final Duration COOLDOWN = Duration.ofSeconds(15);
