@@ -1,7 +1,7 @@
 """Module Chatbot tu van mon an bang tieng Viet (Diep, tuan 8).
 
 Ho tro da nha cung cap LLM qua bien moi truong:
-- LLM_PROVIDER: auto | gemini | openai | anthropic | mock
+- LLM_PROVIDER: local (mo hinh tu train, khong goi API, xem local_chat.py) | auto | gemini | openai | anthropic | mock
 - LLM_API_KEY: khoa bi mat cua nha cung cap (chi luu o server, KHONG log, KHONG tra ve client)
 - LLM_MODEL: ten model tuy chon
 - LLM_BASE_URL: base URL tuy chon (huu ich voi OpenAI-compatible hoac test)
@@ -160,10 +160,13 @@ def production_chat() -> bool:
 def load_llm_settings() -> LlmSettings:
     """Doc cau hinh LLM tu bien moi truong, khong hardcode secret."""
     protected = production_chat()
+    if protected and os.getenv("CHAT_LIVE_ENABLED") != "true":
+        raise LlmUpstreamError(503, "Trợ lý AI đang tạm tắt. Vui lòng thử lại sau.")
+    if os.getenv("LLM_PROVIDER", "").strip().lower() == "local":
+        # Mo hinh tu train chay ngay trong service: khong goi ra ngoai, khong doc API key
+        return LlmSettings(provider="local", api_key="", model="tfidf-logreg-intent", base_url="", timeout_seconds=0)
     api_key = os.getenv("LLM_API_KEY", "")
     if protected:
-        if os.getenv("CHAT_LIVE_ENABLED") != "true":
-            raise LlmUpstreamError(503, "Trợ lý AI đang tạm tắt. Vui lòng thử lại sau.")
         if (not api_key or os.getenv("LLM_PROVIDER") != "anthropic"
                 or os.getenv("LLM_MODEL") != "claude-haiku-5-5"
                 or os.getenv("LLM_BASE_URL", DEFAULT_BASE_URLS["anthropic"]).rstrip("/")
@@ -256,8 +259,10 @@ class ChatEngineRequest(BaseModel):
 class ChatEngineResponse(BaseModel):
     reply: str
     suggestedItemIds: list[int] = Field(default_factory=list)
-    mode: Literal["LLM", "MOCK"]
+    mode: Literal["LLM", "MOCK", "LOCAL"]
     provider: str
+    # Chi mo hinh tu train (LOCAL) dien: y dinh doan duoc, backend dung de tu tra loi bang du lieu trong database
+    intent: str | None = None
 
 
 def _normalize_vi(text: str | None) -> str:

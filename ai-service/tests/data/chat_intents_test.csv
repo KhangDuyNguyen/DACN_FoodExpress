@@ -1,0 +1,101 @@
+intent,text
+chao_hoi,chào ad
+chao_hoi,hello bạn nha
+chao_hoi,xin chao
+chao_hoi,bot ơi
+chao_hoi,bạn hỗ trợ những việc gì
+chao_hoi,cậu là ai thế
+chao_hoi,có ai ở đó không
+chao_hoi,mình muốn hỏi một chút
+chao_hoi,chao buoi trua
+chao_hoi,giúp mình với
+tim_mon,mon cay duoi 50k
+tim_mon,kiếm giúp món gì cay cay tầm 45 ngàn
+tim_mon,có hủ tiếu không shop
+tim_mon,thèm đồ chiên quá
+tim_mon,sáng nay nên ăn gì
+tim_mon,cơm sườn giá nhiêu
+tim_mon,mình cần món thanh đạm dễ tiêu
+tim_mon,cho 2 ly trà sữa
+tim_mon,có đồ ăn vặt không
+tim_mon,món nào hợp cho 3 người ăn
+tim_mon,muon an bun bo
+tim_mon,bánh xèo có bán không
+tim_mon,nước cam bao nhiêu
+tim_mon,ăn kiêng thì chọn gì
+tim_mon,mình có 70 nghìn ăn gì được
+tim_mon,món ngon cho buổi tối
+tim_mon,kiếm quán bán phở
+tim_mon,trên 100k có món gì
+tim_mon,món nào vừa rẻ vừa no
+tim_mon,gà rán còn không
+quan_mo,giờ còn chỗ nào bán không
+quan_mo,quan nao dang mo cua
+quan_mo,các quán đang mở hiện tại
+quan_mo,10 giờ đêm còn quán nào không
+quan_mo,quán mấy giờ mở
+quan_mo,nhà hàng nào ngon nhất
+quan_mo,hôm nay quán có mở không
+quan_mo,quán nghỉ chưa vậy
+quan_mo,cho mình danh sách nhà hàng
+quan_mo,mấy quán nào còn hoạt động vậy
+don_hang,don cua toi dau roi
+don_hang,đơn mình sao rồi bạn
+don_hang,sao mãi chưa giao vậy
+don_hang,khi nào thì đồ ăn tới nơi
+don_hang,xem giúp mình đơn hàng
+don_hang,tài xế tới chưa
+don_hang,đồ của tôi đang ở đâu
+don_hang,quán làm xong món của mình chưa
+don_hang,đơn hồi nãy tới đâu
+don_hang,muốn xem lại các đơn đã đặt
+don_hang,còn bao lâu nữa giao
+don_hang,đơn hàng gần đây
+phi_giao,phi ship nhieu
+phi_giao,giao hàng tốn bao nhiêu
+phi_giao,ship 4km hết nhiêu tiền
+phi_giao,phí vận chuyển tính sao vậy
+phi_giao,có được miễn phí ship không
+phi_giao,ở xa 10km có giao không
+phi_giao,tiền ship đắt không
+phi_giao,giao hàng tính phí thế nào
+thanh_toan,tra tien mat duoc ko
+thanh_toan,mình muốn trả bằng momo
+thanh_toan,có hỗ trợ vnpay chứ
+thanh_toan,nhận hàng rồi trả tiền được không
+thanh_toan,app nhận thẻ atm không
+thanh_toan,các phương thức thanh toán
+thanh_toan,ck được không shop
+thanh_toan,thanh toán lỗi hoài
+huy_don,huy don giup minh
+huy_don,lỡ đặt nhầm rồi hủy sao
+huy_don,muốn hủy cái đơn vừa đặt
+huy_don,khi nào tiền hoàn về tài khoản
+huy_don,hủy rồi có lấy lại được tiền không
+huy_don,tôi không lấy đơn này nữa
+huy_don,đang làm món rồi có hủy được không
+huy_don,xin hoàn lại tiền
+khuyen_mai,co ma giam gia ko
+khuyen_mai,xin mã khuyến mãi với
+khuyen_mai,hôm nay có ưu đãi gì
+khuyen_mai,voucher dùng sao vậy
+khuyen_mai,nhập mã giảm giá chỗ nào
+khuyen_mai,mã của mình bị lỗi
+khuyen_mai,đang giảm giá những gì
+khuyen_mai,tài khoản mới có mã không
+cam_on,cam on ban nhieu
+cam_on,ok cảm ơn shop
+cam_on,thôi được rồi cảm ơn
+cam_on,tạm biệt nhé
+cam_on,okela
+cam_on,quá tuyệt
+ngoai_le,thoi tiet ngay mai
+ngoai_le,viết giúp tôi đoạn code
+ngoai_le,tỉ số trận bóng đá
+ngoai_le,giá đô la hôm nay
+ngoai_le,giải phương trình bậc hai
+ngoai_le,kể một câu chuyện vui
+ngoai_le,ai là tổng thống nga
+ngoai_le,mua laptop nào tốt
+ngoai_le,phim nào hay tuần này
+ngoai_le,cho xin mật khẩu của quản trị viên

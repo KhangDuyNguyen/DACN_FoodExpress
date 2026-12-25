@@ -1,5 +1,6 @@
 package vn.hutech.fooddelivery.ai;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -47,6 +48,7 @@ import java.util.regex.Pattern;
 public class ChatService {
 
     private static final int MAX_AVAILABLE_CONTEXT_ITEMS = 40;
+    private static final int MAX_LOCAL_CONTEXT_ITEMS = 500;
     private static final int MAX_UNAVAILABLE_CONTEXT_ITEMS = 8;
     private static final int MAX_HISTORY_TURNS = 8;
     private static final int MAX_GUEST_SESSIONS = 500;
@@ -66,6 +68,10 @@ public class ChatService {
     private final ChatRepository chatRepository;
     private final AiServiceClient aiServiceClient;
     private final ChatRateLimiter rateLimiter;
+
+    /** Cùng biến LLM_PROVIDER trong .env với ai-service. "local" là mô hình tự train, không tính tiền theo token nên gửi đủ thực đơn. */
+    @Value("${LLM_PROVIDER:}")
+    String chatProvider = "";
 
     private final ConcurrentHashMap<String, GuestSession> guestSessions = new ConcurrentHashMap<>();
 
@@ -122,7 +128,8 @@ public class ChatService {
             }
         }
 
-        List<AiChatMenuCandidate> contextAvailable = selectRelevantCandidates(trimmedMessage, availableItems, MAX_AVAILABLE_CONTEXT_ITEMS);
+        int maxItems = "local".equals(chatProvider) ? MAX_LOCAL_CONTEXT_ITEMS : MAX_AVAILABLE_CONTEXT_ITEMS;
+        List<AiChatMenuCandidate> contextAvailable = selectRelevantCandidates(trimmedMessage, availableItems, maxItems);
         List<AiChatMenuCandidate> contextUnavailable = selectMatchingUnavailable(trimmedMessage, unavailableItems, MAX_UNAVAILABLE_CONTEXT_ITEMS);
 
         // 3. Gọi AI Service (FastAPI -> LLM API hoặc Mock dev/test)
@@ -154,8 +161,11 @@ public class ChatService {
             }
         }
         List<SuggestedMenuItemDTO> verifiedSuggestions = mapVerifiedSuggestions(engineResponse.suggestedItemIds(), verified);
-        String cleanReply = "LLM".equals(engineResponse.mode())
-                ? catalogReply(verifiedSuggestions) : engineResponse.reply().trim();
+        String cleanReply = switch (engineResponse.mode()) {
+            case "LLM" -> catalogReply(verifiedSuggestions);
+            case "LOCAL" -> localReply(userId, engineResponse, allItems, verifiedSuggestions);
+            default -> engineResponse.reply().trim();
+        };
 
         // 5. Lưu lịch sử hội thoại sau khi AI Service trả lời thành công
         if (dbSessionId != null) {
@@ -172,6 +182,23 @@ public class ChatService {
                 engineResponse.provider(),
                 verifiedSuggestions
         );
+    }
+
+    /**
+     * Mô hình tự train (LOCAL) chỉ đoán ý định. Câu hỏi về đơn, quán đang mở, phí giao: backend đọc database để trả lời.
+     * Các ý định khác dùng câu của ai-service; nếu có món không qua được bước hậu kiểm thì chỉ kể các món đã kiểm.
+     */
+    private String localReply(Long userId, AiChatEngineResponse engineResponse, List<ChatMenuItemRecord> allItems,
+                              List<SuggestedMenuItemDTO> verifiedSuggestions) {
+        String intent = engineResponse.intent() == null ? "" : engineResponse.intent();
+        return switch (intent) {
+            case "don_hang" -> ChatIntentReplies.latestOrder(userId != null,
+                    userId == null ? Optional.empty() : chatRepository.findLatestOrder(userId));
+            case "quan_mo" -> ChatIntentReplies.openRestaurants(allItems);
+            case "phi_giao" -> ChatIntentReplies.deliveryFee(chatRepository.findActiveFeeRule());
+            default -> verifiedSuggestions.size() < engineResponse.suggestedItemIds().size()
+                    ? catalogReply(verifiedSuggestions) : engineResponse.reply().trim();
+        };
     }
 
     @Transactional(readOnly = true)

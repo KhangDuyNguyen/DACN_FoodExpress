@@ -77,10 +77,13 @@ export interface SuggestedMenuItemDTO {
   available: boolean
 }
 
+// LOCAL: mo hinh tu train trong ai-service (khong goi API ngoai)
+export type ChatMode = 'LOCAL' | 'LLM' | 'MOCK' | 'FALLBACK'
+
 export interface ChatResponse {
   conversationId: string
   reply: string
-  mode: 'LLM' | 'MOCK' | 'FALLBACK'
+  mode: ChatMode
   provider: string
   suggestedItems: SuggestedMenuItemDTO[]
 }

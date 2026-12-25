@@ -123,8 +123,13 @@ public final class AiEngineDtos {
             String reply,
             List<Long> suggestedItemIds,
             String mode,
-            String provider
+            String provider,
+            // Chỉ mô hình tự train (mode LOCAL) trả về: ý định đoán được, ví dụ "don_hang". Chế độ khác: null
+            String intent
     ) {
+        public AiChatEngineResponse(String reply, List<Long> suggestedItemIds, String mode, String provider) {
+            this(reply, suggestedItemIds, mode, provider, null);
+        }
     }
 
     public record AiForecastHistoryPoint(

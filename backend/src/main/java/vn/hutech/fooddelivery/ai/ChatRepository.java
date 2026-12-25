@@ -6,7 +6,9 @@ import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.stereotype.Repository;
 import vn.hutech.fooddelivery.ai.dto.ChatMessageDTO;
+import vn.hutech.fooddelivery.order.DeliveryFeeRule;
 
+import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -130,6 +132,43 @@ public class ChatRepository {
                     createdAt
             );
         });
+    }
+
+    /** Đơn khách đang quan tâm nhất: đơn chưa xong trước, rồi tới đơn mới nhất. Chỉ đọc đơn của chính khách đó. */
+    public Optional<LatestOrder> findLatestOrder(long userId) {
+        String sql = """
+                SELECT o.code, o.status, r.name AS restaurant_name, o.total_amount
+                FROM orders o
+                JOIN restaurants r ON r.id = o.restaurant_id
+                WHERE o.customer_id = :userId
+                ORDER BY (o.status NOT IN ('DELIVERED', 'CANCELLED', 'REJECTED')) DESC, o.id DESC
+                LIMIT 1
+                """;
+        return jdbc.query(sql, Map.of("userId", userId), (rs, i) -> new LatestOrder(
+                rs.getString("code"),
+                rs.getString("status"),
+                rs.getString("restaurant_name"),
+                rs.getBigDecimal("total_amount")
+        )).stream().findFirst();
+    }
+
+    /** Quy tắc phí giao đang bật, giống quy tắc dùng khi đặt hàng (OrderRepository.findActiveFeeRule). */
+    public Optional<DeliveryFeeRule> findActiveFeeRule() {
+        String sql = """
+                SELECT base_fee, base_distance_km, per_km_fee
+                FROM delivery_fee_rules
+                WHERE is_active = 1
+                ORDER BY id DESC
+                LIMIT 1
+                """;
+        return jdbc.query(sql, Map.of(), (rs, i) -> new DeliveryFeeRule(
+                rs.getBigDecimal("base_fee"),
+                rs.getBigDecimal("base_distance_km"),
+                rs.getBigDecimal("per_km_fee")
+        )).stream().findFirst();
+    }
+
+    public record LatestOrder(String code, String status, String restaurantName, BigDecimal totalAmount) {
     }
 
     private static boolean toBool(Object val) {

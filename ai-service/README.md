@@ -20,8 +20,9 @@ Doc tu file `.env` o thu muc goc (docker compose truyen vao container):
 
 | Bien | Y nghia |
 |---|---|
+| `LLM_PROVIDER=local` | Mac dinh trong `.env.example` va docker compose. Chatbot tu train, khong goi API, bo qua cac bien duoi: [docs/ai/chatbot-tu-train.md](../docs/ai/chatbot-tu-train.md) |
 | `LLM_API_KEY` | De trong: che do MOCK (khong goi LLM, mien phi). Co key: goi LLM that |
-| `LLM_PROVIDER` | `auto` (mac dinh, doan theo key: `sk-ant-` la Claude, `sk-` la OpenAI, con lai la Gemini), hoac `anthropic`, `openai`, `gemini`, `mock` |
+| `LLM_PROVIDER` | `local`, `auto` (doan theo key: `sk-ant-` la Claude, `sk-` la OpenAI, con lai la Gemini), hoac `anthropic`, `openai`, `gemini`, `mock` |
 | `LLM_MODEL` | De trong = model mac dinh cua provider (Claude: `claude-opus-5-5`) |
 | `LLM_BASE_URL` | De trong = dia chi API chinh thuc |
 | `LLM_TIMEOUT_SECONDS` | Mac dinh 12. Giu toi da 15: backend chi cho AI service 16 giay |
