@@ -102,6 +102,44 @@ def test_drinks():
     assert set(ask("khát nước quá có gì uống không")["suggestedItemIds"]) == {4, 5}
 
 
+def test_spicy_dishes_are_found_even_when_menu_does_not_say_spicy():
+    menu = [dish(1, "Kimchi truyền thống", 35000, "Món khai vị"), dish(2, "Bún bò Huế", 45000, "Món chính"),
+            dish(3, "Cơm bò lúc lắc", 45000, "Cơm", description="Bò xào ớt chuông")]
+
+    assert set(ask("món cay dưới 50k", menuItems=menu)["suggestedItemIds"]) == {1, 2}
+
+
+def test_noodle_soup_is_not_lemonade_or_bread():
+    menu = [dish(1, "Nước chanh", 20000, "Đồ uống"), dish(2, "Bánh mì thập cẩm", 35000, "Bánh mì"),
+            dish(3, "Phở bò tái", 55000, "Phở"), dish(4, "Mì xào hải sản", 60000, "Món chính")]
+
+    assert set(ask("Có món nước hoặc mì nào ngon không?", menuItems=menu)["suggestedItemIds"]) == {3, 4}
+    assert ask("có bánh mì không", menuItems=menu)["suggestedItemIds"] == [2]
+
+
+def test_general_suggestion_skips_free_and_extra_items_and_mixes_restaurants():
+    menu = [dish(1, "Trà đá", 0, "Đồ uống", "Quán A"), dish(2, "Chả thêm", 10000, "Món thêm", "Quán A"),
+            dish(3, "Phở bò", 50000, "Phở", "Quán A"), dish(4, "Phở gà", 50000, "Phở", "Quán A"),
+            dish(5, "Cơm tấm", 40000, "Cơm", "Quán B", restaurantId=2)]
+
+    assert ask("hôm nay ăn gì", menuItems=menu)["suggestedItemIds"] == [3, 5]
+    assert ask("cho thêm chả", menuItems=menu)["suggestedItemIds"] == [2]
+
+
+def test_general_suggestion_prefers_food_over_drinks():
+    menu = [dish(1, "Trà đá", 5000, "Đồ uống"), dish(2, "Phở bò", 50000, "Phở")]
+
+    assert ask("Gợi ý món ăn ngon giá hợp lý", menuItems=menu)["suggestedItemIds"] == [2]
+    assert ask("10k mua được gì", menuItems=menu)["suggestedItemIds"] == [1]
+
+
+def test_unknown_dish_offers_other_dishes_and_says_so():
+    data = ask("có pizza phô mai không")
+
+    assert "chưa thấy món khớp" in data["reply"]
+    assert data["suggestedItemIds"]
+
+
 def test_only_budget_returns_dishes_in_budget():
     ids = ask("50k ăn được gì")["suggestedItemIds"]
 

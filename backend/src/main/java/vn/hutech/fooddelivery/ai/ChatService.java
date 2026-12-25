@@ -1,5 +1,6 @@
 package vn.hutech.fooddelivery.ai;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -47,6 +48,7 @@ import java.util.regex.Pattern;
 public class ChatService {
 
     private static final int MAX_AVAILABLE_CONTEXT_ITEMS = 40;
+    private static final int MAX_LOCAL_CONTEXT_ITEMS = 500;
     private static final int MAX_UNAVAILABLE_CONTEXT_ITEMS = 8;
     private static final int MAX_HISTORY_TURNS = 8;
     private static final int MAX_GUEST_SESSIONS = 500;
@@ -66,6 +68,10 @@ public class ChatService {
     private final ChatRepository chatRepository;
     private final AiServiceClient aiServiceClient;
     private final ChatRateLimiter rateLimiter;
+
+    /** Cùng biến LLM_PROVIDER trong .env với ai-service. "local" là mô hình tự train, không tính tiền theo token nên gửi đủ thực đơn. */
+    @Value("${LLM_PROVIDER:}")
+    String chatProvider = "";
 
     private final ConcurrentHashMap<String, GuestSession> guestSessions = new ConcurrentHashMap<>();
 
@@ -122,7 +128,8 @@ public class ChatService {
             }
         }
 
-        List<AiChatMenuCandidate> contextAvailable = selectRelevantCandidates(trimmedMessage, availableItems, MAX_AVAILABLE_CONTEXT_ITEMS);
+        int maxItems = "local".equals(chatProvider) ? MAX_LOCAL_CONTEXT_ITEMS : MAX_AVAILABLE_CONTEXT_ITEMS;
+        List<AiChatMenuCandidate> contextAvailable = selectRelevantCandidates(trimmedMessage, availableItems, maxItems);
         List<AiChatMenuCandidate> contextUnavailable = selectMatchingUnavailable(trimmedMessage, unavailableItems, MAX_UNAVAILABLE_CONTEXT_ITEMS);
 
         // 3. Gọi AI Service (FastAPI -> LLM API hoặc Mock dev/test)

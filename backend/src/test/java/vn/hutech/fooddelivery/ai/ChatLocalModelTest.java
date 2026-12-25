@@ -13,7 +13,10 @@ import vn.hutech.fooddelivery.order.DeliveryFeeRule;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.LongStream;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -70,7 +73,7 @@ class ChatLocalModelTest {
             return List.of();
         }
 
-        private static ChatMenuItemRecord item(long id, String name, long price, long restaurantId,
+        static ChatMenuItemRecord item(long id, String name, long price, long restaurantId,
                                                String restaurant, String openStatus) {
             return new ChatMenuItemRecord(id, name, null, price, null, true, "Món chính",
                     restaurantId, restaurant, openStatus, 4.5, List.of());
@@ -137,6 +140,33 @@ class ChatLocalModelTest {
         assertFalse(response.reply().contains("Câu trả lời của mô hình"));
         assertTrue(response.reply().contains("Phở bò tái"));
         assertEquals(1, response.suggestedItems().size());
+    }
+
+    @Test
+    void wholeMenuIsSentToLocalModelButOnly40DishesToPaidLlm() {
+        for (var expected : List.of(Map.entry("local", 60), Map.entry("anthropic", 40))) {
+            var sentItems = new AtomicInteger();
+            var repository = new FakeRepository() {
+                @Override
+                public List<ChatMenuItemRecord> findMenuItemsForChat(Long restaurantId) {
+                    return LongStream.rangeClosed(1, 60)
+                            .mapToObj(id -> item(id, "Món " + id, 40000, id, "Quán " + id, "OPEN")).toList();
+                }
+            };
+            AiServiceClient ai = new AiServiceClient("http://127.0.0.1") {
+                @Override
+                public AiChatEngineResponse requestChat(String subject, AiChatEngineRequest request) {
+                    sentItems.set(request.menuItems().size());
+                    return new AiChatEngineResponse("OK", List.of(), "LOCAL", "local", "tim_mon");
+                }
+            };
+            ChatService service = new ChatService(repository, ai, new ChatRateLimiter(10));
+            service.chatProvider = expected.getKey();
+
+            service.chat(null, "127.0.0.1", new ChatRequest("ăn gì", null, null));
+
+            assertEquals(expected.getValue(), sentItems.get(), expected.getKey());
+        }
     }
 
     @Test

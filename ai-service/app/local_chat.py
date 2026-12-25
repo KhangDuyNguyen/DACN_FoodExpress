@@ -10,6 +10,7 @@ Bot chi ghep cau tu du lieu co that nen khong the bia ten mon hay gia.
 """
 import re
 import unicodedata
+from dataclasses import dataclass
 
 from app.chatbot import (
     ChatEngineRequest,
@@ -59,30 +60,41 @@ FIXED_REPLIES = {
 }
 
 # Tu khong noi len mon an, bo di truoc khi so voi thuc don
-STOP_WORDS = set("""
+STOP_WORDS = """
     tôi mình em anh chị bạn shop ad ơi ạ à nhé nha đi với giúp hộ cho xin hãy muốn cần tìm kiếm thèm xem gợi ý giới thiệu tư vấn
-    chọn đặt mua gọi lấy có còn không ko gì nào đâu bao nhiêu nhiêu mấy là thì mà và hay hoặc hoặc của ở tại trên dưới từ đến tới
+    chọn đặt mua gọi lấy có còn không ko gì nào đâu bao nhiêu nhiêu mấy là thì mà và hay hoặc của ở tại trên dưới từ đến tới
     khoảng tầm giá tiền đồng vnd nghìn ngàn triệu món ăn quán nhà hàng ngon hợp lý nhất quá lắm rất thôi nữa khác đó này vậy đây
     một hai ba phần tô ly ổ cái vài hôm nay trưa tối giờ bây biết được bán đang đói bụng thực đơn menu người thích hơn hết
-""".split())
+"""
 
-# Khach noi theo nhu cau, thuc don ghi ten mon: doi nhu cau thanh cac tu co trong thuc don
-SYNONYMS = {
+# Khach noi theo nhu cau, thuc don ghi ten mon: doi nhu cau thanh cac tu hay gap trong thuc don
+RELATED_WORDS = {
+    "cay": "cay huế kimchi kim chi tom yum",
     "món nước": "phở bún mì hủ tiếu miến cháo lẩu",
-    "khát": "uống",
-    "giải khát": "uống",
+    "trời lạnh": "lẩu phở bún cháo canh",
+    "khát nước": "uống trà cà phê sinh tố",
+    "khát": "uống trà cà phê sinh tố",
+    "uống": "uống trà cà phê sinh tố",
     "đồ ngọt": "tráng miệng bánh flan kem chè",
-    "ăn sáng": "phở bún mì xôi cháo",
-    "ăn vặt": "vặt chiên khoai gỏi nem",
+    "ăn sáng": "phở bún mì xôi cháo bánh mì",
+    "ăn vặt": "khoai gỏi nem chiên",
+    "hải sản": "hải sản tôm mực cá nghêu cua",
     "thanh đạm": "chay gỏi cuốn rau cháo",
+    "ít dầu": "chay gỏi cuốn rau cháo",
     "giảm cân": "chay gỏi cuốn rau",
     "ăn kiêng": "chay gỏi cuốn rau",
-    "hải sản": "hải sản tôm mực cá nghêu cua",
-    "rán": "rán chiên",
-    "chiên": "chiên rán",
 }
-# "không cay", "không ăn cá": bo mon co tu dung ngay sau "không"
+# "không cay", "không ăn cá": tu dung ngay sau "không" la thu khach khong muon
 UNWANTED = re.compile(r"\b(?:không|khong|ko|đừng|kiêng|kieng)\s+(?:(?:ăn|an|uống|uong|thích|thich|muốn|muon|có|co)\s+)?(\w+)")
+
+
+@dataclass(frozen=True)
+class DishQuery:
+    """Cau hoi tim mon da tach thanh tung nhom tu."""
+    wanted: set[str]  # tu khach noi thang: "phở", "gà"
+    related: set[str]  # tu suy ra tu RELATED_WORDS: khach noi "cay" thi tim ca "kimchi", "huế"
+    unwanted: set[str]  # tu khach khong muon
+    fold: bool  # khach go khong dau thi bo dau ca thuc don khi so sanh
 
 
 def local_reply(req: ChatEngineRequest) -> ChatEngineResponse:
@@ -92,7 +104,7 @@ def local_reply(req: ChatEngineRequest) -> ChatEngineResponse:
     if prediction.intent == "tim_mon" and not unsure:
         return _suggest_dishes(req)
     # Khong chac y dinh ("tom yum"), hoac hoi quan nhung co nhac mon ("quán nào bán phở"): tim mon do
-    if (unsure or prediction.intent == "quan_mo") and _rank_dishes(req.message, req.menuItems):
+    if (unsure or prediction.intent == "quan_mo") and _rank_dishes(_parse(req.message), req.menuItems):
         return _suggest_dishes(req)
     intent = "khong_ro" if unsure else prediction.intent
     return _response(intent, FIXED_REPLIES[intent])
@@ -102,24 +114,70 @@ def local_reply(req: ChatEngineRequest) -> ChatEngineResponse:
 
 def _suggest_dishes(req: ChatEngineRequest) -> ChatEngineResponse:
     low, high = _price_range(req.message)
-    in_budget = [item for item in req.menuItems if item.isAvailable
-                 and (low is None or item.price >= low) and (high is None or item.price <= high)]
-    query = _query_with_context(req)
-    wanted, unwanted, fold = _dish_words(query)
-    in_budget = [item for item in in_budget if not unwanted & _words(_full_text(item), fold)]
-
-    dishes = _rank_dishes(query, in_budget) if wanted else in_budget
-    if "rẻ" in req.message.lower() or " re" in f" {_normalize_vi(req.message)}":
-        dishes = sorted(dishes, key=lambda item: item.price)
-    dishes = dishes[:MAX_SUGGESTIONS]
+    query = _parse(_question_with_context(req))
+    choices = [item for item in req.menuItems if item.isAvailable
+               and (low is None or item.price >= low) and (high is None or item.price <= high)
+               and not query.unwanted & _words(f"{item.itemName} {item.description or ''}", query.fold)]
+    if " re " in f" {_normalize_vi(req.message)} ":  # "món nào rẻ": mon re len dau
+        choices.sort(key=lambda item: item.price)
 
     note = _unavailable_note(_rank_dishes(query, req.unavailableMatches))
+    dishes = _rank_dishes(query, choices)
+    intro = "Bạn có thể thử:"
+    if not dishes:
+        dishes = _one_per_restaurant(choices)
+        if query.wanted or query.related:
+            intro = "Mình chưa thấy món khớp hẳn với câu hỏi. Bạn tham khảo vài món đang bán:"
     if not dishes:
         budget = f" dưới {_format_vnd(high)}" if high is not None else ""
         return _response("tim_mon", f"{note}Mình chưa tìm thấy món phù hợp{budget} trong thực đơn đang bán. "
                                     "Bạn thử món khác hoặc nới mức giá nhé.")
+    dishes = dishes[:MAX_SUGGESTIONS]
     lines = [f"- **{item.itemName}** ({_format_vnd(item.price)}) tại {item.restaurantName}" for item in dishes]
-    return _response("tim_mon", f"{note}Bạn có thể thử:\n" + "\n".join(lines), [item.itemId for item in dishes])
+    return _response("tim_mon", f"{note}{intro}\n" + "\n".join(lines), [item.itemId for item in dishes])
+
+
+def _rank_dishes(query: DishQuery, items: list[MenuCandidate]) -> list[MenuCandidate]:
+    """Cham diem tung mon, diem cao dung truoc, khong khop tu nao thi bo.
+
+    Moi tu khach noi: co trong ten mon 3 diem, trong loai mon 2 diem, trong mo ta 1 diem.
+    Tu suy ra (related): co trong ten hoac loai mon 2 diem, trong mo ta 1 diem, chi tinh 1 lan.
+    """
+    scored = []
+    for item in items:
+        name = _words(item.itemName, query.fold)
+        category = _words(item.categoryName or "", query.fold)
+        cuisines = _words(" ".join(item.cuisines), query.fold)
+        description = _words(item.description or "", query.fold)
+        if _is_extra(item) and not query.wanted & name:
+            continue
+        score = 3 * len(query.wanted & name) + 2 * len(query.wanted & (category | cuisines)) + len(query.wanted & description)
+        if query.related & (name | category):
+            score += 2
+        elif query.related & description:
+            score += 1
+        if score > 0:
+            scored.append((score, item))
+    # Bo mon khop qua it so voi mon khop nhat: hoi "bún bò huế" thi khong dua "cơm bò"
+    best = max((score for score, _ in scored), default=0)
+    scored = [(score, item) for score, item in scored if score * 2 > best]
+    scored.sort(key=lambda pair: pair[0], reverse=True)  # bang diem thi giu thu tu backend gui (quan diem cao truoc)
+    return [item for _, item in scored]
+
+
+def _one_per_restaurant(items: list[MenuCandidate]) -> list[MenuCandidate]:
+    """Khach khong neu mon cu the: moi quan lay 1 mon cho da dang, uu tien do an, khong co moi toi do uong."""
+    items = [item for item in items if not _is_extra(item)]
+    foods = [item for item in items if "uống" not in (item.categoryName or "").lower()]
+    first: dict[int, MenuCandidate] = {}
+    for item in foods or items:
+        first.setdefault(item.restaurantId, item)
+    return list(first.values())
+
+
+def _is_extra(item: MenuCandidate) -> bool:
+    """Mon tang kem (0 dong) va mon them (cha them, com trang): chi goi y khi khach hoi dung ten."""
+    return item.price <= 0 or "thêm" in (item.categoryName or "").lower()
 
 
 def _unavailable_note(matches: list[MenuCandidate]) -> str:
@@ -132,56 +190,46 @@ def _unavailable_note(matches: list[MenuCandidate]) -> str:
     return f"Món {item.itemName} ({item.restaurantName}) hiện đang ngừng bán. "
 
 
-def _rank_dishes(message: str, items: list[MenuCandidate]) -> list[MenuCandidate]:
-    """Mon khop voi cau hoi, khop nhieu dung truoc. Trung tu trong ten 3 diem, loai mon 2 diem, mo ta 1 diem."""
-    wanted, _, fold = _dish_words(message)
-    scored = []
-    for item in items:
-        name = wanted & _words(item.itemName, fold)
-        kind = wanted & _words(f"{item.categoryName or ''} {' '.join(item.cuisines)}", fold)
-        description = wanted & _words(item.description or "", fold)
-        score = 3 * len(name) + 2 * len(kind) + len(description)
-        if score > 0:
-            scored.append((score, item))
-    if not scored:
-        return []
-    # Bo mon khop qua it so voi mon khop nhat: hoi "bún bò huế" thi khong dua "cơm bò"
-    best = max(score for score, _ in scored)
-    scored = [(score, item) for score, item in scored if score * 2 > best]
-    scored.sort(key=lambda pair: pair[0], reverse=True)
-    return [item for _, item in scored]
+# ----- Doc hieu cau hoi -----
 
-
-def _query_with_context(req: ChatEngineRequest) -> str:
-    """Khach chi noi gia ("dưới 60k thôi") thi ghep voi cau hoi truoc do cua khach ("tìm món cay")."""
-    wanted, _, _ = _dish_words(req.message)
-    if not wanted and any(limit is not None for limit in _price_range(req.message)):
+def _question_with_context(req: ChatEngineRequest) -> str:
+    """Khach chi noi gia ("dưới 60k thôi") thi dung lai mon o cau hoi truoc do cua khach ("tìm món cay")."""
+    query = _parse(req.message)
+    if not query.wanted and not query.related and _price_range(req.message) != (None, None):
         previous = [turn.content for turn in req.history if turn.role == "USER"]
         if previous:
             return previous[-1]
     return req.message
 
 
-def _dish_words(message: str) -> tuple[set[str], set[str], bool]:
-    """Tach cau hoi thanh (tu mo ta mon khach muon, tu khach khong muon, co phai bo dau khi so sanh khong)."""
-    text = unicodedata.normalize("NFC", message).lower()
+def _parse(message: str) -> DishQuery:
+    text = re.sub(r"\s+", " ", unicodedata.normalize("NFC", message).lower()).strip()
     # Khach go co dau thi so co dau de phan biet "cá" voi "cà"; go khong dau thi bo dau ca hai ben
-    fold = _normalize_vi(text) == re.sub(r"\s+", " ", text).strip()
-    unwanted = _words(" ".join(UNWANTED.findall(text)), fold) - _words(" ".join(STOP_WORDS), fold)
-    wanted = _words(re.sub(r"\d\S*", " ", text), fold)
-    for need, menu_words in SYNONYMS.items():
-        if re.search(rf"\b{re.escape(_normalize_vi(need) if fold else need)}\b", text):
-            wanted |= _words(menu_words, fold)
-    return wanted - unwanted - _words(" ".join(STOP_WORDS), fold), unwanted, fold
+    fold = _normalize_vi(text) == text
+    stop_words = _words(STOP_WORDS, fold)
+
+    unwanted = _words(" ".join(UNWANTED.findall(text)), fold) - stop_words
+    text = re.sub(r"\d\S*", " ", UNWANTED.sub(" ", text))
+    related: set[str] = set()
+    for need, menu_words in RELATED_WORDS.items():
+        need = _normalize_vi(need) if fold else need
+        if need in unwanted:
+            unwanted |= _words(menu_words, fold)
+        if re.search(rf"\b{need}\b", text):
+            related |= _words(menu_words, fold)
+            text = text.replace(need, " ")  # "món nước" khong duoc khop voi "nước chanh"
+    wanted = _words(text, fold) - stop_words - unwanted
+    return DishQuery(wanted, related - wanted, unwanted, fold)
 
 
 def _words(text: str, fold: bool) -> set[str]:
-    text = _normalize_vi(text) if fold else unicodedata.normalize("NFC", text).lower()
+    """Tach 1 cau thanh tap cac tu, bo dau neu fold=True."""
+    text = unicodedata.normalize("NFC", text).lower().replace("mỳ", "mì")
+    if fold:
+        text = _normalize_vi(text)
+    # Banh mi la mon rieng, hoi "mì" thi khong tim ra banh mi
+    text = text.replace("bánh mì", "bánhmì").replace("banh mi", "banhmi")
     return set(re.findall(r"\w+", text))
-
-
-def _full_text(item: MenuCandidate) -> str:
-    return f"{item.itemName} {item.description or ''} {item.categoryName or ''}"
 
 
 def _price_range(message: str) -> tuple[int | None, int | None]:
