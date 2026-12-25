@@ -135,11 +135,11 @@ class TrackingRouteQuotaTest {
     @Test
     void limitsAccountAndDailyConsumptionAndResetsAtVietnamMidnight() {
         var closeOfDay = Instant.parse("2026-11-25T16:59:59Z");
-        for (int i = 1; i <= 15; i++) {
+        for (int i = 1; i <= 30; i++) {
             run(scope(i, 1), closeOfDay);
         }
-        limited(scope(16, 1), closeOfDay);
-        for (int i = 16; i <= 50; i++) {
+        limited(scope(31, 1), closeOfDay);
+        for (int i = 31; i <= 50; i++) {
             run(scope(i, i), closeOfDay);
         }
         limited(scope(51, 2), closeOfDay);

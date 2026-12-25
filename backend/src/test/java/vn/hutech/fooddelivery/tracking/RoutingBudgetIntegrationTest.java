@@ -52,6 +52,16 @@ class RoutingBudgetIntegrationTest {
         jdbc = new JdbcTemplate(pool);
         new ResourceDatabasePopulator(new ClassPathResource(
                 "db/migration/V20261215_01__routing_quota.sql")).execute(pool);
+        jdbc.update("INSERT INTO routing_daily_quota VALUES ('2026-12-15',0,15),('2026-12-15',1,15)");
+        new ResourceDatabasePopulator(new ClassPathResource(
+                "db/migration/V20261225_01__routing_account_daily_limit.sql")).execute(pool);
+        assertThat(jdbc.queryForList("SELECT used_count FROM routing_daily_quota ORDER BY subject_id", Integer.class))
+                .containsExactly(15, 15);
+        jdbc.update("UPDATE routing_daily_quota SET used_count=30 WHERE subject_id=1");
+        assertThatThrownBy(() -> jdbc.update("UPDATE routing_daily_quota SET used_count=31 WHERE subject_id=1"))
+                .isInstanceOf(org.springframework.dao.DataAccessException.class);
+        assertThatThrownBy(() -> jdbc.update("UPDATE routing_daily_quota SET used_count=51 WHERE subject_id=0"))
+                .isInstanceOf(org.springframework.dao.DataAccessException.class);
         assertThat(jdbc.queryForObject("SELECT reconciled FROM routing_quota_guard", Boolean.class)).isFalse();
     }
 
@@ -129,8 +139,12 @@ class RoutingBudgetIntegrationTest {
         for (int i = 1; i <= 14; i++) send(scope(i, 1));
         assertDebits(14);
         send(scope(15, 1));
-        rejected(scope(16, 1), ROUTE_RATE_LIMITED);
-        for (int i = 16; i <= 49; i++) send(scope(i, i));
+        assertDebits(15);
+        for (int i = 16; i <= 29; i++) send(scope(i, 1));
+        assertThat(race(scope(30, 1), scope(31, 1))).hasSize(1);
+        assertDebits(30);
+        rejected(scope(32, 1), ROUTE_RATE_LIMITED);
+        for (int i = 31; i <= 49; i++) send(scope(i + 100, i));
         assertDebits(49);
         assertThat(race(scope(50, 50), scope(51, 51))).hasSize(1);
         rejected(scope(52, 52), ROUTE_RATE_LIMITED);
