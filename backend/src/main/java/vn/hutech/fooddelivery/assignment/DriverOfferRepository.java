@@ -4,6 +4,7 @@ import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 import vn.hutech.fooddelivery.common.ConflictException;
+import vn.hutech.fooddelivery.driver.earnings.DriverEarningsCalculator;
 
 import java.math.BigDecimal;
 import java.sql.ResultSet;
@@ -34,7 +35,8 @@ public class DriverOfferRepository {
                 SELECT oa.id AS offer_id, o.id AS order_id, o.code AS order_code,
                        r.name AS restaurant_name, r.address AS restaurant_address,
                        r.lat AS pickup_lat, r.lng AS pickup_lng, o.delivery_address,
-                       oa.distance_km, oa.offered_at, oa.expires_at
+                       CASE WHEN o.payment_method = 'COD' THEN o.total_amount ELSE 0 END AS cod_amount,
+                       o.delivery_fee, oa.distance_km, oa.offered_at, oa.expires_at
                 FROM order_assignments oa
                 JOIN orders o ON o.id = oa.order_id
                 JOIN restaurants r ON r.id = o.restaurant_id
@@ -51,7 +53,8 @@ public class DriverOfferRepository {
                 rs.getLong("offer_id"), rs.getLong("order_id"), rs.getString("order_code"),
                 rs.getString("restaurant_name"), rs.getString("restaurant_address"),
                 rs.getBigDecimal("pickup_lat"), rs.getBigDecimal("pickup_lng"), rs.getString("delivery_address"),
-                rs.getBigDecimal("distance_km"), time(rs, "offered_at"), time(rs, "expires_at")));
+                rs.getBigDecimal("distance_km"), time(rs, "offered_at"), time(rs, "expires_at"),
+                rs.getBigDecimal("cod_amount"), DriverEarningsCalculator.baseEarning(rs.getBigDecimal("delivery_fee"))));
     }
 
     Optional<OfferMetadata> findMetadata(long offerId) {

@@ -264,8 +264,17 @@ private suspend fun httpCases() {
             json = """{"offers":[$offerJson],"serverTime":"2026-11-06T10:00:01.250"}"""
             val result = repository.load() as OffersResult.Loaded
             check(result.offers.single().distanceKm == 1.23 && result.serverTime.nano == 250_000_000)
+            check(result.offers.single().codAmount == null && result.offers.single().estimatedEarning == null)
             check(result.requestStartedMillis == clock.millis)
             check(requests.last() == Triple("GET", "/api/driver/offers", 0))
+        }
+        case("Offer amounts survive Retrofit and mapping, including zero COD") {
+            for (cash in listOf(60000, 0)) {
+                val priced = offerJson.dropLast(1) + ""","codAmount":$cash.00,"estimatedEarning":12000}"""
+                json = """{"offers":[$priced],"serverTime":"2026-11-06T10:00:01.250"}"""
+                val offer = (repository.load() as OffersResult.Loaded).offers.single()
+                check(offer.codAmount?.intValueExact() == cash && offer.estimatedEarning?.intValueExact() == 12000)
+            }
         }
         case("Real Retrofit Accept uses exact endpoint and no client driverId/body") {
             json = actionJson("ACCEPTED")

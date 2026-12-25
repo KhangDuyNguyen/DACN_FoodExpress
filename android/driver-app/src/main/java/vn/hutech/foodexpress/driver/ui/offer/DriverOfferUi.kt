@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import java.util.Locale
+import vn.hutech.foodexpress.driver.ui.report.reportMoney
 import vn.hutech.foodexpress.driver.data.offer.OfferAction
 
 private val OfferRed = Color(0xFFE7192D)
@@ -33,7 +34,7 @@ fun DriverOfferDialog(state: DriverOffersUiState, onAccept: () -> Unit, onReject
     Dialog(onDismissRequest = {}, properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false)) {
         Surface(shape = RoundedCornerShape(20.dp), color = Color.White, tonalElevation = 0.dp) {
             Column(Modifier.fillMaxWidth().heightIn(max = 640.dp).verticalScroll(rememberScrollState()).padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Column(Modifier.weight(1f)) {
                         Text("Đơn hàng mới", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = OfferInk)
@@ -51,9 +52,9 @@ fun DriverOfferDialog(state: DriverOffersUiState, onAccept: () -> Unit, onReject
                 OfferAddress("ĐIỂM LẤY • NHÀ HÀNG", offer.restaurantName, offer.restaurantAddress)
                 Surface(color = OfferPink, shape = RoundedCornerShape(12.dp)) {
                     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("Khoảng cách đến quán", color = OfferMuted, fontSize = 12.sp)
-                        Text("${String.format(Locale.forLanguageTag("vi-VN"), "%.2f", offer.distanceKm)} km",
-                            color = OfferRed, fontWeight = FontWeight.Bold, fontSize = 19.sp)
+                        OfferValue("Đến quán", "${String.format(Locale.forLanguageTag("vi-VN"), "%.2f", offer.distanceKm)} km")
+                        offer.codAmount?.let { OfferValue("Thu hộ COD", reportMoney(it)) }
+                        offer.estimatedEarning?.let { OfferValue("Thu nhập dự kiến", reportMoney(it), highlight = true) }
                     }
                 }
                 OfferAddress("ĐỊA CHỈ GIAO HÀNG", offer.deliveryAddress, null)
@@ -77,6 +78,16 @@ fun DriverOfferDialog(state: DriverOffersUiState, onAccept: () -> Unit, onReject
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun OfferValue(label: String, value: String, highlight: Boolean = false) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(label, modifier = Modifier.weight(1f), fontSize = 13.sp, color = OfferMuted)
+        Text(value, fontSize = if (highlight) 18.sp else 15.sp, fontWeight = FontWeight.Bold,
+            color = if (highlight) OfferRed else OfferInk)
     }
 }
 

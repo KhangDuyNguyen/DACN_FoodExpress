@@ -1,5 +1,6 @@
 package vn.hutech.foodexpress.driver.data.offer
 
+import java.math.BigDecimal
 import android.os.SystemClock
 import dagger.Module
 import dagger.Provides
@@ -28,6 +29,8 @@ data class DriverOfferDto(
     val distanceKm: Double? = null,
     val offeredAt: String? = null,
     val expiresAt: String? = null,
+    val codAmount: BigDecimal? = null,
+    val estimatedEarning: BigDecimal? = null,
 )
 
 data class DriverOfferActionDto(
