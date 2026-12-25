@@ -169,7 +169,9 @@ public class AiServiceClient {
                 || response.mode() == null || response.provider() == null || response.provider().isBlank()
                 || response.suggestedItemIds() == null
                 || response.suggestedItemIds().stream().anyMatch(id -> id == null || id <= 0)
-                || !("LLM".equals(response.mode()) && ("anthropic".equals(response.provider()) || allowMockChat)
+                // LOCAL: mô hình tự train chạy trong ai-service, dùng được ở mọi môi trường
+                || !("LOCAL".equals(response.mode()) && "local".equals(response.provider())
+                    || "LLM".equals(response.mode()) && ("anthropic".equals(response.provider()) || allowMockChat)
                     || allowMockChat && "MOCK".equals(response.mode()) && "mock".equals(response.provider()))) {
             throw new ServiceUnavailableException("Trợ lý AI chưa phản hồi hợp lệ, vui lòng thử lại sau.");
         }

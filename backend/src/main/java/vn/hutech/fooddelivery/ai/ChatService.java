@@ -154,8 +154,11 @@ public class ChatService {
             }
         }
         List<SuggestedMenuItemDTO> verifiedSuggestions = mapVerifiedSuggestions(engineResponse.suggestedItemIds(), verified);
-        String cleanReply = "LLM".equals(engineResponse.mode())
-                ? catalogReply(verifiedSuggestions) : engineResponse.reply().trim();
+        String cleanReply = switch (engineResponse.mode()) {
+            case "LLM" -> catalogReply(verifiedSuggestions);
+            case "LOCAL" -> localReply(userId, engineResponse, allItems, verifiedSuggestions);
+            default -> engineResponse.reply().trim();
+        };
 
         // 5. Lưu lịch sử hội thoại sau khi AI Service trả lời thành công
         if (dbSessionId != null) {
@@ -172,6 +175,23 @@ public class ChatService {
                 engineResponse.provider(),
                 verifiedSuggestions
         );
+    }
+
+    /**
+     * Mô hình tự train (LOCAL) chỉ đoán ý định. Câu hỏi về đơn, quán đang mở, phí giao: backend đọc database để trả lời.
+     * Các ý định khác dùng câu của ai-service; nếu có món không qua được bước hậu kiểm thì chỉ kể các món đã kiểm.
+     */
+    private String localReply(Long userId, AiChatEngineResponse engineResponse, List<ChatMenuItemRecord> allItems,
+                              List<SuggestedMenuItemDTO> verifiedSuggestions) {
+        String intent = engineResponse.intent() == null ? "" : engineResponse.intent();
+        return switch (intent) {
+            case "don_hang" -> ChatIntentReplies.latestOrder(userId != null,
+                    userId == null ? Optional.empty() : chatRepository.findLatestOrder(userId));
+            case "quan_mo" -> ChatIntentReplies.openRestaurants(allItems);
+            case "phi_giao" -> ChatIntentReplies.deliveryFee(chatRepository.findActiveFeeRule());
+            default -> verifiedSuggestions.size() < engineResponse.suggestedItemIds().size()
+                    ? catalogReply(verifiedSuggestions) : engineResponse.reply().trim();
+        };
     }
 
     @Transactional(readOnly = true)
