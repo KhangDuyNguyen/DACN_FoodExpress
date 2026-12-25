@@ -89,7 +89,13 @@ class OfferUiInstrumentation : Instrumentation() {
             test("Offer shows only API fields and Backend-based countdown") {
                 waitText("Đơn TEST-FE99301"); waitText("Quán kiểm thử • DỮ LIỆU GIẢ")
                 waitText("28 Đường giao hàng kiểm thử, Quận 1"); waitText("1,23 km"); waitText("00:24")
-                check(findText("COD") == null && findText("Thu nhập dự kiến") == null)
+                check(findText("Thu hộ COD") == null && findText("Thu nhập dự kiến") == null)
+            }
+            test("Offer distinguishes cash collection and expected driver earnings") {
+                render(state.value.copy(offer = fakeOffer.copy(
+                    codAmount = 60000.toBigDecimal(), estimatedEarning = 12000.toBigDecimal())))
+                waitText("Thu hộ COD"); waitText("60.000đ")
+                waitText("Thu nhập dự kiến"); waitText("12.000đ")
                 screenshot("offer-dialog.png")
             }
             test("Accept click shows loading and disables both buttons") {

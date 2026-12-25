@@ -184,10 +184,21 @@ class DriverOfferApiIntegrationTest {
     }
 
     @Test
+    void onlinePaymentDoesNotRequireCashCollection() {
+        jdbc.update("UPDATE orders SET payment_method='VNPAY', delivery_fee=15000, total_amount=65000 WHERE id=301", Map.of());
+        offer(401, 301, 7, "OFFERED", NOW.plusSeconds(30));
+        var first = get(42).getBody().path("offers").get(0);
+        assertTrue(first.path("codAmount").isNumber());
+        assertEquals(0, first.path("codAmount").decimalValue().signum());
+        assertEquals(12000, first.path("estimatedEarning").decimalValue().intValueExact());
+    }
+
+    @Test
     void getOnlyOwnActiveOffersReturnsCountdownAndNoCustomerContactWithoutWriting() {
         offer(401, 301, 7, "OFFERED", NOW.plusSeconds(30));
         order(302, null, "PLACED");
         offer(402, 302, 8, "OFFERED", NOW.plusSeconds(30));
+        jdbc.update("UPDATE orders SET delivery_fee=15000, discount_amount=5000, total_amount=60000 WHERE id=301", Map.of());
         var before = jdbc.queryForList("SELECT * FROM order_assignments ORDER BY id", Map.of());
 
         var response = rest.exchange("/api/driver/offers?driverId=8&userId=43", HttpMethod.GET,
@@ -208,6 +219,8 @@ class DriverOfferApiIntegrationTest {
         assertEquals(106.0, first.path("pickupLng").asDouble());
         assertEquals("Delivery Test Area", first.path("deliveryAddress").asText());
         assertEquals(1.23, first.path("distanceKm").asDouble());
+        assertEquals(60000, first.path("codAmount").decimalValue().intValueExact());
+        assertEquals(12000, first.path("estimatedEarning").decimalValue().intValueExact());
         assertEquals(NOW.plusSeconds(30), LocalDateTime.parse(first.path("expiresAt").asText()));
         assertFalse(body.toString().contains("Private Receiver"));
         assertFalse(body.toString().contains("0900000999"));
