@@ -10,6 +10,7 @@ function fixture() {
   let ready = false
   const handlers = new Map<string, () => void>()
   const calls: string[] = []
+  let added: unknown
   let source: unknown
   const layers = new Map<string, unknown>()
   const mock = {
@@ -21,6 +22,7 @@ function fixture() {
     addSource(_id: string, options: unknown) {
       calls.push('add-source')
       assert.ok(options)
+      added = options
       source = { setData: (data: { geometry: typeof trimmed }) => {
         calls.push('set-data')
         assert.deepEqual(data.geometry.coordinates, trimmed.coordinates)
@@ -40,6 +42,8 @@ function fixture() {
   }
   return {
     map: mock as unknown as Vietmap, calls, handlers,
+    addedSource: () => added,
+    setReady(value: boolean) { ready = value },
     reload() {
       ready = true
       source = undefined
@@ -73,4 +77,37 @@ test('hides the route in layer-source order and removes listeners on disposal', 
   layer.dispose()
   assert.equal(h.handlers.size, 0)
   assert.equal(h.calls.length, 6)
+})
+
+test('draws the latest route once when tiles finish loading after the initial map load', () => {
+  const h = fixture()
+  const layer = createTrackingRouteLayer(h.map)
+  h.reload()
+  h.setReady(false)
+  layer.update(original)
+  layer.update(trimmed)
+  h.handlers.get('idle')?.()
+  assert.deepEqual(h.calls, [])
+  h.setReady(true)
+  h.handlers.get('idle')?.()
+  h.handlers.get('idle')?.()
+  assert.deepEqual(h.calls, ['add-source', 'add-casing', 'add-line'])
+  assert.deepEqual(h.addedSource(), {
+    type: 'geojson',
+    data: { type: 'Feature', properties: {}, geometry: trimmed },
+  })
+  layer.dispose()
+  assert.equal(h.handlers.size, 0)
+})
+
+test('a pending route cannot reappear after terminal tracking', () => {
+  const h = fixture()
+  const layer = createTrackingRouteLayer(h.map)
+  h.reload()
+  h.setReady(false)
+  layer.update(original)
+  layer.update(null)
+  h.setReady(true)
+  h.handlers.get('idle')?.()
+  assert.deepEqual(h.calls, [])
 })
