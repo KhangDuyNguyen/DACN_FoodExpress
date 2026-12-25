@@ -3,13 +3,13 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { isAxiosError } from 'axios'
 import { chatFeedback } from './chatFeedback'
-import { sendChatMessage, type SuggestedMenuItemDTO } from '../../api/ai'
+import { sendChatMessage, type ChatMode, type SuggestedMenuItemDTO } from '../../api/ai'
 
 interface ChatBubble {
   id: string
   role: 'USER' | 'ASSISTANT'
   content: string
-  mode?: 'LLM' | 'MOCK' | 'FALLBACK'
+  mode?: ChatMode
   provider?: string
   suggestedItems?: SuggestedMenuItemDTO[]
 }
@@ -23,6 +23,8 @@ const QUICK_SUGGESTIONS = [
   'Tôi muốn tìm món cay dưới 50.000 đồng',
   'Gợi ý món ăn ngon giá hợp lý',
   'Có món nước hoặc mì nào ngon không?',
+  'Quán nào đang mở cửa?',
+  'Đơn của tôi tới đâu rồi?',
 ]
 
 const MAX_MESSAGE_LENGTH = 500
@@ -52,7 +54,7 @@ export default function CustomerChatWidget({ customerName, isCustomer }: Custome
   const [input, setInput] = useState('')
   const [sending, setSending] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
-  const [activeMode, setActiveMode] = useState<'LLM' | 'MOCK' | 'FALLBACK' | null>(null)
+  const [activeMode, setActiveMode] = useState<ChatMode | null>(null)
   const [activeProvider, setActiveProvider] = useState<string | null>(null)
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null)
@@ -176,6 +178,9 @@ export default function CustomerChatWidget({ customerName, isCustomer }: Custome
               </div>
               <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-orange-50">
                 <span>Tư vấn theo thực đơn minh họa</span>
+                {activeMode === 'LOCAL' && (
+                  <span className="rounded bg-white/20 px-1.5 py-0.5 font-medium text-white">Mô hình tự train</span>
+                )}
                 {activeMode === 'MOCK' && (
                   <span
                     title="Hệ thống đang chạy chế độ MOCK phát triển/kiểm thử (chưa cấu hình LLM API key)"
