@@ -178,9 +178,6 @@ export default function CustomerChatWidget({ customerName, isCustomer }: Custome
               </div>
               <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-green-50">
                 <span>Tư vấn theo thực đơn minh họa</span>
-                {activeMode === 'LOCAL' && (
-                  <span className="rounded bg-white/20 px-1.5 py-0.5 font-medium text-white">Mô hình tự train</span>
-                )}
                 {activeMode === 'MOCK' && (
                   <span
                     title="Hệ thống đang chạy chế độ MOCK phát triển/kiểm thử (chưa cấu hình LLM API key)"
