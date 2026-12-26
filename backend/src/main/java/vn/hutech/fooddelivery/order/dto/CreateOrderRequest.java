@@ -42,8 +42,10 @@ public record CreateOrderRequest(
         String voucherCode,
 
         // COD: tra khi nhan hang. VNPAY: tra truoc qua VNPay (tuan 5). MOMO: tra truoc bang vi MoMo (tuan 7).
+        // VIETQR: chuyen khoan truoc bang ma VietQR (tuan 11).
         @NotBlank(message = "Vui lòng chọn cách thanh toán")
-        @Pattern(regexp = "COD|VNPAY|MOMO", message = "Chỉ hỗ trợ thanh toán khi nhận hàng (COD), VNPay hoặc MoMo")
+        @Pattern(regexp = "COD|VNPAY|MOMO|VIETQR",
+                message = "Chỉ hỗ trợ thanh toán khi nhận hàng (COD), VNPay, MoMo hoặc VietQR")
         String paymentMethod
 ) {
 }

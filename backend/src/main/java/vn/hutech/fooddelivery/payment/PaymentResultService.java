@@ -13,7 +13,7 @@ import vn.hutech.fooddelivery.order.event.OrderStatusChangedEvent;
 
 /**
  * Ghi ket qua thanh toan vao database trong MOT transaction: bang payments va trang thai don + lich su.
- * Dung chung cho VNPay va MoMo (tuan 7): IPN, lan hoi lai cong thanh toan khi khach quay ve; ghi ca ket qua hoan tien.
+ * Dung chung cho VNPay, MoMo (tuan 7) va VietQR (tuan 11): IPN, lan hoi lai cong thanh toan khi khach quay ve; ghi ca ket qua hoan tien.
  *
  * Tach thanh class rieng vi VnPayService / MomoService goi ham nay sau khi goi HTTP sang cong thanh toan: goi 1 ham
  * @Transactional ngay trong cung class thi Spring KHONG mo transaction (khong di qua proxy), goi sang bean khac thi co.
@@ -38,7 +38,8 @@ public class PaymentResultService {
 
     /**
      * @param success true = cong thanh toan xac nhan da tru tien
-     * @param code    ma ket qua cua cong (VNPay: vnp_ResponseCode, MoMo: resultCode), ghi vao ly do huy khi that bai
+     * @param code    ma ket qua cua cong (VNPay: vnp_ResponseCode, MoMo: resultCode), ghi vao ly do huy khi that bai;
+     *                VietQR khong co ma: that bai chi vi qua han ma tien chua vao
      * @param payload du lieu cong thanh toan tra ve (JSON), luu de doi soat va de hoan tien sau nay
      * @return false neu giao dich da duoc xu ly truoc do (khong lam gi them)
      */
@@ -53,7 +54,9 @@ public class PaymentResultService {
         if (success) {
             placePaidOrder(order, payment);
         } else {
-            cancelUnpaidOrder(order, "Thanh toán " + gatewayName(payment) + " không thành công (mã " + code + ")");
+            cancelUnpaidOrder(order, "VIETQR".equals(payment.method())
+                    ? "Quá hạn thanh toán, chưa nhận được tiền chuyển khoản VietQR"
+                    : "Thanh toán " + gatewayName(payment) + " không thành công (mã " + code + ")");
         }
         return true;
     }
@@ -108,8 +111,12 @@ public class PaymentResultService {
                 "PENDING_PAYMENT", "CANCELLED", order.customerId()));
     }
 
-    /** Ten cong thanh toan de ghi ly do huy, lich su: MOMO -> "MoMo", VNPAY -> "VNPay". */
+    /** Ten cach thanh toan de ghi ly do huy, lich su. */
     private static String gatewayName(PaymentRow payment) {
-        return "MOMO".equals(payment.method()) ? "MoMo" : "VNPay";
+        return switch (payment.method()) {
+            case "MOMO" -> "MoMo";
+            case "VIETQR" -> "VietQR";
+            default -> "VNPay";
+        };
     }
 }

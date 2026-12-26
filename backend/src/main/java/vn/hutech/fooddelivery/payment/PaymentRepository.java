@@ -63,6 +63,15 @@ public class PaymentRepository {
         return jdbc.query(sql, Map.of("id", id), MAPPER).stream().findFirst();
     }
 
+    /** Khoa dong giao dich den het transaction va doc trang thai MOI NHAT (goi trong @Transactional). */
+    public Optional<PaymentRow> lockById(long id) {
+        String sql = """
+                SELECT id, order_id, method, amount, status, transaction_ref, created_at
+                FROM payments WHERE id = :id FOR UPDATE
+                """;
+        return jdbc.query(sql, Map.of("id", id), MAPPER).stream().findFirst();
+    }
+
     /** Giao dich theo ma tham chieu da gui cong thanh toan (moi don chi 1 giao dich, lay dong moi nhat cho chac). */
     public Optional<PaymentRow> findByTransactionRef(String method, String transactionRef) {
         if (transactionRef == null) {

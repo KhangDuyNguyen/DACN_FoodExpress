@@ -36,7 +36,7 @@ public class AdminOrderController {
     public ResponseEntity<PageResponse<AdminOrderSummaryResponse>> list(
             @RequestParam(required = false) @Pattern(regexp = OrderController.CUSTOMER_STATUS_PATTERN) String status,
             @RequestParam(required = false) Long restaurantId,
-            @RequestParam(required = false) @Pattern(regexp = "^$|COD|VNPAY|MOMO") String paymentMethod,
+            @RequestParam(required = false) @Pattern(regexp = "^$|COD|VNPAY|MOMO|VIETQR") String paymentMethod,
             @RequestParam(required = false) @Size(max = 30) String q,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,

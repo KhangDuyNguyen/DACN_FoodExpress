@@ -41,6 +41,8 @@ public class RefundRepository {
 
     /**
      * Yeu cau hoan tien dang cho gui (VNPay va MoMo), cu nhat truoc, kem thong tin giao dich goc.
+     * Khong lay VietQR: khong co API hoan tien, admin tu chuyen tra (VietQrService.markReturned). Lay chung thi cac
+     * yeu cau VietQR cho lau se chiem het :limit dong, VNPay va MoMo khong bao gio duoc gui.
      * Ma giao dich phia cong thanh toan lay tu du lieu cong da gui luc thanh toan thanh cong
      * (payments.gateway_payload, kieu JSON): VNPay la truong vnp_TransactionNo, MoMo la truong transId.
      * JSON_EXTRACT lay gia tri theo ten truong, JSON_UNQUOTE bo dau ngoac kep.
@@ -54,7 +56,7 @@ public class RefundRepository {
                        END AS gateway_transaction_no
                 FROM refunds r
                 JOIN payments p ON p.id = r.payment_id
-                WHERE r.status = 'PENDING'
+                WHERE r.status = 'PENDING' AND p.method IN ('VNPAY', 'MOMO')
                 ORDER BY r.id
                 LIMIT :limit
                 """;
@@ -67,6 +69,14 @@ public class RefundRepository {
                 rs.getObject("created_at", LocalDateTime.class),
                 rs.getString("gateway_transaction_no")
         ));
+    }
+
+    /** Admin da tu chuyen tra tien (VietQR): dong yeu cau dang cho cua giao dich nay. @return so dong da doi (0 hoac 1) */
+    public int completePending(long paymentId) {
+        return jdbc.update("""
+                UPDATE refunds SET status = 'COMPLETED', processed_at = NOW()
+                WHERE payment_id = :paymentId AND status = 'PENDING'
+                """, Map.of("paymentId", paymentId));
     }
 
     /** Ghi ket qua CHI KHI yeu cau con PENDING (lan xu ly thu 2 khop 0 dong -> biet la da xu ly roi). */
