@@ -35,11 +35,12 @@ FIXED_REPLIES = {
     "cam_on": "Rất vui được giúp bạn. Khi nào cần tìm món, bạn cứ nhắn mình nhé!",
     "thanh_toan": (
         "Bạn chọn cách trả tiền ở trang Thanh toán: tiền mặt khi nhận hàng (COD), "
-        "hoặc VNPay, MoMo khi cổng thanh toán đang mở."
+        "hoặc VNPay, MoMo, VietQR khi cổng thanh toán đang mở."
     ),
     "huy_don": (
         "Bạn hủy được đơn khi quán chưa xác nhận (trạng thái Chờ xác nhận): mở Đơn hàng, chọn đơn rồi bấm Hủy đơn. "
-        "Đơn đã trả tiền online mà bị hủy thì hệ thống tự gửi yêu cầu hoàn tiền tới cổng thanh toán."
+        "Đơn đã trả qua VNPay, MoMo mà bị hủy thì hệ thống tự gửi yêu cầu hoàn tiền; "
+        "đơn trả qua VietQR thì nhân viên gọi bạn để chuyển trả."
     ),
     "khuyen_mai": (
         "Bạn nhập mã ở ô Mã giảm giá trong trang Thanh toán, mỗi đơn dùng một mã. "

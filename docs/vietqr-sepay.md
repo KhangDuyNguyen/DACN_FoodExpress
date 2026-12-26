@@ -3,6 +3,8 @@
 Cách trả tiền thứ tư trên web: khách quét mã VietQR bằng ứng dụng ngân hàng, SePay báo tiền vào qua webhook, máy chủ tự xác nhận đơn.
 Người phụ trách: Khang (package `payment`).
 
+Muốn bật để chạy thử thì đọc mục [Bật VietQR từng bước](#bật-vietqr-từng-bước).
+
 ## Luồng chạy
 
 1. Khách chọn VietQR, bấm Đặt hàng. Đơn ở `PENDING_PAYMENT`, giao dịch `PENDING`. Quán chưa thấy đơn, chưa mời tài xế.
@@ -53,3 +55,59 @@ Database (`V20261227_01__thanh_toan_vietqr.sql`): thêm `VIETQR` vào `orders.pa
 - SePay khuyên từ chối thông báo cũ hơn 5 phút. Hệ thống không làm vậy vì tài liệu không nói lần gửi lại có được ký lại hay không, từ chối thì có thể mất thông báo tiền thật. Gửi lại y nguyên một thông báo cũ thì bị chặn nhờ `sepay_id`.
 - Mọi khoản tiền vào tài khoản này đều được ghi lại, nên cần dùng tài khoản riêng để nhận tiền đơn hàng.
 - Ảnh mã QR lấy từ `vietqr.app`. Không tải được ảnh thì khách vẫn chuyển được theo số tài khoản, số tiền, nội dung ghi trên trang.
+- App tài xế chưa nhận ra VietQR: màn hình đơn báo chưa xác định được số tiền cần thu, dù khách đã trả đủ. App khách trên Android chưa có lựa chọn VietQR.
+
+## Bật VietQR từng bước
+
+Đây là chế độ thử của SePay (Test mode): tài khoản và tiền đều là giả. Làm một lần, các lần sau chỉ cần bước 5 và 6. Các lệnh gõ trong Command Prompt (cmd).
+
+1. **Mở Test mode.** Đăng ký, đăng nhập ở [my.sepay.vn](https://my.sepay.vn), rồi bật **Test mode** ở thanh bên trái (hình ống nghiệm). Có dải màu vàng là đang ở chế độ thử.
+2. **Tạo tài khoản ngân hàng thử.** Test mode → **Bank Accounts** → **Add New**, chọn MBBank hoặc ACB. SePay cấp số tài khoản 10 chữ số, chép lại. Không chọn OCB, KienLongBank, MSB, BIDV vì bốn ngân hàng này bắt buộc dùng tài khoản ảo.
+3. **Tạo webhook.** Test mode → **Tích hợp Webhook** → **Thêm webhook**:
+   - **Cơ bản**: cách nhận sự kiện chọn **Nhận qua SePay CLI**, loại sự kiện **Tiền vào**, định dạng **JSON**, bật tự gửi lại khi máy chủ lỗi.
+   - **Tài khoản**: chọn **Tất cả tài khoản**. Không bật **Chỉ gửi khi có mã thanh toán**, để tiền ghi sai nội dung vẫn tới được danh sách của admin.
+   - **Bảo mật**: chọn **HMAC-SHA256**, bấm nút tạo khóa, chép **Secret Key**.
+   - Bấm **Thêm**. SePay hiện lệnh `sepay webhook listen --webhook ...`, chép mã webhook trong lệnh đó.
+4. **Điền cấu hình.** Trong file `.env` ở thư mục gốc (không commit, không gửi cho ai):
+
+   ```
+   VIETQR_BANK=MBBank
+   VIETQR_ACCOUNT_NUMBER=số tài khoản ở bước 2
+   VIETQR_ACCOUNT_NAME=TEN CHU TAI KHOAN VIET KHONG DAU
+   SEPAY_WEBHOOK_SECRET=Secret Key ở bước 3
+   ```
+
+   Trong file `web/.env.local` (chưa có thì tạo mới):
+
+   ```
+   VITE_VIETQR_SANDBOX_ENABLED=true
+   ```
+
+   Tắt rồi chạy lại cả backend và web. Lần đầu chạy, backend tự thêm bảng `vietqr_transfers`.
+5. **Nối SePay với máy mình.** Cài và đăng nhập một lần:
+
+   ```bat
+   npm install -g sepay-cli
+   sepay login
+   ```
+
+   Trình duyệt mở ra thì nhập mã đang hiện trong cửa sổ lệnh, bấm **Tiếp tục**. Sau đó chạy lệnh dưới, thay `MA_WEBHOOK` bằng mã ở bước 3, và để cửa sổ này mở suốt lúc dùng:
+
+   ```bat
+   sepay webhook listen --webhook MA_WEBHOOK --forward localhost:8080/api/payments/vietqr/ipn
+   ```
+6. **Thử một đơn.** Đặt đơn, chọn VietQR, để nguyên trang quét mã. Trong SePay mở Test mode → **Mô phỏng giao dịch**: chọn tài khoản thử, **Tiền vào**, gõ đúng số tiền và nội dung ghi trên trang, rồi gửi. Trang của khách tự chuyển sang "Đặt hàng thành công".
+
+Ở chế độ thử, ứng dụng ngân hàng thật quét mã sẽ báo không có tài khoản này. Lúc demo dùng **Mô phỏng giao dịch** thay cho việc quét.
+
+| Gặp | Xử lý |
+|---|---|
+| Trang Thanh toán không có lựa chọn VietQR | `web/.env.local` chưa có dòng ở bước 4, hoặc chưa chạy lại web |
+| "Hệ thống chưa cấu hình VietQR" | Thiếu một trong bốn dòng trong `.env`, hoặc chưa chạy lại backend |
+| Cửa sổ `webhook listen` hiện `401` | `SEPAY_WEBHOOK_SECRET` khác Secret Key của webhook |
+| Hiện `404` | Gõ sai đường dẫn sau `--forward` |
+| Hiện `not responding` | Backend chưa chạy |
+| Hiện `200` mà đơn vẫn chờ | Sai số tiền hoặc nội dung: xem tab **Chuyển khoản cần xử lý**. Tab đó không có gì thì số tài khoản trong `.env` khác tài khoản thử |
+
+**Nhận tiền thật** cần thêm: tài khoản ngân hàng thật đã nối với SePay, máy chủ có tên miền và HTTPS (webhook điền `https://<tên miền>/api/payments/vietqr/ipn`). Lệnh `sepay webhook listen` chỉ chạy ở chế độ thử. Không dùng VietinBank cá nhân, vì ngân hàng này bắt buộc nội dung có chữ `SEVQR`.
+Bản deploy (`deploy/v2`, `web/Dockerfile`) chưa truyền các biến này nên VietQR đang tắt ở đó. Khi bật thì thêm `https://vietqr.app` vào `img-src` của CSP.

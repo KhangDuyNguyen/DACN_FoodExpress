@@ -78,7 +78,7 @@ Authorization: Bearer <token>
 |---|---|
 | `/api/health`, `/api/auth/**`, Swagger, `/ws/**` | Mọi người (không cần token) |
 | `GET /api/restaurants/**`, `GET /api/cuisines` | Mọi người (không cần token) |
-| `/api/payments/*/return`, `/api/payments/*/ipn` | Mọi người (VNPay/MoMo gọi về) |
+| `/api/payments/*/return`, `/api/payments/*/ipn` | Mọi người (VNPay, MoMo, SePay gọi về) |
 | `/api/admin/**` | Chỉ `ADMIN` |
 | `/api/merchant/**` | Chỉ `MERCHANT` |
 | `/api/driver/**` | Chỉ `DRIVER` |
