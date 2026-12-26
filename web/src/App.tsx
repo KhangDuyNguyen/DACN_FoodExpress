@@ -26,6 +26,7 @@ const Register = lazy(() => import('./pages/customer/Register'))
 const RestaurantDetail = lazy(() => import('./pages/customer/RestaurantDetail'))
 const RestaurantList = lazy(() => import('./pages/customer/RestaurantList'))
 const PaymentReturn = lazy(() => import('./pages/customer/PaymentReturn'))
+const VietQrPayment = lazy(() => import('./pages/customer/VietQrPayment'))
 
 // Quản trị viên (Admin - Sầm Xuân Điệp)
 import MonitorRoute from './pages/admin/MonitorRoute'
@@ -73,6 +74,7 @@ export default function App() {
           <Route path="notifications" element={<NotificationsPage />} />
           <Route path="orders/:id" element={<OrderTracking />} />
           <Route path="orders/:id/success" element={<OrderSuccess />} />
+          <Route path="orders/:id/vietqr" element={<VietQrPayment />} />
           <Route path="payment/vnpay-return" element={<PaymentReturn gateway="vnpay" />} />
           <Route path="payment/momo-return" element={<PaymentReturn gateway="momo" />} />
           <Route path="profile" element={<Profile />} />

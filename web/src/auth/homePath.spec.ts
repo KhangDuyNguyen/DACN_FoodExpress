@@ -40,6 +40,7 @@ test('return only to authorized internal destinations', () => {
     assert.equal(loginDestination('CUSTOMER',path), '/')
   }
   assert.equal(loginDestination('CUSTOMER','/checkout?a=1'), '/checkout?a=1')
+  assert.equal(loginDestination('CUSTOMER','/orders/12/vietqr'), '/orders/12/vietqr')
   assert.equal(loginDestination('ADMIN','/admin/driver-monitoring'), '/admin/driver-monitoring')
   assert.equal(loginDestination('MERCHANT','/merchant/orders'), '/merchant/orders')
   assert.equal(loginDestination('MERCHANT','/checkout'), '/merchant')

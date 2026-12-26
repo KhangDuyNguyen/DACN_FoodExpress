@@ -1,6 +1,8 @@
 import { api } from './client'
+import type { OrderStatus } from './orders'
+import type { PageResponse } from './page'
 
-// Khop voi package payment o backend (VNPay tuan 5, MoMo tuan 7)
+// Khop voi package payment o backend (VNPay tuan 5, MoMo tuan 7, VietQR tuan 11)
 
 export interface PaymentReturnResult {
   orderId: number
@@ -21,4 +23,54 @@ export async function confirmVnPayReturn(search: string): Promise<PaymentReturnR
 export async function confirmMomoReturn(search: string): Promise<PaymentReturnResult> {
   const res = await api.get<PaymentReturnResult>(`/payments/momo/return${search}`)
   return res.data
+}
+
+// ── VietQR: khach chuyen khoan, SePay bao tien vao (docs/vietqr-sepay.md) ──
+
+export interface VietQrPayment {
+  orderId: number
+  orderCode: string
+  orderStatus: OrderStatus
+  cancelReason: string | null
+  amount: number
+  bank: string
+  accountNumber: string
+  accountName: string
+  content: string // noi dung chuyen khoan bat buoc
+  qrUrl: string
+  remainingSeconds: number // 0 = het gio chuyen khoan
+  heldAmount: number | null // tien da chuyen nhung khong khop don, chua duoc tra lai
+}
+
+export async function fetchVietQrPayment(orderId: number): Promise<VietQrPayment> {
+  const res = await api.get<VietQrPayment>(`/orders/${orderId}/vietqr`)
+  return res.data
+}
+
+// 1 khoan tien admin phai tu chuyen tra khach. Khong tim thay ma don thi cac truong order..., customer... la null
+export interface VietQrTransfer {
+  id: number
+  amount: number
+  content: string | null
+  referenceCode: string | null
+  transferredAt: string | null
+  reason: string
+  orderId: number | null
+  orderCode: string | null
+  customerName: string | null
+  customerPhone: string | null
+}
+
+export const VIETQR_TRANSFER_PAGE_SIZE = 20
+export const vietQrTransfersQueryKey = ['admin-vietqr-transfers']
+
+export async function fetchVietQrTransfers(page: number): Promise<PageResponse<VietQrTransfer>> {
+  const res = await api.get<PageResponse<VietQrTransfer>>('/admin/vietqr/transfers', {
+    params: { page, size: VIETQR_TRANSFER_PAGE_SIZE },
+  })
+  return res.data
+}
+
+export async function markVietQrTransferReturned(id: number): Promise<void> {
+  await api.post(`/admin/vietqr/transfers/${id}/returned`)
 }

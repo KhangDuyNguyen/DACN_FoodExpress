@@ -1,5 +1,5 @@
 import { api } from './client'
-import type { OrderDetail, OrderStatus } from './orders'
+import type { OrderDetail, OrderStatus, PaymentMethod } from './orders'
 import type { PageResponse } from './page'
 
 // Khop voi AdminOrderController o backend (package order, tuan 6)
@@ -12,7 +12,7 @@ export interface AdminOrderSummary {
   customerName: string
   customerPhone: string
   status: OrderStatus
-  paymentMethod: 'COD' | 'VNPAY' | 'MOMO'
+  paymentMethod: PaymentMethod
   totalAmount: number
   driverName: string | null
   createdAt: string
@@ -20,7 +20,7 @@ export interface AdminOrderSummary {
 
 export interface AdminOrderQuery {
   status?: OrderStatus
-  paymentMethod?: 'COD' | 'VNPAY' | 'MOMO'
+  paymentMethod?: PaymentMethod
   q?: string // dau ma don hoac dau SDT khach
   from?: string // yyyy-MM-dd, tinh ca ngay nay
   to?: string // yyyy-MM-dd, tinh ca ngay nay
