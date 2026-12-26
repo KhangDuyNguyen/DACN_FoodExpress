@@ -18,7 +18,7 @@ const ROLE_LABEL: Record<Role, string> = {
 const STATUS_TAG: Record<UserStatus, { color: string; label: string }> = {
   ACTIVE: { color: 'green', label: 'Hoạt động' },
   LOCKED: { color: 'red', label: 'Bị khóa' },
-  PENDING: { color: 'orange', label: 'Chờ duyệt' },
+  PENDING: { color: 'green', label: 'Chờ duyệt' },
   DELETED: { color: 'default', label: 'Đã xóa' },
 }
 

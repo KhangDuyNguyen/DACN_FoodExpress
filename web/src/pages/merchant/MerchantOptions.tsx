@@ -12,8 +12,8 @@ type Edit = { kind: 'group'; group?: OptionGroupDTO } |
   { kind: 'option'; group: OptionGroupDTO; option?: OptionDTO }
 
 const input = 'mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2'
-const primary = 'rounded-lg bg-orange-600 px-4 py-2 font-medium text-white disabled:opacity-50'
-const button = 'py-2 text-sm font-medium text-orange-700 hover:underline'
+const primary = 'rounded-lg bg-green-600 px-4 py-2 font-medium text-white disabled:opacity-50'
+const button = 'py-2 text-sm font-medium text-green-700 hover:underline'
 
 export default function MerchantOptions({ rid, item, close }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)

@@ -90,7 +90,7 @@ fun CustomerPromoCarousel(
     }) {
         HorizontalPager(pager, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))) { page ->
             val slide = slides[page % slides.size]
-            Box(Modifier.fillMaxWidth().background(Color(0xFFFFF5E8)), contentAlignment = Alignment.CenterStart) {
+            Box(Modifier.fillMaxWidth().background(Color(0xFFF0FDF4)), contentAlignment = Alignment.CenterStart) {
                 Spacer(Modifier.fillMaxWidth().aspectRatio(2f))
                 Image(painterResource(slide.art), null, Modifier.matchParentSize(),
                     alignment = Alignment.CenterEnd, contentScale = ContentScale.Fit)
@@ -117,7 +117,7 @@ fun CustomerPromoCarousel(
                         modifier = Modifier.semantics { contentDescription = "${i+1} / 4 · ${slide.title}" +
                             if (i != current || reduced) "" else if (paused) " · Tiếp tục chuyển banner" else " · Tạm dừng chuyển banner" }) {
                         Box(Modifier.size(if (i == current) 22.dp else 8.dp, 8.dp)
-                            .background(if (i == current) Color(0xFFEA5400) else Color(0xFFD6D9DD), CircleShape))
+                            .background(if (i == current) Color(0xFF16A34A) else Color(0xFFD6D9DD), CircleShape))
                     }
                 }
             }

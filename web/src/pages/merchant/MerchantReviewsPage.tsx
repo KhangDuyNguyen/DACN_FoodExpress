@@ -52,7 +52,7 @@ function ReplyModal({
             <p className="text-4xl">✅</p>
             <p className="font-semibold text-gray-800">Đã gửi phản hồi!</p>
             <button onClick={onClose}
-              className="rounded-lg bg-orange-500 px-6 py-2 text-sm font-medium text-white hover:bg-orange-600">
+              className="rounded-lg bg-green-500 px-6 py-2 text-sm font-medium text-white hover:bg-green-600">
               Đóng
             </button>
           </div>
@@ -64,7 +64,7 @@ function ReplyModal({
               rows={4}
               maxLength={1000}
               placeholder="Nhập phản hồi của bạn..."
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-orange-400"
+              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-green-400"
             />
             {replyMut.isError && (
               <p className="text-sm text-red-500">Có lỗi xảy ra. Vui lòng thử lại.</p>
@@ -73,7 +73,7 @@ function ReplyModal({
               <button
                 onClick={() => replyMut.mutate()}
                 disabled={!content.trim() || replyMut.isPending}
-                className="flex-1 rounded-lg bg-orange-500 py-2.5 text-sm font-semibold text-white hover:bg-orange-600 disabled:opacity-50"
+                className="flex-1 rounded-lg bg-green-500 py-2.5 text-sm font-semibold text-white hover:bg-green-600 disabled:opacity-50"
               >
                 {replyMut.isPending ? 'Đang gửi...' : 'Gửi phản hồi'}
               </button>
@@ -109,7 +109,7 @@ export default function MerchantReviewsPage() {
         <p className="text-4xl">🏪</p>
         <p className="font-medium">Chưa chọn chi nhánh</p>
         <button onClick={() => navigate('/merchant/branch')}
-          className="rounded-lg bg-orange-500 px-5 py-2 text-sm font-medium text-white hover:bg-orange-600">
+          className="rounded-lg bg-green-500 px-5 py-2 text-sm font-medium text-white hover:bg-green-600">
           Chọn chi nhánh
         </button>
       </div>
@@ -146,7 +146,7 @@ export default function MerchantReviewsPage() {
           {[
             { label: 'Rating trung bình', value: `⭐ ${avgRating}`, color: 'text-yellow-600' },
             { label: 'Đã trả lời', value: `✅ ${replied}`, color: 'text-green-600' },
-            { label: 'Chưa trả lời', value: `💬 ${unReplied}`, color: 'text-orange-600' },
+            { label: 'Chưa trả lời', value: `💬 ${unReplied}`, color: 'text-green-600' },
           ].map((s) => (
             <div key={s.label} className="rounded-xl border border-gray-200 bg-white p-4 text-center shadow-sm">
               <p className={`text-2xl font-bold ${s.color}`}>{s.value}</p>
@@ -185,7 +185,7 @@ export default function MerchantReviewsPage() {
             <div className="flex items-start justify-between gap-3">
               <div className="flex-1">
                 <div className="flex items-center gap-2">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-full bg-orange-100 text-sm font-bold text-orange-600">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-full bg-green-100 text-sm font-bold text-green-600">
                     {r.customerName?.charAt(0) ?? '?'}
                   </div>
                   <div>
@@ -212,7 +212,7 @@ export default function MerchantReviewsPage() {
               {!r.reply && (
                 <button
                   onClick={() => setReplyTarget(r)}
-                  className="flex-shrink-0 rounded-lg border border-orange-400 bg-orange-50 px-3 py-1.5 text-xs font-medium text-orange-600 hover:bg-orange-100 transition"
+                  className="flex-shrink-0 rounded-lg border border-green-400 bg-green-50 px-3 py-1.5 text-xs font-medium text-green-600 hover:bg-green-100 transition"
                 >
                   💬 Trả lời
                 </button>
@@ -221,7 +221,7 @@ export default function MerchantReviewsPage() {
 
             {/* Phản hồi đã có */}
             {r.reply && (
-              <div className="mt-3 rounded-lg bg-gray-50 p-3 text-sm border-l-4 border-orange-300">
+              <div className="mt-3 rounded-lg bg-gray-50 p-3 text-sm border-l-4 border-green-300">
                 <p className="font-medium text-gray-700">💬 Phản hồi từ quán:</p>
                 <p className="mt-1 text-gray-600">{r.reply.content}</p>
                 <p className="mt-1 text-xs text-gray-400">

@@ -22,7 +22,7 @@ export default function RestaurantSettings() {
         <p className="text-4xl">🏪</p>
         <p className="font-medium">Chưa chọn chi nhánh</p>
         <button onClick={() => navigate('/merchant/branch')}
-          className="rounded-lg bg-orange-500 px-5 py-2 text-sm font-medium text-white hover:bg-orange-600">
+          className="rounded-lg bg-green-500 px-5 py-2 text-sm font-medium text-white hover:bg-green-600">
           Chọn chi nhánh
         </button>
       </div>
@@ -170,7 +170,7 @@ function RestaurantSettingsForm({ branch }: { branch: MerchantRestaurantDTO }) {
               <input
                 value={(info as Record<string, string | number>)[key] as string}
                 onChange={e => setInfo(i => ({ ...i, [key]: e.target.value }))}
-                className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-orange-400"
+                className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-green-400"
               />
             </div>
           ))}
@@ -178,22 +178,22 @@ function RestaurantSettingsForm({ branch }: { branch: MerchantRestaurantDTO }) {
             <label className="mb-1 block text-xs font-medium text-gray-600">Đặt hàng tối thiểu (₫)</label>
             <input type="number" min={0} value={info.minOrderAmount}
               onChange={e => setInfo(i => ({ ...i, minOrderAmount: Number(e.target.value) }))}
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-orange-400" />
+              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-green-400" />
           </div>
           <div>
             <label className="mb-1 block text-xs font-medium text-gray-600">Thời gian chuẩn bị (phút)</label>
             <input type="number" min={0} value={info.prepTimeMinutes}
               onChange={e => setInfo(i => ({ ...i, prepTimeMinutes: Number(e.target.value) }))}
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-orange-400" />
+              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-green-400" />
           </div>
           <div className="sm:col-span-2">
             <label className="mb-1 block text-xs font-medium text-gray-600">Mô tả</label>
             <textarea value={info.description} onChange={e => setInfo(i => ({ ...i, description: e.target.value }))}
-              rows={3} className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-orange-400" />
+              rows={3} className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-green-400" />
           </div>
         </div>
         <button onClick={() => infoMut.mutate()} disabled={infoMut.isPending || !info.name.trim()}
-          className="mt-4 rounded-lg bg-orange-500 px-5 py-2 text-sm font-medium text-white hover:bg-orange-600 disabled:opacity-50">
+          className="mt-4 rounded-lg bg-green-500 px-5 py-2 text-sm font-medium text-white hover:bg-green-600 disabled:opacity-50">
           {infoMut.isPending ? 'Đang lưu...' : 'Lưu thông tin'}
         </button>
       </div>
@@ -206,15 +206,15 @@ function RestaurantSettingsForm({ branch }: { branch: MerchantRestaurantDTO }) {
             <div key={h.dayOfWeek} className="flex items-center gap-4">
               <span className="w-20 text-sm font-medium text-gray-600">{DAY_NAMES[h.dayOfWeek]}</span>
               <input type="time" value={h.openTime} onChange={e => setHour(h.dayOfWeek, 'openTime', e.target.value)}
-                className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm outline-none focus:border-orange-400" />
+                className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm outline-none focus:border-green-400" />
               <span className="text-gray-400">–</span>
               <input type="time" value={h.closeTime} onChange={e => setHour(h.dayOfWeek, 'closeTime', e.target.value)}
-                className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm outline-none focus:border-orange-400" />
+                className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm outline-none focus:border-green-400" />
             </div>
           ))}
         </div>
         <button onClick={() => hoursMut.mutate()} disabled={hoursMut.isPending}
-          className="mt-4 rounded-lg bg-orange-500 px-5 py-2 text-sm font-medium text-white hover:bg-orange-600 disabled:opacity-50">
+          className="mt-4 rounded-lg bg-green-500 px-5 py-2 text-sm font-medium text-white hover:bg-green-600 disabled:opacity-50">
           {hoursMut.isPending ? 'Đang lưu...' : 'Lưu giờ mở cửa'}
         </button>
       </div>

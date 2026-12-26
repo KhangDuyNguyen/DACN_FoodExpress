@@ -32,7 +32,7 @@ export default function Cart() {
       <div className="py-16 text-center text-gray-500">
         <p className="text-4xl">🛒</p>
         <p className="mt-2 font-medium">Giỏ hàng trống</p>
-        <Link to="/restaurants" className="mt-4 inline-block text-orange-600 hover:underline">
+        <Link to="/restaurants" className="mt-4 inline-block text-green-600 hover:underline">
           Chọn quán để đặt món
         </Link>
       </div>
@@ -48,7 +48,7 @@ export default function Cart() {
       <h1 className="text-2xl font-bold text-gray-900">Giỏ hàng</h1>
       <p className="mt-1 text-sm text-gray-500">
         Món của quán{' '}
-        <Link to={`/restaurants/${cart.restaurantId}`} className="font-medium text-orange-600 hover:underline">
+        <Link to={`/restaurants/${cart.restaurantId}`} className="font-medium text-green-600 hover:underline">
           {cart.restaurantName}
         </Link>
       </p>
@@ -118,14 +118,14 @@ export default function Cart() {
         </div>
         <p className="mt-1 text-xs text-gray-500">Phí giao hàng tính ở bước thanh toán, theo địa chỉ giao.</p>
         {missing > 0 && (
-          <p className="mt-2 text-sm text-orange-700">
+          <p className="mt-2 text-sm text-green-700">
             Đơn tối thiểu của quán là {vnd(cart.minOrderAmount)}, còn thiếu {vnd(missing)}.
           </p>
         )}
         <button
           onClick={() => navigate('/checkout')}
           disabled={!canCheckout}
-          className="mt-4 w-full rounded-lg bg-orange-600 py-2 font-medium text-white hover:bg-orange-700 disabled:cursor-not-allowed disabled:opacity-50"
+          className="mt-4 w-full rounded-lg bg-green-600 py-2 font-medium text-white hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50"
         >
           Thanh toán
         </button>

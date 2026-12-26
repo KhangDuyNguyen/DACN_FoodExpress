@@ -74,9 +74,9 @@ internal object TrackingColors {
     val Ink = Color(0xFF21252A)
     val Secondary = Color(0xFF57616D)
     val Border = Color(0xFFDFE3E7)
-    val Accent = Color(0xFFFF6B35)
-    val OrangeText = Color(0xFFA73510)
-    val OrangeSurface = Color(0xFFFFEFE5)
+    val Accent = Color(0xFF16A34A)
+    val OrangeText = Color(0xFF15803D)
+    val OrangeSurface = Color(0xFFF0FDF4)
     val Blue = Color(0xFF135EB5)
     val BlueSurface = Color(0xFFE3F1FD)
     val Green = Color(0xFF106348)
@@ -248,10 +248,10 @@ internal fun OrderTrackingScreen(
 @Composable
 private fun OrderHeader(order: OrderTrackingContent.Order?) {
     val shape = RoundedCornerShape(16.dp)
-    Surface(shape = shape, color = Color.White, border = BorderStroke(1.dp, Color(0xFFF2DFD3))) {
+    Surface(shape = shape, color = Color.White, border = BorderStroke(1.dp, Color(0xFFBBF7D0))) {
         Column(
             modifier = Modifier.fillMaxWidth()
-                .background(Brush.horizontalGradient(listOf(Color(0xFFFFF3EB), Color.White)))
+                .background(Brush.horizontalGradient(listOf(Color(0xFFF0FDF4), Color.White)))
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -444,7 +444,7 @@ private fun PrivateOrderMessage(
                         containerColor = TrackingColors.OrangeSurface,
                         contentColor = TrackingColors.OrangeText,
                     ),
-                    border = BorderStroke(1.dp, Color(0xFFFFCEB9)),
+                    border = BorderStroke(1.dp, Color(0xFF86EFAC)),
                     shape = RoundedCornerShape(12.dp),
                 ) { Text(action, fontWeight = FontWeight.Bold) }
             }

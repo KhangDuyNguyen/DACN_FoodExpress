@@ -134,7 +134,7 @@ export const MerchantTopDishesPage: React.FC = () => {
       render: (_, __, index) => {
         if (index === 0) return <Tag color="gold"><TrophyOutlined /> #1</Tag>
         if (index === 1) return <Tag color="cyan"><TrophyOutlined /> #2</Tag>
-        if (index === 2) return <Tag color="orange"><TrophyOutlined /> #3</Tag>
+        if (index === 2) return <Tag color="green"><TrophyOutlined /> #3</Tag>
         return <Text type="secondary">#{index + 1}</Text>
       },
     },

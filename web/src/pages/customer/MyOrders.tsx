@@ -110,7 +110,7 @@ function ReviewModal({
             <p className="text-4xl">🎉</p>
             <p className="font-semibold text-gray-800">Cảm ơn bạn đã đánh giá!</p>
             <button onClick={onClose}
-              className="rounded-lg bg-orange-500 px-6 py-2 text-sm font-medium text-white hover:bg-orange-600">
+              className="rounded-lg bg-green-500 px-6 py-2 text-sm font-medium text-white hover:bg-green-600">
               Đóng
             </button>
           </div>
@@ -127,7 +127,7 @@ function ReviewModal({
                 rows={3}
                 maxLength={2000}
                 placeholder="Chia sẻ trải nghiệm của bạn..."
-                className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-orange-400"
+                className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-green-400"
               />
             </div>
             {createMut.isError && (
@@ -141,7 +141,7 @@ function ReviewModal({
                   comment: comment.trim() || undefined,
                 })}
                 disabled={createMut.isPending}
-                className="flex-1 rounded-lg bg-orange-500 py-2.5 text-sm font-semibold text-white hover:bg-orange-600 disabled:opacity-50"
+                className="flex-1 rounded-lg bg-green-500 py-2.5 text-sm font-semibold text-white hover:bg-green-600 disabled:opacity-50"
               >
                 {createMut.isPending ? 'Đang gửi...' : 'Gửi đánh giá'}
               </button>
@@ -193,8 +193,8 @@ export default function MyOrders() {
             onClick={() => changeStatus(f.value)}
             className={`rounded-full border px-4 py-1.5 text-sm font-medium transition ${
               status === f.value
-                ? 'border-orange-500 bg-orange-500 text-white'
-                : 'border-gray-300 bg-white text-gray-700 hover:border-orange-400'
+                ? 'border-green-500 bg-green-500 text-white'
+                : 'border-gray-300 bg-white text-gray-700 hover:border-green-400'
             }`}
           >
             {f.label}
@@ -209,7 +209,7 @@ export default function MyOrders() {
           <div className="py-12 text-center text-gray-500">
             <p className="text-4xl">🧾</p>
             <p className="mt-2">Chưa có đơn hàng nào</p>
-            <Link to="/restaurants" className="mt-3 inline-block text-orange-600 hover:underline">
+            <Link to="/restaurants" className="mt-3 inline-block text-green-600 hover:underline">
               Đặt món ngay
             </Link>
           </div>
@@ -241,7 +241,7 @@ export default function MyOrders() {
                   <div className="mt-3 border-t border-gray-100 pt-3">
                     <button
                       onClick={() => setReviewingOrder({ id: o.id, restaurantName: o.restaurantName })}
-                      className="rounded-lg border border-orange-400 bg-orange-50 px-4 py-1.5 text-sm font-medium text-orange-600 hover:bg-orange-100 transition"
+                      className="rounded-lg border border-green-400 bg-green-50 px-4 py-1.5 text-sm font-medium text-green-600 hover:bg-green-100 transition"
                     >
                       ⭐ Đánh giá
                     </button>

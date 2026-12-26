@@ -43,7 +43,7 @@ export default function Login() {
           <label className="block text-sm font-medium text-gray-700">Số điện thoại hoặc email</label>
           <input
             {...register('identifier')}
-            className="mt-1 w-full rounded border px-3 py-2 focus:border-orange-500 focus:outline-none"
+            className="mt-1 w-full rounded border px-3 py-2 focus:border-green-500 focus:outline-none"
             autoComplete="username"
           />
           {errors.identifier && <p className="mt-1 text-sm text-red-600">{errors.identifier.message}</p>}
@@ -54,7 +54,7 @@ export default function Login() {
           <input
             type="password"
             {...register('password')}
-            className="mt-1 w-full rounded border px-3 py-2 focus:border-orange-500 focus:outline-none"
+            className="mt-1 w-full rounded border px-3 py-2 focus:border-green-500 focus:outline-none"
             autoComplete="current-password"
           />
           {errors.password && <p className="mt-1 text-sm text-red-600">{errors.password.message}</p>}
@@ -67,7 +67,7 @@ export default function Login() {
         <button
           type="submit"
           disabled={mutation.isPending}
-          className="w-full rounded bg-orange-600 py-2 font-medium text-white hover:bg-orange-700 disabled:opacity-60"
+          className="w-full rounded bg-green-600 py-2 font-medium text-white hover:bg-green-700 disabled:opacity-60"
         >
           {mutation.isPending ? 'Đang đăng nhập...' : 'Đăng nhập'}
         </button>
@@ -75,7 +75,7 @@ export default function Login() {
 
       <p className="mt-4 text-center text-sm text-gray-600">
         Chưa có tài khoản?{' '}
-        <Link to="/register" className="text-orange-600 hover:underline">
+        <Link to="/register" className="text-green-600 hover:underline">
           Đăng ký
         </Link>
       </p>

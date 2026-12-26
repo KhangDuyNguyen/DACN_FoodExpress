@@ -218,7 +218,7 @@ export const MerchantRevenuePage: React.FC = () => {
         const rank = index + 1
         if (rank === 1) return <Tag color="gold" style={{ fontWeight: 600 }}>🥇 #1</Tag>
         if (rank === 2) return <Tag color="cyan" style={{ fontWeight: 600 }}>🥈 #2</Tag>
-        if (rank === 3) return <Tag color="orange" style={{ fontWeight: 600 }}>🥉 #3</Tag>
+        if (rank === 3) return <Tag color="green" style={{ fontWeight: 600 }}>🥉 #3</Tag>
         return <Text strong style={{ color: '#8c8c8c' }}>#{rank}</Text>
       },
     },
@@ -227,7 +227,7 @@ export const MerchantRevenuePage: React.FC = () => {
       key: 'itemName',
       render: (_, record) => (
         <Space size={6}>
-          <FireOutlined style={{ color: '#ea580c' }} />
+          <FireOutlined style={{ color: '#16a34a' }} />
           <Text strong>{record.itemName || record.name}</Text>
         </Space>
       ),
@@ -329,7 +329,7 @@ export const MerchantRevenuePage: React.FC = () => {
             <Space wrap style={{ width: '100%', justifyContent: 'flex-end' }}>
               {/* Chọn chi nhánh */}
               <Space>
-                <ShopOutlined style={{ color: '#ea580c', fontSize: 16 }} />
+                <ShopOutlined style={{ color: '#16a34a', fontSize: 16 }} />
                 <Select
                   style={{ width: 'clamp(128px, calc(100vw - 240px), 220px)', maxWidth: '100%', minWidth: 0 }}
                   value={selectedBranch?.id}
@@ -457,7 +457,7 @@ export const MerchantRevenuePage: React.FC = () => {
               style={{
                 borderRadius: 12,
                 boxShadow: '0 1px 4px rgba(0,0,0,0.06)',
-                borderTop: '4px solid #ea580c',
+                borderTop: '4px solid #16a34a',
               }}
             >
               <Statistic
@@ -465,11 +465,11 @@ export const MerchantRevenuePage: React.FC = () => {
                 value={totalOrders}
                 loading={loadingRevenue}
                 formatter={(val) => (
-                  <span style={{ color: '#ea580c', fontWeight: 700 }}>
+                  <span style={{ color: '#16a34a', fontWeight: 700 }}>
                     {Number(val).toLocaleString('vi-VN')} đơn
                   </span>
                 )}
-                prefix={<ShoppingOutlined style={{ color: '#ea580c', marginRight: 8 }} />}
+                prefix={<ShoppingOutlined style={{ color: '#16a34a', marginRight: 8 }} />}
               />
               <div style={{ marginTop: 8 }}>
                 <Text type="secondary" style={{ fontSize: 12 }}>
@@ -567,8 +567,8 @@ export const MerchantRevenuePage: React.FC = () => {
                         <stop offset="95%" stopColor="#16a34a" stopOpacity={0.05} />
                       </linearGradient>
                       <linearGradient id="orderColor" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#ea580c" stopOpacity={0.7} />
-                        <stop offset="95%" stopColor="#ea580c" stopOpacity={0.05} />
+                        <stop offset="5%" stopColor="#16a34a" stopOpacity={0.7} />
+                        <stop offset="95%" stopColor="#16a34a" stopOpacity={0.05} />
                       </linearGradient>
                     </defs>
                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f0f0f0" />
@@ -588,7 +588,7 @@ export const MerchantRevenuePage: React.FC = () => {
                       yAxisId="right"
                       orientation="right"
                       tickFormatter={(val) => `${val}`}
-                      tick={{ fill: '#ea580c', fontSize: 12 }}
+                      tick={{ fill: '#16a34a', fontSize: 12 }}
                       width={40}
                     />
                     <RechartsTooltip
@@ -634,7 +634,7 @@ export const MerchantRevenuePage: React.FC = () => {
                       type="monotone"
                       dataKey="orderCount"
                       name="Số đơn"
-                      stroke="#ea580c"
+                      stroke="#16a34a"
                       strokeWidth={2}
                       fillOpacity={1}
                       fill="url(#orderColor)"
@@ -662,7 +662,7 @@ export const MerchantRevenuePage: React.FC = () => {
                       yAxisId="right"
                       orientation="right"
                       tickFormatter={(val) => `${val}`}
-                      tick={{ fill: '#ea580c', fontSize: 12 }}
+                      tick={{ fill: '#16a34a', fontSize: 12 }}
                       width={40}
                     />
                     <RechartsTooltip
@@ -704,7 +704,7 @@ export const MerchantRevenuePage: React.FC = () => {
                       yAxisId="right"
                       dataKey="orderCount"
                       name="Số đơn"
-                      fill="#ea580c"
+                      fill="#16a34a"
                       radius={[4, 4, 0, 0]}
                     />
                   </BarChart>
@@ -836,7 +836,7 @@ export const MerchantRevenuePage: React.FC = () => {
                       title="Tổng đơn ước tính 7 ngày"
                       value={forecastTotalOrders}
                       suffix="đơn"
-                      valueStyle={{ color: '#ea580c', fontWeight: 700 }}
+                      valueStyle={{ color: '#16a34a', fontWeight: 700 }}
                     />
                   </Card>
                 </Col>
@@ -936,7 +936,7 @@ export const MerchantRevenuePage: React.FC = () => {
           title={
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
               <Space>
-                <FireOutlined style={{ color: '#ea580c', fontSize: 18 }} />
+                <FireOutlined style={{ color: '#16a34a', fontSize: 18 }} />
                 <Title level={5} style={{ margin: 0 }}>
                   Top 10 Món Ăn Bán Chạy Nhất
                 </Title>

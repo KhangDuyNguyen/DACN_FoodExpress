@@ -31,7 +31,7 @@ function ComboCard({ combo, saving, adding, onAdd }: { combo: ComboDTO; saving: 
   return (
     <div
       className={`flex gap-3 rounded-xl border p-3 ${
-        combo.isAvailable ? 'border-orange-200 bg-orange-50/40' : 'border-gray-100 bg-gray-50 opacity-60'
+        combo.isAvailable ? 'border-green-200 bg-green-50/40' : 'border-gray-100 bg-gray-50 opacity-60'
       }`}
     >
       <div className="size-16 min-[360px]:size-20 flex-shrink-0 overflow-hidden rounded-lg bg-white">
@@ -58,11 +58,11 @@ function ComboCard({ combo, saving, adding, onAdd }: { combo: ComboDTO; saving: 
           )}
         </div>
         <div className="mt-2 flex flex-wrap gap-1 items-center justify-between">
-          <span className="font-semibold text-orange-600">{combo.price.toLocaleString('vi-VN')}đ</span>
+          <span className="font-semibold text-green-600">{combo.price.toLocaleString('vi-VN')}đ</span>
           <button
             onClick={onAdd}
             disabled={!combo.isAvailable || adding}
-            className="rounded-full bg-orange-500 px-3 py-1 text-sm font-medium text-white hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-40"
+            className="rounded-full bg-green-500 px-3 py-1 text-sm font-medium text-white hover:bg-green-600 disabled:cursor-not-allowed disabled:opacity-40"
           >
             + Thêm
           </button>

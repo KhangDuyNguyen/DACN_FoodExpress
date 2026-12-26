@@ -34,7 +34,7 @@ const schema = z.object({
 
 type FormValues = z.infer<typeof schema>
 
-const fieldClass = 'mt-1 w-full rounded border px-3 py-2 focus:border-orange-500 focus:outline-none'
+const fieldClass = 'mt-1 w-full rounded border px-3 py-2 focus:border-green-500 focus:outline-none'
 
 function readDraft(owner: number | undefined) {
   try {
@@ -283,7 +283,7 @@ export default function Addresses() {
       <div className="flex items-center justify-between gap-2">
         <h1 className="text-2xl font-bold text-gray-900">Sổ địa chỉ</h1>
         {editing === null && (
-          <button onClick={openNew} className="rounded-lg bg-orange-600 px-4 py-2 text-sm font-medium text-white hover:bg-orange-700">
+          <button onClick={openNew} className="rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700">
             + Thêm địa chỉ
           </button>
         )}
@@ -303,7 +303,7 @@ export default function Addresses() {
                 <p className="font-medium text-gray-900">
                   {a.label ?? 'Địa chỉ'}
                   {a.isDefault && (
-                    <span className="ml-2 rounded-full bg-orange-100 px-2 py-0.5 text-xs font-semibold text-orange-700">Mặc định</span>
+                    <span className="ml-2 rounded-full bg-green-100 px-2 py-0.5 text-xs font-semibold text-green-700">Mặc định</span>
                   )}
                 </p>
                 <p className="text-sm text-gray-600">
@@ -312,7 +312,7 @@ export default function Addresses() {
                 <p className="text-sm text-gray-500">{a.addressLine}</p>
               </div>
               <div className="flex flex-shrink-0 flex-col items-end gap-1 text-sm">
-                <button onClick={() => openEdit(a)} className="text-orange-600 hover:underline">
+                <button onClick={() => openEdit(a)} className="text-green-600 hover:underline">
                   Sửa
                 </button>
                 {!a.isDefault && (
@@ -360,13 +360,13 @@ export default function Addresses() {
                   }
                 }} className={fieldClass} autoComplete="street-address" placeholder="Số nhà, đường, phường" />
               <button type="button" disabled={locating || resolving} onClick={() => search(getValues('addressLine'))}
-                className="mt-2 rounded-lg border border-orange-500 px-3 py-2 text-sm font-medium text-orange-700 disabled:opacity-50">Tìm trên bản đồ</button>
+                className="mt-2 rounded-lg border border-green-500 px-3 py-2 text-sm font-medium text-green-700 disabled:opacity-50">Tìm trên bản đồ</button>
               <p id="address-lookup-hint" role="status" className="mt-2 text-sm text-gray-600">
                 {hint || 'Nhập địa chỉ rồi bấm Tìm trên bản đồ, hoặc chọn vị trí bên dưới.'}
               </p>
               {hits.length > 0 && <ul className="divide-y rounded-lg border">
                 {hits.map(hit => <li key={hit.refId}><button type="button" onClick={() => void selectPlace(hit)}
-                  className="block w-full p-3 text-left hover:bg-orange-50 focus:bg-orange-50">
+                  className="block w-full p-3 text-left hover:bg-green-50 focus:bg-green-50">
                   <strong>{hit.name}</strong><span className="block text-sm text-gray-600">{hit.addressLine}</span>
                 </button></li>)}
               </ul>}
@@ -405,7 +405,7 @@ export default function Addresses() {
             <button
               type="submit"
               disabled={saveMutation.isPending || locating || resolving}
-              className="rounded-lg bg-orange-600 px-4 py-2 text-sm font-medium text-white hover:bg-orange-700 disabled:opacity-50"
+              className="rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50"
             >
               {saveMutation.isPending ? 'Đang lưu...' : 'Lưu địa chỉ'}
             </button>

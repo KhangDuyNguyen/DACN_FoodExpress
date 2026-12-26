@@ -42,7 +42,7 @@ export const PlaceholderPage: React.FC<PlaceholderPageProps> = ({
                 {title}
               </Title>
               <Space>
-                <Tag color="orange">{badgeText}</Tag>
+                <Tag color="green">{badgeText}</Tag>
                 <Tag color="blue">{targetWeek}</Tag>
                 <Tag color="cyan">Phụ trách: {assignee}</Tag>
               </Space>

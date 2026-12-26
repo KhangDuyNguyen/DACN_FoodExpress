@@ -63,7 +63,7 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
     return (
       <div className="py-16 text-center text-gray-600" role="alert">
         <p>Phiên đăng nhập đã thay đổi. Tải lại trang để tiếp tục.</p>
-        <button type="button" className="mt-3 text-orange-700 underline" onClick={() => window.location.reload()}>
+        <button type="button" className="mt-3 text-green-700 underline" onClick={() => window.location.reload()}>
           Tải lại trang
         </button>
       </div>

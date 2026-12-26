@@ -43,7 +43,7 @@ export default function PaymentReturn({ gateway }: { gateway: Gateway }) {
     return (
       <div className="py-16 text-center text-gray-500">
         <p>Không có kết quả thanh toán.</p>
-        <Link to="/orders" className="mt-3 inline-block text-orange-600 hover:underline">
+        <Link to="/orders" className="mt-3 inline-block text-green-600 hover:underline">
           ← Đơn hàng của tôi
         </Link>
       </div>
@@ -56,7 +56,7 @@ export default function PaymentReturn({ gateway }: { gateway: Gateway }) {
         <p className="text-5xl">⚠️</p>
         <h1 className="mt-3 text-xl font-bold text-gray-900">Không xác nhận được kết quả thanh toán</h1>
         <p className="mt-2 text-sm text-gray-600">{getApiError(result.error).message}</p>
-        <Link to="/orders" className="mt-6 inline-block text-orange-600 hover:underline">
+        <Link to="/orders" className="mt-6 inline-block text-green-600 hover:underline">
           ← Đơn hàng của tôi
         </Link>
       </div>
@@ -79,7 +79,7 @@ export default function PaymentReturn({ gateway }: { gateway: Gateway }) {
       <div className="mt-6 flex justify-center gap-3">
         <Link
           to={`/orders/${data.orderId}`}
-          className="rounded-lg bg-orange-600 px-5 py-2 font-medium text-white hover:bg-orange-700"
+          className="rounded-lg bg-green-600 px-5 py-2 font-medium text-white hover:bg-green-700"
         >
           Xem đơn
         </Link>

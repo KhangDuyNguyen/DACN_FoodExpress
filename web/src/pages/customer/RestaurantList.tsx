@@ -108,7 +108,7 @@ export default function RestaurantList() {
           {userLocation && !isError && <span role="status" className="text-sm">
             {isFetching ? 'Đang sắp xếp gần bạn…' : totalItems > 0 ? 'Đã sắp xếp theo khoảng cách đường chim bay' : null}
           </span>}
-          {filtered && <button className="ml-auto text-sm font-semibold text-orange-700" onClick={() => {
+          {filtered && <button className="ml-auto text-sm font-semibold text-green-700" onClick={() => {
             setKeyword(''); setSearch(''); changeCuisine(undefined); handleClearLocation()
           }}>Xem tất cả quán →</button>}
         </div>

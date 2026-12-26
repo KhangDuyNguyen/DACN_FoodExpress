@@ -21,7 +21,7 @@ export default function OrderSuccess() {
           <p>Giao đến: {order.deliveryAddress}</p>
           <p>
             Tổng tiền:{' '}
-            <span className="font-semibold text-orange-600">{order.totalAmount.toLocaleString('vi-VN')}đ</span>{' '}
+            <span className="font-semibold text-green-600">{order.totalAmount.toLocaleString('vi-VN')}đ</span>{' '}
             (thanh toán khi nhận hàng)
           </p>
           <p className="pt-2">Đơn đang chờ quán xác nhận.</p>
@@ -33,7 +33,7 @@ export default function OrderSuccess() {
       <div className="mt-6 flex justify-center gap-3">
         <Link
           to={`/orders/${id}`}
-          className="rounded-lg bg-orange-600 px-5 py-2 font-medium text-white hover:bg-orange-700"
+          className="rounded-lg bg-green-600 px-5 py-2 font-medium text-white hover:bg-green-700"
         >
           Theo dõi đơn
         </Link>

@@ -83,7 +83,7 @@ export default function RestaurantDetail() {
     <div className="flex flex-col items-center py-20 text-gray-500">
       <p className="text-4xl">😕</p>
       <p className="mt-2 font-medium">Không tìm thấy quán</p>
-      <Link to="/restaurants" className="mt-4 text-orange-500 hover:underline">← Quay lại danh sách</Link>
+      <Link to="/restaurants" className="mt-4 text-green-500 hover:underline">← Quay lại danh sách</Link>
     </div>
   )
 
@@ -105,7 +105,7 @@ export default function RestaurantDetail() {
     <div className={isOpen ? "mx-auto max-w-4xl" : "fe-closed mx-auto max-w-4xl"}>
 
       {/* Back */}
-      <Link to="/restaurants" className="mb-4 inline-flex items-center gap-1 text-sm text-gray-500 hover:text-orange-500">
+      <Link to="/restaurants" className="mb-4 inline-flex items-center gap-1 text-sm text-gray-500 hover:text-green-500">
         ← Quay lại
       </Link>
 
@@ -139,7 +139,7 @@ export default function RestaurantDetail() {
           {/* Cuisine tags */}
           <div className="mt-1 flex flex-wrap gap-1">
             {restaurant.cuisines.map(c => (
-              <span key={c.id} className="rounded-full bg-orange-50 px-2 py-0.5 text-xs text-orange-600">{c.name}</span>
+              <span key={c.id} className="rounded-full bg-green-50 px-2 py-0.5 text-xs text-green-600">{c.name}</span>
             ))}
           </div>
 
@@ -185,7 +185,7 @@ export default function RestaurantDetail() {
           <ul className="space-y-2 text-sm">
             {restaurant.otherBranches.map(b => (
               <li key={b.id}>
-                <Link to={`/restaurants/${b.id}`} className="font-medium text-orange-600 hover:underline">
+                <Link to={`/restaurants/${b.id}`} className="font-medium text-green-600 hover:underline">
                   {b.name}
                 </Link>
                 <span className="text-gray-500"> · {b.address}</span>
@@ -237,8 +237,8 @@ export default function RestaurantDetail() {
                   }}
                   className={`flex-shrink-0 rounded-full border px-4 py-1.5 text-sm font-medium transition ${
                     currentCatId === cat.id
-                      ? 'border-orange-500 bg-orange-500 text-white'
-                      : 'border-gray-300 bg-white text-gray-700 hover:border-orange-400'
+                      ? 'border-green-500 bg-green-500 text-white'
+                      : 'border-gray-300 bg-white text-gray-700 hover:border-green-400'
                   }`}
                 >
                   {cat.name} ({cat.items.length})
@@ -273,11 +273,11 @@ export default function RestaurantDetail() {
           onClose={() => setSelection(null)} onAdded={() => setSelection(null)} />
       )}
       {cart && cart.restaurantId === restaurantId && cart.itemCount > 0 && (
-        <div className="mt-6 flex flex-wrap gap-2 items-center justify-between rounded-xl bg-orange-600 px-4 py-3 text-white shadow-lg">
+        <div className="mt-6 flex flex-wrap gap-2 items-center justify-between rounded-xl bg-green-600 px-4 py-3 text-white shadow-lg">
           <span>
             🛒 {cart.itemCount} phần · {cart.subtotal.toLocaleString('vi-VN')}đ
           </span>
-          <Link to="/cart" className="rounded-lg bg-white px-3 py-1 text-sm font-medium text-orange-600 hover:bg-orange-50">
+          <Link to="/cart" className="rounded-lg bg-white px-3 py-1 text-sm font-medium text-green-600 hover:bg-green-50">
             Xem giỏ hàng
           </Link>
         </div>
@@ -305,7 +305,7 @@ function MenuItemCard({
         !item.isAvailable
           ? 'border-gray-100 bg-gray-50 opacity-60'
           : highlighted
-            ? 'border-orange-400 bg-orange-50/40 ring-2 ring-orange-100'
+            ? 'border-green-400 bg-green-50/40 ring-2 ring-green-100'
             : 'border-gray-200 bg-white'
       }`}
     >
@@ -329,7 +329,7 @@ function MenuItemCard({
             <button
               type="button"
               onClick={onView}
-              className="text-left font-medium text-gray-900 hover:text-orange-600"
+              className="text-left font-medium text-gray-900 hover:text-green-600"
             >
               {item.name}
             </button>
@@ -340,20 +340,20 @@ function MenuItemCard({
           {item.description && (
             <p className="mt-0.5 text-xs text-gray-500 line-clamp-2">{item.description}</p>
           )}
-          <button type="button" onClick={onView} className="text-xs text-orange-700 hover:underline">
+          <button type="button" onClick={onView} className="text-xs text-green-700 hover:underline">
             {item.optionGroups.length ? 'Xem tùy chọn' : 'Xem chi tiết'}
           </button>
         </div>
 
         {/* Giá + nút thêm */}
         <div className="mt-2 flex flex-wrap gap-1 items-center justify-between">
-          <span className="font-semibold text-orange-600">
+          <span className="font-semibold text-green-600">
             {item.price.toLocaleString('vi-VN')}đ
           </span>
           <button
             onClick={onView}
             disabled={!item.isAvailable || adding}
-            className="rounded-full bg-orange-500 px-3 py-1 text-sm font-medium text-white hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-40"
+            className="rounded-full bg-green-500 px-3 py-1 text-sm font-medium text-white hover:bg-green-600 disabled:cursor-not-allowed disabled:opacity-40"
           >
             + Thêm
           </button>

@@ -67,7 +67,7 @@ export default function CombosSection({ rid }: { rid: number }) {
           }}
           disabled={items.length === 0}
           title={items.length === 0 ? 'Thêm món ăn trước khi tạo combo' : undefined}
-          className="rounded-lg bg-orange-500 px-4 py-1.5 text-sm font-medium text-white hover:bg-orange-600 disabled:opacity-50"
+          className="rounded-lg bg-green-500 px-4 py-1.5 text-sm font-medium text-white hover:bg-green-600 disabled:opacity-50"
         >
           + Thêm combo
         </button>
@@ -120,7 +120,7 @@ export default function CombosSection({ rid }: { rid: number }) {
                       </div>
                     </div>
                   </td>
-                  <td className="px-4 py-3 text-right font-semibold text-orange-600">{vnd(combo.price)}</td>
+                  <td className="px-4 py-3 text-right font-semibold text-green-600">{vnd(combo.price)}</td>
                   <td className="px-4 py-3 text-center">
                     <button
                       onClick={() => toggleMut.mutate(combo)}
@@ -203,9 +203,9 @@ function ComboForm({
     onSubmit(toComboRequest(form))
   }
 
-  const input = 'w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-orange-400'
+  const input = 'w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-green-400'
   return (
-    <div className="mb-4 rounded-xl border border-orange-200 bg-orange-50 p-5">
+    <div className="mb-4 rounded-xl border border-green-200 bg-green-50 p-5">
       <p className="mb-4 font-semibold text-gray-700">{initial ? 'Sửa combo' : 'Thêm combo mới'}</p>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div>
@@ -266,7 +266,7 @@ function ComboForm({
         {menuItems.map((item) => {
           const quantity = quantityOf(item.id)
           return (
-            <div key={item.id} className={`flex items-center justify-between gap-3 px-3 py-2 text-sm ${quantity > 0 ? 'bg-orange-50' : ''}`}>
+            <div key={item.id} className={`flex items-center justify-between gap-3 px-3 py-2 text-sm ${quantity > 0 ? 'bg-green-50' : ''}`}>
               <div className="min-w-0">
                 <p className="truncate font-medium text-gray-800">
                   {item.name}
@@ -318,7 +318,7 @@ function ComboForm({
         <button
           onClick={submit}
           disabled={saving}
-          className="rounded-lg bg-orange-500 px-5 py-2 text-sm font-medium text-white hover:bg-orange-600 disabled:opacity-50"
+          className="rounded-lg bg-green-500 px-5 py-2 text-sm font-medium text-white hover:bg-green-600 disabled:opacity-50"
         >
           {saving ? 'Đang lưu...' : 'Lưu combo'}
         </button>

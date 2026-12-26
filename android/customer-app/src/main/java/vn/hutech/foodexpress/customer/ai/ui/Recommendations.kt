@@ -139,7 +139,7 @@ private fun RecommendedCard(item: RecommendedItem, onRestaurant: () -> Unit, onC
             .background(Color.White)
             .clickable(onClick = onClick),
     ) {
-        Box(Modifier.fillMaxWidth().height(96.dp).background(Color(0xFFFFE0D3)), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().height(96.dp).background(Color(0xFFDCFCE7)), contentAlignment = Alignment.Center) {
             if (item.imageUrl != null) {
                 CatalogImage(item.imageUrl, contentDescription = item.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().height(96.dp))
             } else {

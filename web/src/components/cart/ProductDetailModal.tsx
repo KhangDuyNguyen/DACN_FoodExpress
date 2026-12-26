@@ -66,7 +66,7 @@ function ProductForm({ item, name, busy, error, unavailable, onConfirm }: {
       <div className="p-5">
         <p className="mr-10 text-sm text-slate-600">{name}</p>
         <h2 className="mt-1 text-xl font-bold">{item.name}</h2>
-        <p className="font-bold text-orange-700">{item.price.toLocaleString('vi-VN')}đ</p>
+        <p className="font-bold text-green-700">{item.price.toLocaleString('vi-VN')}đ</p>
         <p className="mt-1 text-sm text-slate-600">{item.description}</p>
         <fieldset disabled={busy || !!unavailable}>
           <OptionPicker item={item} chosen={chosen} onChange={setChosen} />
@@ -78,7 +78,7 @@ function ProductForm({ item, name, busy, error, unavailable, onConfirm }: {
         </fieldset>
       </div>
       <footer className="sticky bottom-0 border-t border-gray-200 bg-white p-4">
-        {(error || (!unavailable && summary.error)) && <p className="mb-2 text-sm text-orange-800" role="alert">{error || summary.error}</p>}
+        {(error || (!unavailable && summary.error)) && <p className="mb-2 text-sm text-green-800" role="alert">{error || summary.error}</p>}
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-3">
             <button type="button" className="fe-quantity" aria-label="Giảm số lượng" disabled={busy || quantity <= 1} onClick={() => setQuantity(quantity - 1)}><MinusOutlined /></button>

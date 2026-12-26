@@ -194,7 +194,7 @@ export const AdminVoucherPage: React.FC = () => {
       case 'FIXED':
         return <Tag color="blue">Giảm tiền mặt</Tag>
       case 'FREE_SHIP':
-        return <Tag color="orange">Miễn phí ship</Tag>
+        return <Tag color="green">Miễn phí ship</Tag>
     }
   }
 

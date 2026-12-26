@@ -46,7 +46,7 @@ import vn.hutech.foodexpress.customer.checkout.ui.requestCurrentLocation
 import vn.hutech.foodexpress.customer.common.formatVnd
 import vn.hutech.foodexpress.customer.restaurants.data.model.RestaurantSummaryDto
 
-private val Orange = Color(0xFFF15A12)
+private val Orange = Color(0xFF16A34A)
 private val Ink = Color(0xFF14243C)
 private val Muted = Color(0xFF546276)
 
@@ -111,7 +111,7 @@ fun RestaurantListScreen(
         bottomBar = {
             NavigationBar(containerColor = Color.White, tonalElevation = 0.dp) {
                 val colors = NavigationBarItemDefaults.colors(
-                    indicatorColor = Color(0xFFFFEBDD), selectedIconColor = Orange, selectedTextColor = Orange,
+                    indicatorColor = Color(0xFFDCFCE7), selectedIconColor = Orange, selectedTextColor = Orange,
                     unselectedIconColor = Muted, unselectedTextColor = Muted,
                 )
                 NavigationBarItem(true, { scope.launch { list.animateScrollToItem(0) } },

@@ -179,7 +179,7 @@ export default function VietmapStreetMap({ tilemapKey, pickupPoint, deliveryPoin
     if (!current || status !== 'ready') return
 
     current.pickupMarker = updateMarker(current, current.pickupMarker, pickupPoint, '#047857', 'Nhà hàng • điểm lấy món')
-    current.deliveryMarker = updateMarker(current, current.deliveryMarker, deliveryPoint, '#ea580c', 'Điểm giao hàng')
+    current.deliveryMarker = updateMarker(current, current.deliveryMarker, deliveryPoint, '#16a34a', 'Điểm giao hàng')
     current.driverMarker = updateMarker(current, current.driverMarker, driverPoint, '#2563eb', 'Vị trí tài xế gần nhất', true)
     current.camera.update(deliveryPoint, driverPoint, pickupPoint)
   }, [deliveryPoint, driverPoint, pickupPoint, status])
@@ -213,7 +213,7 @@ export default function VietmapStreetMap({ tilemapKey, pickupPoint, deliveryPoin
           aria-pressed={isFollowing}
           disabled={status !== 'ready' || !driverPoint}
           onClick={() => renderer.current?.camera.toggleFollow(driverPoint)}
-          className="flex min-h-11 flex-wrap items-center justify-center gap-1.5 rounded-lg border border-slate-200 px-2 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-50 aria-pressed:border-orange-600 aria-pressed:bg-orange-50 aria-pressed:text-orange-800 disabled:opacity-50 sm:text-sm"
+          className="flex min-h-11 flex-wrap items-center justify-center gap-1.5 rounded-lg border border-slate-200 px-2 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-50 aria-pressed:border-green-600 aria-pressed:bg-green-50 aria-pressed:text-green-800 disabled:opacity-50 sm:text-sm"
         >
           <AimOutlined aria-hidden="true" />
           Bám theo tài xế <span aria-hidden="true">· {isFollowing ? 'Bật' : 'Tắt'}</span>

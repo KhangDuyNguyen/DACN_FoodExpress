@@ -12,7 +12,7 @@ import { ORDER_STATUS_LABEL, optionText, PAYMENT_STATUS_LABEL, statusLabel, type
 
 const STATUS_COLOR: Partial<Record<OrderStatus, string>> = {
   PENDING_PAYMENT: 'gold',
-  PLACED: 'orange',
+  PLACED: 'green',
   PREPARING: 'blue',
   READY_FOR_PICKUP: 'cyan',
   DELIVERING: 'purple',
