@@ -2,6 +2,7 @@ package vn.hutech.foodexpress.core.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-val FoodExpressPrimary = Color(0xFFC84B4B)
-val FoodExpressPrimaryDark = Color(0xFFA63A3A)
-val FoodExpressBackground = Color(0xFFFFF8F7)
+// Theme xanh lá - FoodExpress (cập nhật tuần 9)
+val FoodExpressPrimary     = Color(0xFF16A34A) // green-600
+val FoodExpressPrimaryDark = Color(0xFF15803D) // green-700
+val FoodExpressBackground  = Color(0xFFF0FDF4) // green-50
