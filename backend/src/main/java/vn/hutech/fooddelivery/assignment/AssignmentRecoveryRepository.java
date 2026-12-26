@@ -23,7 +23,7 @@ public class AssignmentRecoveryRepository {
                 SELECT oa.id FROM order_assignments oa JOIN orders o ON o.id = oa.order_id
                 WHERE oa.id > :afterId AND oa.status = 'OFFERED'
                   AND (oa.expires_at IS NULL OR oa.expires_at <= :now
-                       OR o.status <> 'PLACED' OR o.driver_id IS NOT NULL)
+                       OR o.status NOT IN (:assignmentStates) OR o.driver_id IS NOT NULL)
                 ORDER BY oa.id LIMIT :limit
                 """, scanParameters(afterId, limit, now), (rs, i) -> rs.getLong("id"));
     }
@@ -31,7 +31,7 @@ public class AssignmentRecoveryRepository {
     List<Long> findWaitingOrderIds(long afterId, int limit, LocalDateTime now) {
         return jdbc.query("""
                 SELECT o.id FROM orders o
-                WHERE o.id > :afterId AND o.status = 'PLACED' AND o.driver_id IS NULL
+                WHERE o.id > :afterId AND o.status IN (:assignmentStates) AND o.driver_id IS NULL
                   AND NOT EXISTS (
                       SELECT 1 FROM order_assignments oa WHERE oa.order_id = o.id AND oa.status = 'OFFERED'
                         AND oa.offered_at <= :now AND oa.expires_at > :now
@@ -50,11 +50,11 @@ public class AssignmentRecoveryRepository {
     boolean isWaitingWithoutOffer(long orderId) {
         return Boolean.TRUE.equals(jdbc.queryForObject("""
                 SELECT EXISTS (
-                    SELECT 1 FROM orders o WHERE o.id = :id AND o.status = 'PLACED' AND o.driver_id IS NULL
+                    SELECT 1 FROM orders o WHERE o.id = :id AND o.status IN (:assignmentStates) AND o.driver_id IS NULL
                       AND NOT EXISTS (SELECT 1 FROM order_assignments oa
                                       WHERE oa.order_id = o.id AND oa.status = 'OFFERED')
                 )
-                """, Map.of("id", orderId), Boolean.class));
+                """, Map.of("id", orderId, "assignmentStates", AssignmentOrderPolicy.ASSIGNABLE_STATES), Boolean.class));
     }
 
     void completeOffer(DriverOfferRepository.OfferSnapshot offer, String status, LocalDateTime now) {
@@ -78,6 +78,7 @@ public class AssignmentRecoveryRepository {
         if (limit < 1 || limit > 50) throw new IllegalArgumentException("Batch phai tu 1 den 50");
         // DATETIME(0): floor(now) giu dung phep so sanh, khong lam tron nano giay qua expires_at.
         return new MapSqlParameterSource().addValue("afterId", afterId).addValue("limit", limit)
-                .addValue("now", Timestamp.valueOf(now.truncatedTo(ChronoUnit.SECONDS)));
+                .addValue("now", Timestamp.valueOf(now.truncatedTo(ChronoUnit.SECONDS)))
+                .addValue("assignmentStates", AssignmentOrderPolicy.ASSIGNABLE_STATES);
     }
 }

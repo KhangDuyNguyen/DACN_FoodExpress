@@ -42,6 +42,7 @@ internal class RetrofitTrackingTransport @Inject constructor(retrofit: Retrofit)
             requireNotNull(result.status),
             result.latestLocation?.let { requireNotNull(it.toLocation()) },
             result.deliveryPoint?.toPoint(),
+            result.pickupPoint?.toPoint(),
         )
     }
 
@@ -82,6 +83,7 @@ internal class RetrofitTrackingTransport @Inject constructor(retrofit: Retrofit)
                                 close()
                                 return
                             }
+                            if (!webSocket.send("SUBSCRIBE\nid:tracking-inbox\nack:auto\ndestination:/user/queue/notifications\n\n\u0000")) { close(); return }
                             subscribed.complete(Unit)
                             if (trySend(TrackingSocketEvent.Connected).isFailure) {
                                 close()
@@ -90,6 +92,13 @@ internal class RetrofitTrackingTransport @Inject constructor(retrofit: Retrofit)
                         }
                         "MESSAGE" -> {
                             val metadata = headers.drop(1).toList()
+                            if (subscribed.isCompleted && "subscription:tracking-inbox" in metadata) {
+                                val signal = runCatching { gson.fromJson(frame.substringAfter("\n\n", ""), InboxHint::class.java) }.getOrNull()
+                                if (signal != null && signal.notificationId > 0 && signal.eventType?.startsWith("ORDER_") == true) {
+                                    trySend(TrackingSocketEvent.OrderChanged)
+                                }
+                            }
+
                             if (subscribed.isCompleted && "destination:$topic" in metadata &&
                                 "subscription:tracking" in metadata
                             ) {
@@ -156,6 +165,7 @@ private data class SnapshotWire(
     val status: String?,
     val latestLocation: LocationWire?,
     val deliveryPoint: DeliveryPointWire?,
+    val pickupPoint: DeliveryPointWire? = null,
 )
 
 private data class DeliveryPointWire(val lat: Double?, val lng: Double?) {
@@ -178,3 +188,5 @@ private data class LocationWire(val lat: Double?, val lng: Double?, val recorded
         }
     }
 }
+
+private data class InboxHint(val notificationId: Long, val eventType: String?)

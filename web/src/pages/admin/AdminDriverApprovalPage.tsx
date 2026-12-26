@@ -55,14 +55,12 @@ export const AdminDriverApprovalPage: React.FC = () => {
     driverName: string
     newStatus: ApprovalStatus
     loading: boolean
-    reason: string
   }>({
     open: false,
     driverId: 0,
     driverName: '',
     newStatus: 'APPROVED',
     loading: false,
-    reason: '',
   })
 
   // Load danh sách tài xế
@@ -134,8 +132,7 @@ export const AdminDriverApprovalPage: React.FC = () => {
       driverName,
       newStatus,
       loading: false,
-      reason: '',
-    })
+      })
   }
 
   const handleConfirmStatusChange = async () => {
@@ -143,8 +140,7 @@ export const AdminDriverApprovalPage: React.FC = () => {
     try {
       await updateAdminDriverStatus(
         actionModal.driverId,
-        actionModal.newStatus,
-        actionModal.reason || undefined
+        actionModal.newStatus
       )
       message.success(
         `Đã ${actionModal.newStatus === 'APPROVED' ? 'phê duyệt' : 'từ chối'} tài xế ${actionModal.driverName}`
@@ -433,12 +429,7 @@ export const AdminDriverApprovalPage: React.FC = () => {
             * Lưu ý: Tài xế bị từ chối sẽ không thể bật chế độ nhận đơn (Online) và không thể nhận chuyến.
           </p>
         )}
-        <Input.TextArea
-          rows={3}
-          placeholder="Nhập lý do hoặc hướng dẫn bổ sung giấy tờ (tùy chọn)..."
-          value={actionModal.reason}
-          onChange={(e) => setActionModal((prev) => ({ ...prev, reason: e.target.value }))}
-        />
+        <Text type="secondary">Hệ thống hiện chưa lưu lý do xét duyệt. Tài xế bị từ chối có thể chỉnh sửa thông tin và gửi lại.</Text>
       </Modal>
     </div>
   )

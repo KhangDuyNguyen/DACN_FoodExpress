@@ -7,6 +7,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.combine
@@ -16,8 +17,12 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.onTimeout
+import kotlinx.coroutines.selects.select
 import retrofit2.HttpException
 import java.time.LocalDateTime
+import java.time.Duration
+import java.time.ZoneId
 import java.util.Base64
 
 data class TrackingLocation(val lat: Double, val lng: Double, val recordedAt: LocalDateTime)
@@ -39,9 +44,18 @@ data class OrderTrackingState(
     val isLoading: Boolean = false,
     val problem: TrackingProblem? = null,
     val deliveryPoint: TrackingMapPoint? = null,
+    val expiredFix: Boolean = false,
+    val pickupPoint: TrackingMapPoint? = null,
 ) {
-    val isWaitingForLocation: Boolean get() = orderCode != null && latestLocation == null
+    val isWaitingForLocation: Boolean get() = !status.endsTracking && orderCode != null && latestLocation == null
 }
+
+internal val String?.endsTracking: Boolean
+    get() = this == "DELIVERED" || this == "CANCELLED" || this == "REJECTED"
+
+// Backend timestamps are local to the deployment, irrespective of the phone timezone.
+internal fun TrackingLocation.remainingFreshMs(now: LocalDateTime): Long =
+    (60_000L - Duration.between(recordedAt, now).toMillis()).coerceIn(0L, 60_000L)
 
 internal data class TrackingSnapshot(
     val orderId: Long,
@@ -49,15 +63,21 @@ internal data class TrackingSnapshot(
     val status: String,
     val latestLocation: TrackingLocation?,
     val deliveryPoint: TrackingMapPoint?,
+    val pickupPoint: TrackingMapPoint? = null,
 )
 
 // StateFlow and Compose can collect a session change separately from its first tracking update.
 internal class TrackingSessionUpdate(private val token: String?, private val state: OrderTrackingState) {
     fun forSelection(orderId: Long?, token: String?): OrderTrackingState? =
         state.takeIf { it.orderId == orderId && this.token == token }
+
+    // Reject a stale UI snapshot during logout or while switching between accounts.
+    fun forActiveSelection(orderId: Long, observed: String?, active: StateFlow<String?>): OrderTrackingState? =
+        if (observed.isNullOrBlank() || observed != active.value) null else forSelection(orderId, observed)
 }
 
 internal sealed interface TrackingSocketEvent {
+    data object OrderChanged : TrackingSocketEvent
     data object Connected : TrackingSocketEvent
     data class Position(val location: TrackingLocation) : TrackingSocketEvent
 }
@@ -70,6 +90,7 @@ internal interface TrackingTransport {
 internal class TrackingSession(
     private val transport: TrackingTransport,
     private val retryDelayMillis: Long = 2_000,
+    private val quietMillis: Long = 30_000,
 ) {
     @OptIn(ExperimentalCoroutinesApi::class)
     fun observe(orderIds: Flow<Long?>, tokens: Flow<String?>): Flow<TrackingSessionUpdate> =
@@ -85,6 +106,7 @@ internal class TrackingSession(
             }
             .buffer(0)
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     private fun track(orderId: Long, token: String): Flow<OrderTrackingState> = channelFlow {
         val expiresIn = millisUntilTokenExpiry(token)
         if (expiresIn != null && expiresIn <= 0) {
@@ -98,8 +120,12 @@ internal class TrackingSession(
         var socketRevision = 0L
         var refreshId = 0L
         var refresh: Job? = null
+        var reconcile: Job? = null
+        var ageing: Job? = null
+        var timedFix: TrackingLocation? = null
 
         fun refreshSnapshot() {
+            reconcile?.cancel()
             refresh?.cancel()
             val id = ++refreshId
             val revisionAtRequest = socketRevision
@@ -124,7 +150,9 @@ internal class TrackingSession(
         }
 
         refreshSnapshot()
-        val socket = launch {
+        // Never subscribe when opening an order that has already ended.
+        // The CONNECTED refresh still closes the gap between REST and SUBSCRIBE.
+        val socket = launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             while (isActive) {
                 try {
                     transport.positions(orderId, token).collect { updates.send(Update.Socket(it)) }
@@ -146,8 +174,21 @@ internal class TrackingSession(
 
         try {
             while (true) {
-                when (val update = updates.receive()) {
+                // A live socket can miss the final inbox hint. Reconcile only after silence,
+                // never alongside an in-flight snapshot or during socket reconnect.
+                val update = select<Update?> {
+                    updates.onReceive { it }
+                    if (state.connection == TrackingConnection.Connected) {
+                        onTimeout(quietMillis) { null }
+                    }
+                }
+                if (update == null) {
+                    if (refresh?.isActive != true) refreshSnapshot()
+                    continue
+                }
+                when (update) {
                     is Update.Socket -> when (val event = update.event) {
+                        TrackingSocketEvent.OrderChanged -> refreshSnapshot()
                         TrackingSocketEvent.Connected -> {
                             state = state.copy(connection = TrackingConnection.Connected)
                             // Subscribe before refreshing, including on reconnect.
@@ -161,11 +202,31 @@ internal class TrackingSession(
                             }
                         }
                     }
-                    Update.Disconnected -> state = state.copy(connection = TrackingConnection.Disconnected)
+                    is Update.Aged -> {
+                        if (update.fix != state.latestLocation) continue
+                        state = state.copy(expiredFix = true)
+                    }
+                    Update.Disconnected -> {
+                        reconcile?.cancel()
+                        state = state.copy(connection = TrackingConnection.Disconnected)
+                    }
+                    is Update.Reconcile -> {
+                        if (update.id == refreshId && state.connection == TrackingConnection.Connected &&
+                            refresh?.isActive != true
+                        ) refreshSnapshot()
+                        continue
+                    }
                     is Update.Snapshot -> {
                         if (update.id != refreshId) continue
                         val snapshot = update.value
+                        if (snapshot.status.endsTracking) {
+                            socket.cancel()
+                            ageing?.cancel()
+                            send(OrderTrackingState(orderId, snapshot.orderCode, snapshot.status))
+                            return@channelFlow
+                        }
                         val last = state.latestLocation
+                        socket.start()
                         val candidate = snapshot.latestLocation
                         val acceptSnapshot = candidate != null && (last == null ||
                             candidate.recordedAt.isAfter(last.recordedAt) ||
@@ -175,6 +236,7 @@ internal class TrackingSession(
                             status = snapshot.status,
                             latestLocation = if (acceptSnapshot) candidate else last,
                             deliveryPoint = snapshot.deliveryPoint,
+                            pickupPoint = snapshot.pickupPoint,
                             isLoading = false,
                             problem = null,
                         )
@@ -186,17 +248,38 @@ internal class TrackingSession(
                             return@channelFlow
                         }
                         state = state.copy(isLoading = false, problem = update.problem)
+                        // Position frames can postpone the silence timer indefinitely.
+                        // Recheck the order once per quiet interval after a failed snapshot.
+                        if (state.connection == TrackingConnection.Connected) {
+                            reconcile = launch {
+                                delay(quietMillis)
+                                updates.send(Update.Reconcile(update.id))
+                            }
+                        }
                     }
                     Update.Expired -> {
                         send(stopped(orderId, TrackingProblem.SessionExpired))
                         return@channelFlow
                     }
                 }
+                val fix = state.latestLocation
+                if (fix != null && fix != timedFix) {
+                    ageing?.cancel()
+                    timedFix = fix
+                    val remaining = fix.remainingFreshMs(LocalDateTime.now(ZoneId.of("Asia/Ho_Chi_Minh")))
+                    state = state.copy(expiredFix = remaining == 0L)
+                    if (remaining > 0) ageing = launch {
+                        delay(remaining)
+                        updates.send(Update.Aged(fix))
+                    }
+                }
                 send(state)
             }
         } finally {
             socket.cancel()
+            reconcile?.cancel()
             refresh?.cancel()
+            ageing?.cancel()
             expiry?.cancel()
             updates.cancel()
         }
@@ -215,7 +298,9 @@ internal class TrackingSession(
         data class Socket(val event: TrackingSocketEvent) : Update
         data class Snapshot(val id: Long, val socketRevision: Long, val value: TrackingSnapshot) : Update
         data class RefreshFailed(val id: Long, val problem: TrackingProblem) : Update
+        data class Reconcile(val id: Long) : Update
         data object Disconnected : Update
+        data class Aged(val fix: TrackingLocation) : Update
         data object Expired : Update
     }
 }

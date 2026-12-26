@@ -1,8 +1,26 @@
 # android - App Android (Kotlin + Jetpack Compose)
 
-Thư mục này **chưa có project**. An tạo bằng Android Studio ở tuần 2 (xem file phân công của An), rồi đẩy lên đây.
+## Trạng thái hiện tại (tuần 8)
 
-## Cách tạo
+Gồm 3 module: `driver-app` (app tài xế), `customer-app` (app khách), `core` (dùng chung: mạng, theme, thông báo).
+
+| App | Đã có | Chưa có |
+|---|---|---|
+| `driver-app` | Đăng ký, đăng nhập, bật/tắt nhận đơn, gửi GPS (foreground service), nhận lời mời có đếm ngược, chi tiết đơn + chỉ đường Google Maps, cập nhật trạng thái giao, lịch sử đơn, thu nhập, hồ sơ, hộp thông báo | |
+| `customer-app` | Đăng nhập, đăng ký, tài khoản (sửa họ tên/email, đăng xuất); danh sách quán, chi tiết quán và menu, "Gợi ý cho bạn" (AI); thêm vào giỏ có chọn tùy chọn (size, topping), giỏ hàng; thanh toán (địa chỉ đã lưu, thêm địa chỉ bằng GPS, mã giảm giá, COD/VNPay/MoMo); đơn của tôi và đánh giá; theo dõi đơn trên bản đồ VietMap; hộp thông báo; trợ lý chọn món (chatbot AI); đổi mật khẩu, sổ địa chỉ (đặt mặc định, xóa), gửi và xem yêu cầu hỗ trợ | Sửa nội dung một địa chỉ đã lưu (xóa rồi thêm lại) |
+
+- Build và chạy unit test: `./gradlew :customer-app:assembleDebug :driver-app:assembleDebug testDebugUnitTest` (cũng chạy trong GitHub Actions).
+- Xem giao diện app khách **không cần emulator** (Robolectric + Roborazzi chụp ảnh trên JVM): `./gradlew :customer-app:testDebugUnitTest -Pscreenshots`, ảnh ở `customer-app/build/screenshots/`.
+- Chạy luồng đặt món của app khách với backend thật (đăng nhập → giỏ → đặt đơn COD → đơn của tôi): `./gradlew :customer-app:testDebugUnitTest --tests '*LiveApiFlowTest' -PliveApi=http://localhost:8080/api/`.
+- Model của app được kiểm tra với JSON thật của backend trong `customer-app/src/test/resources/fixtures` (`ApiContractTest`). Đổi API ở backend thì chụp lại fixture.
+- Emulator gọi backend qua `http://10.0.2.2:8080/api/`. Điện thoại thật và kịch bản demo đầy đủ: [docs/demo-tuan8.md](../docs/demo-tuan8.md).
+- Tài khoản tài xế demo `0933000001` / `Demo@12345` đã có hồ sơ duyệt sẵn.
+
+Các mục bên dưới là hướng dẫn khởi tạo ban đầu và ghi nhận tuần 2, giữ lại để lưu lịch sử.
+
+---
+
+## Cách tạo (lịch sử, tuần 1)
 1. Android Studio → New Project → "Empty Activity" (Jetpack Compose), ngôn ngữ Kotlin.
 2. Lưu project vào thư mục `android/` của repo này.
 3. Tách thành 3 module:

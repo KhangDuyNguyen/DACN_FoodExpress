@@ -1,13 +1,15 @@
+import { CommentOutlined } from '@ant-design/icons'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { getApiError } from '../../api/apiError'
-import { sendChatMessage, type SuggestedMenuItemDTO } from '../../api/ai'
+import { isAxiosError } from 'axios'
+import { chatFeedback } from './chatFeedback'
+import { sendChatMessage, type ChatMode, type SuggestedMenuItemDTO } from '../../api/ai'
 
 interface ChatBubble {
   id: string
   role: 'USER' | 'ASSISTANT'
   content: string
-  mode?: 'LLM' | 'MOCK' | 'FALLBACK'
+  mode?: ChatMode
   provider?: string
   suggestedItems?: SuggestedMenuItemDTO[]
 }
@@ -21,6 +23,8 @@ const QUICK_SUGGESTIONS = [
   'Tôi muốn tìm món cay dưới 50.000 đồng',
   'Gợi ý món ăn ngon giá hợp lý',
   'Có món nước hoặc mì nào ngon không?',
+  'Quán nào đang mở cửa?',
+  'Đơn của tôi tới đâu rồi?',
 ]
 
 const MAX_MESSAGE_LENGTH = 500
@@ -43,17 +47,36 @@ export default function CustomerChatWidget({ customerName, isCustomer }: Custome
       id: 'welcome',
       role: 'ASSISTANT',
       content: customerName
-        ? `Chào ${customerName}! Mình là Trợ lý FoodExpress. Bạn muốn tìm món ăn, mức giá hoặc quán nào hôm nay?`
-        : 'Chào bạn! Mình là Trợ lý FoodExpress. Hãy hỏi mình để được gợi ý món ăn phù hợp từ thực đơn của các quán nhé.',
+        ? `Chào ${customerName}! Mình là Trợ lý Food Express. Bạn muốn tìm món ăn, mức giá hoặc quán nào hôm nay?`
+        : 'Chào bạn! Mình là Trợ lý Food Express. Hãy hỏi mình để được gợi ý món ăn phù hợp từ thực đơn của các quán nhé.',
     },
   ])
   const [input, setInput] = useState('')
   const [sending, setSending] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
-  const [activeMode, setActiveMode] = useState<'LLM' | 'MOCK' | 'FALLBACK' | null>(null)
+  const [activeMode, setActiveMode] = useState<ChatMode | null>(null)
   const [activeProvider, setActiveProvider] = useState<string | null>(null)
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null)
+  const panel = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const viewport = window.visualViewport
+    const update = () => {
+      panel.current?.style.setProperty('--chat-top', (viewport?.offsetTop ?? 0) + 'px')
+      panel.current?.style.setProperty('--chat-height', (viewport?.height ?? window.innerHeight) + 'px')
+    }
+    update()
+    viewport?.addEventListener('resize', update)
+    viewport?.addEventListener('scroll', update)
+    window.addEventListener('resize', update)
+    return () => {
+      viewport?.removeEventListener('resize', update)
+      viewport?.removeEventListener('scroll', update)
+      window.removeEventListener('resize', update)
+    }
+  }, [open])
+
   const msgCounterRef = useRef(0)
 
   function nextId(prefix: string): string {
@@ -65,7 +88,7 @@ export default function CustomerChatWidget({ customerName, isCustomer }: Custome
     if (open) {
       messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
     }
-  }, [open, messages, sending])
+  }, [open, messages, sending, errorMessage])
 
   async function submitQuestion(rawQuestion: string) {
     const trimmed = rawQuestion.trim()
@@ -107,8 +130,10 @@ export default function CustomerChatWidget({ customerName, isCustomer }: Custome
       }
       setMessages((prev) => [...prev, assistantMsg])
     } catch (err) {
-      const apiErr = getApiError(err)
-      setErrorMessage(apiErr.message || 'Không thể kết nối trợ lý tư vấn, vui lòng thử lại.')
+      const status = isAxiosError(err)
+        ? err.response?.status ?? (err.code === 'ECONNABORTED' || err.code === 'ETIMEDOUT' ? 504 : 0)
+        : 0
+      setErrorMessage(chatFeedback(status))
     } finally {
       setSending(false)
     }
@@ -135,23 +160,27 @@ export default function CustomerChatWidget({ customerName, isCustomer }: Custome
   }
 
   return (
-    <div className="fixed bottom-4 right-4 z-50 flex flex-col items-end sm:bottom-6 sm:right-6">
+    <div className="fe-chat">
       {open && (
         <section
-          aria-label="Trợ lý FoodExpress"
-          className="mb-3 flex h-[74vh] max-h-[580px] w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-orange-200 bg-white shadow-2xl sm:w-[390px]"
+          ref={panel}
+          aria-label="Trợ lý Food Express"
+          className="fixed inset-x-0 top-[var(--chat-top,0px)] z-50 flex h-[var(--chat-height,100dvh)] flex-col overflow-hidden border border-orange-200 bg-white shadow-2xl lg:!top-20 lg:!left-auto lg:right-5 lg:h-[min(74vh,calc(100dvh-6rem))] lg:max-h-[580px] lg:w-[390px] lg:rounded-2xl"
         >
           {/* Header */}
-          <div className="flex items-center justify-between bg-gradient-to-r from-orange-600 to-amber-500 px-4 py-3 text-white">
+          <div className="flex shrink-0 items-center justify-between bg-gradient-to-r from-orange-600 to-amber-500 px-4 py-3 text-white">
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <span aria-hidden="true" className="text-lg">
                   🍜
                 </span>
-                <h2 className="truncate text-sm font-bold sm:text-base">Trợ lý FoodExpress</h2>
+                <h2 className="truncate text-sm font-bold sm:text-base">Trợ lý Food Express</h2>
               </div>
               <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-orange-50">
-                <span>Tư vấn món từ menu thực tế</span>
+                <span>Tư vấn theo thực đơn minh họa</span>
+                {activeMode === 'LOCAL' && (
+                  <span className="rounded bg-white/20 px-1.5 py-0.5 font-medium text-white">Mô hình tự train</span>
+                )}
                 {activeMode === 'MOCK' && (
                   <span
                     title="Hệ thống đang chạy chế độ MOCK phát triển/kiểm thử (chưa cấu hình LLM API key)"
@@ -208,13 +237,16 @@ export default function CustomerChatWidget({ customerName, isCustomer }: Custome
                 className={`flex flex-col ${msg.role === 'USER' ? 'items-end' : 'items-start'}`}
               >
                 <div
-                  className={`max-w-[88%] whitespace-pre-line rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed shadow-sm ${
+                  className={`max-w-[88%] [overflow-wrap:anywhere] whitespace-pre-line rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed shadow-sm ${
                     msg.role === 'USER'
                       ? 'rounded-br-sm bg-orange-600 text-white'
                       : 'rounded-bl-sm border border-gray-200 bg-white text-gray-800'
                   }`}
                 >
-                  {msg.content}
+                  {msg.role === 'ASSISTANT'
+                    ? msg.content.split(/\*\*([^*\n]+)\*\*/g).map((part, index) =>
+                        index % 2 ? <strong key={index}>{part}</strong> : part)
+                    : msg.content}
                 </div>
 
                 {/* Danh sách món được gợi ý */}
@@ -301,7 +333,7 @@ export default function CustomerChatWidget({ customerName, isCustomer }: Custome
 
             {/* Trạng thái đang trả lời */}
             {sending && (
-              <div className="flex items-start">
+              <div role="status" className="flex items-start">
                 <div className="rounded-2xl rounded-bl-sm border border-gray-200 bg-white px-3.5 py-2 text-xs text-gray-500 shadow-sm">
                   Đang tìm món phù hợp và trả lời...
                 </div>
@@ -322,7 +354,7 @@ export default function CustomerChatWidget({ customerName, isCustomer }: Custome
           </div>
 
           {/* Ô nhập câu hỏi */}
-          <form onSubmit={handleSubmit} className="border-t border-gray-200 bg-white p-2.5">
+          <form onSubmit={handleSubmit} className="shrink-0 border-t border-gray-200 bg-white p-2.5">
             <div className="flex items-center gap-2">
               <input
                 type="text"
@@ -332,7 +364,7 @@ export default function CustomerChatWidget({ customerName, isCustomer }: Custome
                 placeholder="Hỏi món cay, giá dưới 50k, trà sữa..."
                 disabled={sending}
                 aria-label="Nhập câu hỏi tư vấn món ăn"
-                className="min-w-0 flex-1 rounded-xl border border-gray-300 px-3 py-2 text-sm text-gray-900 placeholder-gray-400 focus:border-orange-500 focus:outline-none disabled:bg-gray-100"
+                className="min-w-0 flex-1 rounded-xl border border-gray-300 px-3 py-2 text-base lg:text-sm text-gray-900 placeholder-gray-400 focus:border-orange-500 focus:outline-none disabled:bg-gray-100"
               />
               <button
                 type="submit"
@@ -352,18 +384,16 @@ export default function CustomerChatWidget({ customerName, isCustomer }: Custome
         </section>
       )}
 
-      {/* Nút mở chatbot nổi */}
+
       <button
         type="button"
         onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
-        aria-label={open ? 'Đóng Trợ lý FoodExpress' : 'Mở Trợ lý FoodExpress'}
-        className="flex items-center gap-2 rounded-full bg-orange-600 px-4 py-3 text-sm font-semibold text-white shadow-lg transition hover:bg-orange-700 focus:outline-none focus:ring-2 focus:ring-orange-400 focus:ring-offset-2"
+        aria-label={open ? 'Đóng Trợ lý Food Express' : 'Mở Trợ lý Food Express'}
+        title="Trợ lý chọn món"
+        className="fe-chat-toggle"
       >
-        <span aria-hidden="true" className="text-lg leading-none">
-          {open ? '💬' : '🤖'}
-        </span>
-        <span className="hidden sm:inline">{open ? 'Thu gọn trợ lý' : 'Trợ lý chọn món'}</span>
+        <CommentOutlined />
       </button>
     </div>
   )

@@ -1,0 +1,6 @@
+FROM foodexpress-deploy-ai:local
+USER root
+RUN pip install --no-cache-dir "pytest>=8,<10"
+COPY tests /tests
+USER 10002:10002
+ENTRYPOINT ["python","-m","pytest","/tests","-q","-p","no:cacheprovider"]

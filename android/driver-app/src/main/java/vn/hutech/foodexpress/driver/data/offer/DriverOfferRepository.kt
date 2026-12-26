@@ -1,7 +1,11 @@
 package vn.hutech.foodexpress.driver.data.offer
 
+import java.math.BigDecimal
 import java.time.LocalDateTime
 import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withTimeoutOrNull
 import vn.hutech.foodexpress.driver.data.auth.DriverAuthRepository
@@ -11,6 +15,8 @@ data class DriverOffer(
     val restaurantName: String, val restaurantAddress: String,
     val pickupLat: Double, val pickupLng: Double, val deliveryAddress: String,
     val distanceKm: Double, val offeredAt: LocalDateTime, val expiresAt: LocalDateTime,
+    val codAmount: BigDecimal? = null,
+    val estimatedEarning: BigDecimal? = null,
 )
 
 enum class OfferAction(val confirmedStatus: String) { ACCEPT("ACCEPTED"), REJECT("REJECTED") }
@@ -34,12 +40,16 @@ interface DriverOffersSource {
     suspend fun decide(action: OfferAction, offerId: Long, orderId: Long): OfferActionResult
 }
 
+@Singleton
 class DriverOfferRepository @Inject constructor(
     private val api: DriverOfferApi,
     private val auth: DriverAuthRepository,
     private val clock: OfferMonotonicClock,
 ) : DriverOffersSource {
-    override suspend fun load(): OffersResult {
+    private val reads = Mutex()
+    override suspend fun load(): OffersResult = reads.withLock { loadVerified() }
+
+    private suspend fun loadVerified(): OffersResult {
         val token = auth.currentAccessToken() ?: return OffersResult.SessionExpired
         val started = clock.nowMillis()
         return withTimeoutOrNull(HTTP_TIMEOUT_MS) {
@@ -107,7 +117,7 @@ class DriverOfferRepository @Inject constructor(
         require(distance.isFinite() && distance >= 0 && offered <= now && expires > now && expires > offered)
         fun text(value: String?): String = requireNotNull(value).also { require(it.isNotBlank()) }
         return DriverOffer(id, order, text(orderCode), text(restaurantName), text(restaurantAddress), lat, lng,
-            text(deliveryAddress), distance, offered, expires)
+            text(deliveryAddress), distance, offered, expires, codAmount, estimatedEarning)
     }
 
     private companion object { const val HTTP_TIMEOUT_MS = 12_000L }

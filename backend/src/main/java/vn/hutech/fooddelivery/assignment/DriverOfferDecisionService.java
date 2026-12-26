@@ -47,7 +47,7 @@ public class DriverOfferDecisionService {
         var offer = locked.offer();
         // Replay chi xac nhan ket qua da commit; khong bat GPS/Online hien tai thay doi ket qua cu.
         if ("ACCEPTED".equals(offer.status())) {
-            if (!"PLACED".equals(order.status()) || order.driverId() == null
+            if (!AssignmentOrderPolicy.allows(order.status()) || order.driverId() == null
                     || order.driverId().longValue() != offer.driverId()) {
                 throw new ConflictException("Đơn hàng không còn phù hợp với lời mời đã nhận");
             }

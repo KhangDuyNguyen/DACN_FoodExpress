@@ -1,3 +1,4 @@
+import { vietnamTime } from '../../utils/vietnamTime.ts'
 import { isAxiosError } from 'axios'
 import { invalidateMerchantOrders, merchantOrderKeys, type MerchantOrderScope } from './merchantOrderQueries'
 import React, { useEffect, useEffectEvent, useRef, useState } from 'react'
@@ -410,7 +411,7 @@ const MerchantOrdersSession: React.FC<{ scope: MerchantOrderScope }> = ({ scope 
           <Text strong>{o.code}</Text>
           <div>
             <Text type="secondary" style={{ fontSize: 12 }}>
-              {new Date(o.createdAt).toLocaleString('vi-VN')}
+              {vietnamTime(o.createdAt)}
             </Text>
           </div>
           <div style={{ marginTop: 2 }}>
@@ -438,7 +439,10 @@ const MerchantOrdersSession: React.FC<{ scope: MerchantOrderScope }> = ({ scope 
                   </Text>
                   {optionText(item.options) && (
                     <div>
-                      <Text style={{ fontSize: 12 }}>+ {optionText(item.options)}</Text>
+                      <Text style={{ fontSize: 12 }}>
+                        {item.comboId ? 'Gồm: ' : '+ '}
+                        {optionText(item.options)}
+                      </Text>
                     </div>
                   )}
                   {item.note && (

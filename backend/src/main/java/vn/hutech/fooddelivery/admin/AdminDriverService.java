@@ -4,6 +4,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.hutech.fooddelivery.admin.dto.AdminDriverResponse;
 import vn.hutech.fooddelivery.common.NotFoundException;
+import vn.hutech.fooddelivery.common.ConflictException;
 import vn.hutech.fooddelivery.common.PageResponse;
 
 import java.util.List;
@@ -49,10 +50,10 @@ public class AdminDriverService {
             throw new IllegalArgumentException("Trạng thái không hợp lệ: " + newStatus + ". Chỉ chấp nhận PENDING, APPROVED, REJECTED.");
         }
 
-        adminDriverRepository.findById(id)
+        var expected = adminDriverRepository.findById(id)
                 .orElseThrow(() -> new NotFoundException("Không tìm thấy tài xế với ID: " + id));
 
-        int rows = adminDriverRepository.updateStatus(id, normalizedStatus);
+        int rows = adminDriverRepository.updateStatusIfUnchanged(id, normalizedStatus, expected);
         if (rows == 0) {
             throw new NotFoundException("Không tìm thấy tài xế với ID: " + id);
         }

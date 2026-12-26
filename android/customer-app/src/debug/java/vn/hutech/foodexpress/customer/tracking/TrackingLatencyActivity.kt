@@ -66,7 +66,7 @@ internal class TrackingLatencyActivity : ComponentActivity() {
             .addPathSegment("api").addPathSegment("").build()
         val localRetrofit = retrofit.newBuilder().baseUrl(baseUrl).client(client).build()
         val tracking = ViewModelProvider(this, viewModelFactory {
-            initializer { OrderTrackingViewModel(RetrofitTrackingTransport(localRetrofit)) }
+            initializer { OrderTrackingViewModel(RetrofitTrackingTransport(localRetrofit), localRetrofit) }
         })[OrderTrackingViewModel::class.java]
         val tokens = MutableStateFlow<String?>(fixture.customerToken)
         val registration = if (fixture.registerDevice) CustomerDeviceRegistration(applicationContext, localRetrofit) else null

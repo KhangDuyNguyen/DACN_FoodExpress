@@ -63,8 +63,8 @@ Tất cả endpoint sử dụng `baseUrl` đã cấu hình sẵn trong `ApiConfi
 
 | Trường | Kiểu | Mô tả |
 |---|---|---|
-| `mode` | `String` | `"LLM"` (kết nối LLM thật), `"MOCK"` (chế độ dev/test khi backend chưa có `LLM_API_KEY`), hoặc `"FALLBACK"` |
-| `provider` | `String` | Nhà cung cấp backend đang dùng (`gemini`, `openai`, `anthropic`, `mock`) |
+| `mode` | `String` | `"LOCAL"` (mô hình tự train, mặc định, xem [chatbot-tu-train.md](../ai/chatbot-tu-train.md)), `"LLM"` (kết nối LLM thật), `"MOCK"` (chế độ dev/test khi backend chưa có `LLM_API_KEY`), hoặc `"FALLBACK"` |
+| `provider` | `String` | Nhà cung cấp backend đang dùng (`local`, `gemini`, `openai`, `anthropic`, `mock`) |
 | `suggestedItems` | `List<SuggestedMenuItemDto>` | Danh sách món có thật trong database (chỉ gợi ý món `available = true` tại quán đang `OPEN` hoặc hiển thị trạng thái rõ ràng). Không tự bịa món hoặc giá |
 
 ### 1.2. Xem lại lịch sử hội thoại (Tùy chọn)

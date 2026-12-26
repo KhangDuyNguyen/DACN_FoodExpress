@@ -13,6 +13,7 @@ public record DriverOffersResponse(List<Offer> offers, LocalDateTime serverTime)
     public record Offer(long offerId, long orderId, String orderCode,
                         String restaurantName, String restaurantAddress,
                         BigDecimal pickupLat, BigDecimal pickupLng, String deliveryAddress,
-                        BigDecimal distanceKm, LocalDateTime offeredAt, LocalDateTime expiresAt) {
+                        BigDecimal distanceKm, LocalDateTime offeredAt, LocalDateTime expiresAt,
+                        BigDecimal codAmount, BigDecimal estimatedEarning) {
     }
 }

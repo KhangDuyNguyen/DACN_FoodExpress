@@ -12,7 +12,7 @@ const MAX_SPARSE_LOOK_AHEAD_METERS = 1000
 const ARRIVAL_METERS = 15
 const ENDPOINT_METERS = 150
 const COOLDOWN_MS = 15_000
-const REQUEST_BUDGET = 5
+const REQUEST_BUDGET = 10
 const MAX_WAITING_FIXES = 32
 const METERS_PER_DEGREE = 111_195
 const ROUNDING_METERS = 0.000001
@@ -40,6 +40,7 @@ export interface RouteRequest {
 export interface TrackingRouteFailure {
   status?: number
   code?: string
+  retryAfterMs?: number
 }
 
 const backendReasons = [
@@ -64,6 +65,11 @@ export type TrackingRouteState =
     originalGeometryDistanceMeters: number
     providerDistanceMeters: number
   } & RouteMetrics>
+
+// Use the same matched progress as the duration, without confusing simplified geometry with road length.
+export function remainingRoadMeters(state: Extract<TrackingRouteState, { status: 'ready' }>) {
+  return state.providerDistanceMeters * (state.remainingDistanceMeters / state.originalGeometryDistanceMeters)
+}
 
 interface Segment {
   from: TrackingPoint
@@ -252,9 +258,15 @@ export function createTrackingRoutePlanner(nowMs: () => number) {
   let terminal = false
   let latestFix: TrackingLocation | null = null
   let route: Route | null = null
+  // Hidden on confirmed deviation. A fresh projection may validate it again without another upstream call.
+  let lastConfirmed: Route | null = null
+  let awaitingRefresh = false
+  let pausedAt: string | null = null
   let flight: { request: RouteRequest; controller: AbortController; fixes: TrackingPoint[] } | null = null
   let stopped: RouteReason | null = null
   let waitForFix: { after: TrackingLocation; reason: RouteReason } | null = null
+  let temporaryRetries = 0
+  let retryNotBefore = 0
   let retried = false
   const usage = new Map<number, { count: number; lastStartedAt: number }>()
 
@@ -263,19 +275,28 @@ export function createTrackingRoutePlanner(nowMs: () => number) {
     flight = null
     latestFix = null
     route = null
+    lastConfirmed = null
+    awaitingRefresh = false
+    pausedAt = null
     state = { status: 'inactive' }
     previous?.controller.abort()
   }
 
   function schedule(id: number) {
+    if (route?.confirmed) lastConfirmed = route
     route = null
+    if (stopped) {
+      state = { status: 'unavailable', reason: stopped }
+      return
+    }
     const budget = usage.get(id)
     if (budget && budget.count >= REQUEST_BUDGET) {
+      awaitingRefresh = false
       state = { status: 'unavailable', reason: 'ROUTE_CLIENT_BUDGET_EXHAUSTED' }
       return
     }
     const now = nowMs()
-    const startAtMs = budget ? Math.max(now, budget.lastStartedAt + COOLDOWN_MS) : now
+    const startAtMs = budget ? Math.max(now, retryNotBefore, budget.lastStartedAt + COOLDOWN_MS) : Math.max(now, retryNotBefore)
     state = { status: 'updating', ticket: Object.freeze({ startAtMs }) }
   }
 
@@ -313,6 +334,20 @@ export function createTrackingRoutePlanner(nowMs: () => number) {
     }
   }
 
+  function rejoin(id: number, fix: TrackingLocation, target: TrackingPoint) {
+    if (!lastConfirmed || flight) return false
+    const match = project(fix, lastConfirmed)
+    if (match.distance > TRIM_METERS + ROUNDING_METERS) return false
+    route = lastConfirmed
+    lastConfirmed = null
+    route.match = match
+    route.lastMatchedFix = fix
+    route.offRoute = []
+    // Do not reset a hard stop, request count or cooldown when restoring cached geometry.
+    showRoute(id, route, fix, target, match.distance)
+    return true
+  }
+
   function update(input: TrackingRouteInput) {
     if (orderId !== input.orderId || sessionId !== input.sessionId) {
       clearActivity()
@@ -322,6 +357,8 @@ export function createTrackingRoutePlanner(nowMs: () => number) {
       stopped = null
       waitForFix = null
       retried = false
+      temporaryRetries = 0
+      retryNotBefore = 0
     }
 
     const target = isPoint(input.deliveryPoint) ? input.deliveryPoint : null
@@ -333,17 +370,35 @@ export function createTrackingRoutePlanner(nowMs: () => number) {
     const fix = readTrackingLocation(input.location)
     if (terminal || !positiveInteger(orderId) || !sessionId || !target || !fix || input.stale
       || input.status !== 'DELIVERING' || input.connection !== 'live') {
+      // Retain only confirmed geometry during a pause on the same eligible trip.
+      // Do not display it or start HTTP while the position is stale/offline.
+      const paused = !terminal && input.status === 'DELIVERING' && target && fix
+        && (input.stale || input.connection === 'offline' || input.connection === 'reconnecting')
+      const fallback = paused
+        ? (route?.confirmed ? route : lastConfirmed) : null
+      const previousTime = latestFix?.recordedAt ?? pausedAt
       clearActivity()
+      pausedAt = fallback ? previousTime : null
+      lastConfirmed = fallback
+      awaitingRefresh = !!fallback && !stopped
       return
     }
-    if (stopped) {
-      state = { status: 'unavailable', reason: stopped }
-      return
-    }
-
     const previous = latestFix
     if (!isNewFix(previous, fix)) return
     latestFix = fix
+    // Respect the usual refresh/cooldown on return. If refresh fails, fail()
+    // can rematch the hidden path, but may never recover across an auth denial.
+    const freshAfterCap = pausedAt !== null && fix.recordedAt > pausedAt
+      && (usage.get(orderId)?.count ?? 0) >= REQUEST_BUDGET
+    pausedAt = null
+    if ((!awaitingRefresh || freshAfterCap) && rejoin(orderId, fix, target)) {
+      awaitingRefresh = false
+      return
+    }
+    if (stopped && !route) {
+      state = { status: 'unavailable', reason: stopped }
+      return
+    }
 
     if (flight) {
       if (!samePoint(flight.fixes.at(-1) ?? null, fix)) {
@@ -381,6 +436,8 @@ export function createTrackingRoutePlanner(nowMs: () => number) {
     if (flight?.request !== request || !destination || !latestFix) return
     const { fixes } = flight
     flight = null
+    lastConfirmed = null
+    awaitingRefresh = false
     route = readRoute(value, request.orderId, destination)
     if (!route) {
       stopped = 'ROUTE_RESPONSE_INVALID'
@@ -388,6 +445,8 @@ export function createTrackingRoutePlanner(nowMs: () => number) {
       return
     }
 
+    temporaryRetries = 0
+    retryNotBefore = 0
     let distance = 0
     for (const fix of fixes) distance = observeRoute(route, fix)
     showRoute(request.orderId, route, latestFix, destination, distance)
@@ -396,7 +455,20 @@ export function createTrackingRoutePlanner(nowMs: () => number) {
   function fail(request: RouteRequest, failure: TrackingRouteFailure = {}) {
     if (flight?.request !== request) return
     flight = null
+    awaitingRefresh = false
     const reason = failureReason(failure)
+    const mayRejoin = reason === 'ROUTE_RATE_LIMITED' || reason === 'ROUTE_UNAVAILABLE'
+      || reason === 'ROUTE_TRANSPORT_ERROR' || reason === 'ROUTE_UPSTREAM_ERROR'
+      || reason === 'ROUTE_UPSTREAM_TIMEOUT'
+    if (!mayRejoin) lastConfirmed = null
+    if (failure.status === 429 && failure.retryAfterMs !== undefined &&
+        Number.isFinite(failure.retryAfterMs) && failure.retryAfterMs > 0 && temporaryRetries < 2) {
+      temporaryRetries++
+      retryNotBefore = nowMs() + Math.max(COOLDOWN_MS, Math.min(60_000, failure.retryAfterMs))
+      schedule(request.orderId)
+      if (latestFix && destination) rejoin(request.orderId, latestFix, destination)
+      return
+    }
     if (!retried && (reason === 'ROUTE_TRANSPORT_ERROR' || reason === 'ROUTE_UPSTREAM_ERROR' || reason === 'ROUTE_UPSTREAM_TIMEOUT')) {
       retried = true
       schedule(request.orderId)
@@ -409,6 +481,7 @@ export function createTrackingRoutePlanner(nowMs: () => number) {
       }
       state = { status: 'unavailable', reason }
     }
+    if (latestFix && destination) rejoin(request.orderId, latestFix, destination)
   }
 
   return { update, begin, complete, fail, getState: () => state, clear: clearActivity }

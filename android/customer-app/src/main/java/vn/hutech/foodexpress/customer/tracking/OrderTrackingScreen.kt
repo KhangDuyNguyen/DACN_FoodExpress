@@ -2,6 +2,9 @@ package vn.hutech.foodexpress.customer.tracking
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -38,6 +41,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -59,6 +63,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.StateFlow
+import vn.hutech.foodexpress.customer.orders.eta.EtaView
+import vn.hutech.foodexpress.customer.orders.eta.OrderEtaCard
 import java.math.BigDecimal
 import java.text.NumberFormat
 import java.util.Locale
@@ -91,20 +97,22 @@ internal fun OrderTrackingRoute(
     mapStatus: TrackingMapStatus = TrackingMapStatus.Unavailable,
     onRetryMap: (() -> Unit)? = null,
     mapContent: (@Composable (TrackingMapLayers) -> Unit)? = null,
+    eta: EtaView? = null,
+    routeFailed: Boolean = false,
     viewModel: OrderTrackingViewModel = hiltViewModel(),
 ) {
     val update by viewModel.state.collectAsStateWithLifecycle()
-    val token by accessTokens.collectAsStateWithLifecycle()
+    // Theo dõi đổi phiên cả khi vòng đời tạm dừng. Kênh GPS vẫn dừng theo LifecycleStartEffect.
+    val currentToken by accessTokens.collectAsState()
     var retry by remember(orderId, accessTokens) { mutableIntStateOf(0) }
     LifecycleStartEffect(orderId, accessTokens, retry) {
         viewModel.start(orderId, accessTokens)
         onStopOrDispose { viewModel.stop() }
     }
-    val currentToken = accessTokens.value
     val visibleState = if (currentToken.isNullOrBlank()) {
         OrderTrackingState(orderId, problem = TrackingProblem.SessionExpired)
     } else {
-        update?.takeIf { currentToken == token }?.forSelection(orderId, currentToken)
+        update?.forActiveSelection(orderId, currentToken, accessTokens)
             ?: OrderTrackingState(orderId, isLoading = true)
     }
     OrderTrackingScreen(
@@ -113,10 +121,12 @@ internal fun OrderTrackingRoute(
         onSignIn = onSignIn,
         details = details,
         route = route,
+        routeFailed = routeFailed,
         mapStatus = mapStatus,
         onRetryMap = onRetryMap,
         onRetryOrder = { retry++ },
         mapContent = mapContent,
+        eta = eta,
     )
 }
 
@@ -132,6 +142,8 @@ internal fun OrderTrackingScreen(
     onRetryMap: (() -> Unit)? = null,
     onRetryOrder: (() -> Unit)? = null,
     mapContent: (@Composable (TrackingMapLayers) -> Unit)? = null,
+    eta: EtaView? = null,
+    routeFailed: Boolean = false,
 ) {
     Scaffold(
         containerColor = TrackingColors.Background,
@@ -199,7 +211,32 @@ internal fun OrderTrackingScreen(
                     )
                     is OrderTrackingContent.Order -> {
                         OrderHeader(content)
-                        OrderTrackingMap(content, mapHeight, mapStatus, onRetryMap, mapContent)
+                        if (eta != null && content.status != "CANCELLED" &&
+                            (content.status == "DELIVERED") == (eta.tone == vn.hutech.foodexpress.customer.orders.eta.EtaTone.Done)
+                        ) OrderEtaCard(eta)
+                        val metrics = (route as? TrackingRouteUpdate.Ready)?.takeIf {
+                            it.orderId == state.orderId && state.status == "DELIVERING" &&
+                                !state.expiredFix && state.connection == TrackingConnection.Connected && it.distanceMeters != null && it.durationMs != null
+                        }
+                        if (metrics != null) Text(
+                            "Tuyến đường còn lại (ước tính): %.2f km · %.1f phút".format(java.util.Locale.forLanguageTag("vi-VN"),
+                                metrics.distanceMeters!! / 1000.0, metrics.durationMs!! / 60_000.0),
+                            color = TrackingColors.Secondary,
+                        )
+                        if (content.status.endsTracking) {
+                            Surface(color = Color.White, shape = RoundedCornerShape(16.dp)) {
+                                Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                                    Text("Đã kết thúc theo dõi", color = TrackingColors.Ink, fontWeight = FontWeight.Bold)
+                                    Text("Không còn cập nhật vị trí trực tiếp.", color = TrackingColors.Secondary)
+                                }
+                            }
+                        } else {
+                            OrderTrackingMap(content, mapHeight, mapStatus, onRetryMap, mapContent)
+                            if (routeFailed && content.status == "DELIVERING" && content.mapLayers.driverPoint != null) {
+                                Text("Chưa có tuyến đường. Vị trí tài xế được cập nhật riêng.",
+                                    color = TrackingColors.Secondary)
+                            }
+                        }
                         OrderDetailsCard(content.details)
                     }
                 }
@@ -212,15 +249,13 @@ internal fun OrderTrackingScreen(
 private fun OrderHeader(order: OrderTrackingContent.Order?) {
     val shape = RoundedCornerShape(16.dp)
     Surface(shape = shape, color = Color.White, border = BorderStroke(1.dp, Color(0xFFF2DFD3))) {
-        Row(
+        Column(
             modifier = Modifier.fillMaxWidth()
                 .background(Brush.horizontalGradient(listOf(Color(0xFFFFF3EB), Color.White)))
                 .padding(14.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            TrackingIconTile(Icons.Outlined.Description, background = Color(0xFFFFE4D2))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 if (order == null) {
                     SkeletonBar(78, 8)
                     SkeletonBar(112, 11)
@@ -228,7 +263,7 @@ private fun OrderHeader(order: OrderTrackingContent.Order?) {
                     OrderCaption("Mã đơn hàng")
                     Text(
                         "#${order.orderCode.removePrefix("#")}",
-                        style = MaterialTheme.typography.titleLarge,
+                        style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = TrackingColors.Ink,
                     )
@@ -272,7 +307,10 @@ private fun OrderDetailsCard(details: TrackingOrderDetails?, isLoading: Boolean 
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TrackingIconTile(Icons.Outlined.PersonOutline, circular = true)
+                val avatar = details?.avatar
+                if (avatar == null) TrackingIconTile(Icons.Outlined.PersonOutline, circular = true)
+                else androidx.compose.foundation.Image(avatar.asImageBitmap(), contentDescription = null,
+                    modifier = Modifier.size(48.dp).clip(CircleShape), contentScale = ContentScale.Crop)
                 Column(Modifier.weight(1f)) {
                     OrderValue("Tài xế giao hàng", details?.driverName, isLoading)
                 }
@@ -293,6 +331,15 @@ private fun OrderDetailsCard(details: TrackingOrderDetails?, isLoading: Boolean 
                     }
                 }
             }
+            details?.restaurantName?.takeIf { it.isNotBlank() }?.let { name ->
+                HorizontalDivider(color = TrackingColors.Border)
+                Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    vn.hutech.foodexpress.customer.CatalogImage(details.logoUrl, null, ContentScale.Fit,
+                        Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)))
+                    OrderValue("Quán · Điểm lấy hàng", name, isLoading)
+                }
+            }
             HorizontalDivider(color = TrackingColors.Border)
             Row(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
@@ -303,6 +350,9 @@ private fun OrderDetailsCard(details: TrackingOrderDetails?, isLoading: Boolean 
                 Column(Modifier.weight(1f)) {
                     OrderValue("Địa chỉ giao", details?.deliveryAddress, isLoading)
                 }
+            }
+            HorizontalDivider(color = TrackingColors.Border)
+            Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.End) {
                 Column(horizontalAlignment = Alignment.End) {
                     if (isLoading) {
                         SkeletonBar(76, 9)

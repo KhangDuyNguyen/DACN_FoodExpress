@@ -104,6 +104,11 @@ public class UserRepository {
         jdbc.update(sql, Map.of("passwordHash", passwordHash, "id", id));
     }
 
+    public void updateAvatarUrl(long id, String url) {
+        jdbc.update("UPDATE users SET avatar_url=:url WHERE id=:id",
+                new MapSqlParameterSource().addValue("id", id).addValue("url", url));
+    }
+
     public void updateLastLogin(long id) {
         String sql = "UPDATE users SET last_login_at = NOW() WHERE id = :id";
         jdbc.update(sql, Map.of("id", id));

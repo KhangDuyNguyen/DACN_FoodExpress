@@ -50,7 +50,8 @@ public class OfferCreationService {
         }
         var driver = offers.lockDriver(expectedDriver.driverId());
         // Khong ghi du lieu dua tren snapshot toa do/status/GPS da thay doi khi cho khoa.
-        if (driver.isEmpty() || !driver.get().equals(expectedDriver)) {
+        if (driver.isEmpty() || !driver.get().equals(expectedDriver)
+                || offers.hasInvalidDriverAccount(expectedDriver.driverId())) {
             return Optional.empty();
         }
         if (offers.hasOfferedForOrder(orderId) || offers.hasActiveOrder(expectedDriver.driverId())

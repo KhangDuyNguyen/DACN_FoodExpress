@@ -77,6 +77,12 @@ fun DriverEarningsScreen(state: DriverReportsState, owner: Long?, onPeriod: (Ear
 @Composable
 fun DriverEarningDetailScreen(state: DriverReportsState, owner: Long?, onBack: () -> Unit, offerContent: (@Composable () -> Unit)? = null) {
     val earning = state.forReportOwner(owner).selectedEarning
+    val receipt = state.forReportOwner(owner).receipt
+    if (earning != null && receipt != null && receipt.orderId == earning.orderId &&
+        receipt.amount?.compareTo(earning.amount) == 0 && receipt.bonus?.compareTo(earning.bonus) == 0) {
+        ReceiptScreen(receipt, true, onBack, offerContent)
+        return
+    }
     ReportScaffold("Chi tiết thu nhập", onBack = onBack) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             if (offerContent != null) item { offerContent() }
@@ -97,7 +103,7 @@ fun DriverEarningDetailScreen(state: DriverReportsState, owner: Long?, onBack: (
                     Text("Tổng thu nhập", color = ReportInk, fontWeight = FontWeight.Bold)
                     Text(reportMoney(earning.totalAmount), color = ReportRed, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                 } }
-                item { Text("Số tiền đã được hệ thống ghi nhận. Phí giao hàng gốc và tỷ lệ của đơn chưa được cung cấp.", color = ReportMuted) }
+                item { Text("Chưa tải được chi tiết đơn giao.", color = ReportMuted) }
             }
             item { OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("Quay lại Thu nhập", color = ReportRed) } }
         }

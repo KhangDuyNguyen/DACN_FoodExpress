@@ -6,6 +6,7 @@ import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
 import retrofit2.Response
 import vn.hutech.foodexpress.driver.data.auth.DriverAuthRepository
+import vn.hutech.foodexpress.driver.data.auth.isHtmlAccessDenial
 
 sealed interface DriverProfileResult {
     data class Loaded(val profile: DriverProfile) : DriverProfileResult
@@ -53,6 +54,13 @@ class DriverProfileRepository @Inject constructor(
                 && profile.isOnline != null
             ) DriverProfileResult.Loaded(profile)
             else DriverProfileResult.Failed("Phản hồi hồ sơ không hợp lệ. Vui lòng tải lại.", reloadRequired = updating)
+        }
+        if (response.isHtmlAccessDenial()) {
+            response.errorBody()?.close()
+            return DriverProfileResult.Failed(
+                "Chưa thể xác minh hồ sơ. Vui lòng kiểm tra kết nối và thử lại.",
+                reloadRequired = updating,
+            )
         }
         val error = response.errorBody()?.use { body ->
             try { JSONObject(body.string()) } catch (_: Exception) { null }

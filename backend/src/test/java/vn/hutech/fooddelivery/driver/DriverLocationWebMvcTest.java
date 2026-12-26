@@ -55,6 +55,9 @@ class DriverLocationWebMvcTest {
     DriverRepository driverRepository;
     @MockitoBean
     DriverLocationRepository driverLocationRepository;
+    // DriverService can bean nay (khoa ho so khi tai xe sua thong tin); API vi tri khong dung den
+    @MockitoBean
+    DriverProfileEditGuard profileEditGuard;
 
     @ParameterizedTest
     @MethodSource("validCoordinates")

@@ -49,6 +49,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Import({SecurityConfig.class, RestAuthenticationEntryPoint.class, RestAccessDeniedHandler.class,
         DriverService.class, JwtService.class})
 class DriverProfileWebMvcTest {
+    @MockitoBean DriverProfileEditGuard profileEditGuard;
 
     @Autowired
     MockMvc mockMvc;
@@ -161,11 +162,11 @@ class DriverProfileWebMvcTest {
     void pendingDriverCanUpdateOnlyOwnVehicle(String body, String vehicleType, String licensePlate) throws Exception {
         String token = authenticate("DRIVER", "DRIVER", "ACTIVE");
         var before = new DriverProfileResponse("Nguyen Van An", "0911111111", "an@example.com",
-                "MOTORBIKE", "59A1-12345", "PENDING", false);
+                "MOTORBIKE", "59A1-00000", "PENDING", false);
         var after = new DriverProfileResponse("Nguyen Van An", "0911111111", "an@example.com",
                 vehicleType, licensePlate, "PENDING", false);
         when(driverRepository.findProfileByUserId(42)).thenReturn(Optional.of(before), Optional.of(after));
-        when(driverRepository.updatePendingProfile(42, vehicleType, licensePlate)).thenReturn(1);
+        when(driverRepository.updateVehicleForReview(42, vehicleType, licensePlate, "PENDING")).thenReturn(1);
 
         mockMvc.perform(put("/api/driver/profile")
                         .param("userId", "999").param("driverId", "999")
@@ -178,7 +179,7 @@ class DriverProfileWebMvcTest {
                 .andExpect(jsonPath("$.status").value("PENDING"))
                 .andExpect(jsonPath("$.isOnline").value(false))
                 .andExpect(jsonPath("$.passwordHash").doesNotExist());
-        verify(driverRepository).updatePendingProfile(42, vehicleType, licensePlate);
+        verify(driverRepository).updateVehicleForReview(42, vehicleType, licensePlate, "PENDING");
     }
 
     static Stream<Arguments> validUpdates() {
@@ -203,7 +204,7 @@ class DriverProfileWebMvcTest {
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400));
-        verify(driverRepository, never()).updatePendingProfile(anyLong(), anyString(), nullable(String.class));
+        verify(driverRepository, never()).updateVehicleForReview(anyLong(), anyString(), nullable(String.class), anyString());
     }
 
     @ParameterizedTest
@@ -277,7 +278,7 @@ class DriverProfileWebMvcTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"APPROVED", "REJECTED", "SUSPENDED"})
+    @ValueSource(strings = {"SUSPENDED"})
     void putByNonPendingDriverReturns403WithoutWriting(String driverStatus) throws Exception {
         String token = authenticate("DRIVER", "DRIVER", "ACTIVE");
         when(driverRepository.findProfileByUserId(42)).thenReturn(Optional.of(
@@ -285,10 +286,10 @@ class DriverProfileWebMvcTest {
                         "MOTORBIKE", "59A1-12345", driverStatus, false)));
 
         mockMvc.perform(put("/api/driver/profile").header("Authorization", "Bearer " + token)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"vehicleType\":\"BICYCLE\"}"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"vehicleType\":\"CAR\",\"licensePlate\":\"51A-12345\"}"))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.status").value(403));
-        verify(driverRepository, never()).updatePendingProfile(anyLong(), anyString(), nullable(String.class));
+        verify(driverRepository, never()).updateVehicleForReview(anyLong(), anyString(), nullable(String.class), anyString());
     }
 
     @Test
@@ -297,10 +298,10 @@ class DriverProfileWebMvcTest {
         when(driverRepository.findProfileByUserId(42)).thenReturn(Optional.empty());
 
         mockMvc.perform(put("/api/driver/profile").header("Authorization", "Bearer " + token)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"vehicleType\":\"BICYCLE\"}"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"vehicleType\":\"CAR\",\"licensePlate\":\"51A-12345\"}"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.status").value(404));
-        verify(driverRepository, never()).updatePendingProfile(anyLong(), anyString(), nullable(String.class));
+        verify(driverRepository, never()).updateVehicleForReview(anyLong(), anyString(), nullable(String.class), anyString());
     }
 
     @Test
@@ -309,7 +310,7 @@ class DriverProfileWebMvcTest {
         when(driverRepository.findProfileByUserId(42)).thenReturn(Optional.of(
                 new DriverProfileResponse("Nguyen Van An", "0911111111", null,
                         "MOTORBIKE", "59A1-12345", "PENDING", false)));
-        when(driverRepository.updatePendingProfile(42, "CAR", "51A-12345")).thenReturn(0);
+        when(driverRepository.updateVehicleForReview(42, "CAR", "51A-12345", "PENDING")).thenReturn(0);
 
         mockMvc.perform(put("/api/driver/profile").header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)

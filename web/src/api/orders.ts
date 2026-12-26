@@ -70,6 +70,7 @@ export interface OrderDriver {
 }
 
 export interface PriceBreakdown {
+  checkoutKey?: string
   subtotal: number
   deliveryFee: number
   discountAmount: number
@@ -80,6 +81,28 @@ export interface PriceBreakdown {
   voucherCode: string | null
   voucherTitle: string | null
   voucherMessage: string | null
+  // Tuan 8: thoi gian giao du kien (phut) do AI uoc tinh cho gio hien tai. Backend cu chua co truong nay.
+  estimatedMinutes?: number | null
+  estimatedMinutesLow?: number | null
+  estimatedMinutesHigh?: number | null
+  etaMethod?: 'RIDGE' | 'HEURISTIC' | null
+  etaMethodLabel?: string | null
+}
+
+// Tuan 8: thoi gian giao du kien cua 1 don (GET /orders/{id}/eta). Cac truong du doan null khi don chua co du doan.
+export interface OrderEta {
+  orderId: number
+  status: OrderStatus
+  active: boolean // don dang lam hoac dang giao
+  estimatedDeliveryAt: string | null // gio du kien giao xong (gio cua he thong, khong co mui gio)
+  estimatedMinutes: number | null // so phut du kien tu luc dat
+  lowMinutes: number | null
+  highMinutes: number | null
+  remainingMinutes: number | null // con bao nhieu phut, null khi don khong con dang giao
+  late: boolean // da qua gio du kien ma chua giao xong
+  actualMinutes: number | null // don da giao: so phut thuc te
+  method: 'RIDGE' | 'HEURISTIC' | null
+  methodLabel: string | null
 }
 
 // 1 tuy chon cua mon trong don (ten, gia LUC DAT)
@@ -95,7 +118,8 @@ export interface OrderItem {
   quantity: number
   note: string | null
   lineTotal: number
-  options?: OrderItemOption[] // tuan 7: size, topping... (du lieu cu co the khong co)
+  options?: OrderItemOption[] // tuan 7: size, topping... (du lieu cu co the khong co); combo: cac mon ben trong
+  comboId?: number | null // tuan 8: dong combo (null khi la mon le hoac combo da bi quan xoa)
 }
 
 // "Lớn (+10.000đ), Trân châu (+5.000đ)": hien tuy chon da chon duoi ten mon. Tuy chon mien phi thi khong ghi gia.
@@ -140,6 +164,7 @@ export interface OrderDetail {
 
 // Khong gui mon hay gia: server lay mon tu gio va tu tinh tien
 export interface CreateOrderBody {
+  checkoutKey?: string
   receiverName: string
   receiverPhone: string
   deliveryAddress: string
@@ -165,7 +190,10 @@ export async function previewOrder(body: {
 }
 
 export async function createOrder(body: CreateOrderBody): Promise<CreatedOrder> {
-  const res = await api.post<CreatedOrder>('/orders', body)
+  const { checkoutKey, ...payload } = body
+  const res = checkoutKey && payload.paymentMethod === 'COD'
+    ? await api.post<CreatedOrder>('/orders', payload, { headers: { 'Idempotency-Key': checkoutKey } })
+    : await api.post<CreatedOrder>('/orders', payload)
   return res.data
 }
 

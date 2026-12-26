@@ -63,6 +63,34 @@ private fun test(name: String, body: () -> Unit) {
 }
 
 fun main() {
+    test("Successful read after uncertain pickup preserves pending/error/guard without replay") { Rig().use { r ->
+        r.source.commit=false; r.source.commandResult=DriverDeliveryResult.Uncertain("Fixture write uncertain")
+        r.source.loadFailure=CurrentOrderResult.Failed("Fixture prior read failure")
+        r.vm.changeDeliveryStatus("DELIVERING"); r.clock.advance(0)
+        check(r.vm.state.value.readOutcome==DriverOrderReadOutcome.FAILED)
+        r.source.loadFailure=null; r.vm.refresh(); r.clock.advance(0)
+        val s=r.vm.state.value
+        check(s.readOutcome==DriverOrderReadOutcome.SUCCESS && s.error=="Fixture prior read failure" && !s.verified && s.deliveryPending!=null)
+        r.vm.changeDeliveryStatus("DELIVERING"); r.clock.advance(45_000); check(r.source.commands.size==1)
+        r.source.current=order("DELIVERING"); r.vm.refresh(); r.clock.advance(0)
+        check(r.vm.state.value.verified && r.vm.state.value.deliveryPending==null && r.vm.state.value.error==null)
+    } }
+    test("Pre-write read metadata rejected while post-write read is delayed") { Rig().use { r ->
+        r.source.ignoreCancellation=true; r.source.nextLoadDelay=100
+        r.vm.refresh(); r.clock.advance(0)
+        r.source.commit=false; r.source.commandResult=DriverDeliveryResult.Uncertain("Fixture uncertain")
+        r.source.nextLoadDelay=1000; r.vm.changeDeliveryStatus("DELIVERING"); r.clock.advance(100)
+        check(r.vm.state.value.readOutcome==DriverOrderReadOutcome.UNKNOWN && !r.vm.state.value.verified)
+        r.clock.advance(1000); check(r.vm.state.value.readOutcome==DriverOrderReadOutcome.SUCCESS)
+    } }
+    test("Pause/owner switch rejects late read metadata, does not resend pending command") { Rig().use { r ->
+        r.source.ignoreCancellation=true; r.source.nextLoadDelay=100
+        r.vm.refresh(); r.clock.advance(0); r.vm.pauseSessionVerification()
+        check(r.vm.state.value.readOutcome==DriverOrderReadOutcome.UNKNOWN)
+        r.clock.advance(100); check(r.vm.state.value.readOutcome==DriverOrderReadOutcome.UNKNOWN)
+        r.vm.clear(); r.source.current=order("PREPARING",502); r.vm.activateSession(8); r.clock.advance(0)
+        check(r.vm.state.value.ownerId==8L && r.vm.state.value.order?.orderId==502L && r.source.commands.isEmpty())
+    } }
     for ((from, target) in listOf("READY_FOR_PICKUP" to "DELIVERING", "DELIVERING" to "DELIVERED")) {
         test("Server-confirmed transition $from to $target") { Rig(from).use { r ->
             r.vm.changeDeliveryStatus(target); r.clock.advance(0)
@@ -290,5 +318,5 @@ private fun http() {
         test("Missing JWT sends no PATCH") {
             val count = requests.size; auth.token = null; check(send() == DriverDeliveryResult.SessionExpired && requests.size == count)
         }
-    } finally { client.dispatcher().executorService().shutdown(); client.connectionPool().evictAll(); server.stop(0); executor.shutdownNow() }
+    } finally { client.dispatcher.executorService.shutdown(); client.connectionPool.evictAll(); server.stop(0); executor.shutdownNow() }
 }

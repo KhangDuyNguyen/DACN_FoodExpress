@@ -1,5 +1,6 @@
 package vn.hutech.fooddelivery.order;
 
+import vn.hutech.fooddelivery.common.OrderTime;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -16,8 +17,6 @@ import vn.hutech.fooddelivery.order.dto.OrderItemResponse;
 import vn.hutech.fooddelivery.order.dto.OrderSummaryResponse;
 
 import java.math.BigDecimal;
-import java.sql.Timestamp;
-import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -30,6 +29,24 @@ import java.util.Optional;
 public class OrderRepository {
 
     private final NamedParameterJdbcTemplate jdbc;
+
+    record Receipt(long orderId, String requestHash) {}
+
+    Optional<Receipt> findCheckout(long userId, String key) {
+        return jdbc.query("""
+                SELECT order_id, request_hash FROM cod_checkout_receipts
+                WHERE customer_id = :user AND checkout_key = :key
+                """, Map.of("user", userId, "key", key),
+                (rs, row) -> new Receipt(rs.getLong("order_id"), rs.getString("request_hash")))
+                .stream().findFirst();
+    }
+
+    void recordCheckout(long userId, String key, String hash, long orderId) {
+        jdbc.update("""
+                INSERT INTO cod_checkout_receipts(customer_id, checkout_key, request_hash, order_id)
+                VALUES (:user, :key, :hash, :order)
+                """, Map.of("user", userId, "key", key, "hash", hash, "order", orderId));
+    }
 
     public OrderRepository(NamedParameterJdbcTemplate jdbc) {
         this.jdbc = jdbc;
@@ -112,12 +129,13 @@ public class OrderRepository {
      */
     public void insertOrderItem(long orderId, CartLine line) {
         String sql = """
-                INSERT INTO order_items (order_id, menu_item_id, item_name, unit_price, quantity, note)
-                VALUES (:orderId, :menuItemId, :itemName, :unitPrice, :quantity, :note)
+                INSERT INTO order_items (order_id, menu_item_id, combo_id, item_name, unit_price, quantity, note)
+                VALUES (:orderId, :menuItemId, :comboId, :itemName, :unitPrice, :quantity, :note)
                 """;
         MapSqlParameterSource params = new MapSqlParameterSource()
                 .addValue("orderId", orderId)
-                .addValue("menuItemId", line.menuItemId())
+                .addValue("menuItemId", line.isCombo() ? null : line.menuItemId())
+                .addValue("comboId", line.comboId())
                 .addValue("itemName", line.name())
                 .addValue("unitPrice", line.unitPrice())
                 .addValue("quantity", line.quantity())
@@ -137,6 +155,22 @@ public class OrderRepository {
                     .addValue("optionName", option.name())
                     .addValue("extraPrice", option.extraPrice()));
         }
+        // Combo: luu lai cac mon ben trong LUC DAT vao cung bang (option_id NULL, gia 0), de quan, tai xe,
+        // khach deu thay combo gom nhung mon gi ngay ca khi quan sua combo sau nay
+        for (String comboItem : line.comboItems()) {
+            jdbc.update(optionSql, new MapSqlParameterSource()
+                    .addValue("orderItemId", orderItemId)
+                    .addValue("optionId", null)
+                    .addValue("optionName", truncate(comboItem, OPTION_NAME_MAX))
+                    .addValue("extraPrice", BigDecimal.ZERO));
+        }
+    }
+
+    /** order_item_options.option_name la VARCHAR(100). */
+    private static final int OPTION_NAME_MAX = 100;
+
+    private static String truncate(String text, int max) {
+        return text.length() <= max ? text : text.substring(0, max - 1) + "…";
     }
 
     public void insertStatusHistory(long orderId, String status, long changedBy, String note) {
@@ -157,10 +191,12 @@ public class OrderRepository {
     public Optional<OrderRow> findById(long orderId) {
         String sql = """
                 SELECT o.id, o.code, o.customer_id, u.full_name AS customer_name, o.restaurant_id,
-                       r.name AS restaurant_name, r.phone AS restaurant_phone, r.address AS restaurant_address,
+                       r.name AS restaurant_name, r.phone AS restaurant_phone, r.address AS restaurant_address, r.logo_url,
                        o.status, o.receiver_name, o.receiver_phone, o.delivery_address, o.note,
                        o.subtotal, o.delivery_fee, o.discount_amount, o.total_amount, o.payment_method,
-                       o.distance_km, o.cancel_reason, o.created_at, o.accepted_at, o.delivered_at, o.cancelled_at,
+                       o.distance_km, o.cancel_reason, UNIX_TIMESTAMP(o.created_at) AS created_at_epoch,
+                       UNIX_TIMESTAMP(o.accepted_at) AS accepted_at_epoch,
+                       UNIX_TIMESTAMP(o.delivered_at) AS delivered_at_epoch, UNIX_TIMESTAMP(o.cancelled_at) AS cancelled_at_epoch,
                        o.driver_id, du.full_name AS driver_name, du.phone AS driver_phone,
                        d.vehicle_type, d.license_plate
                 FROM orders o
@@ -191,16 +227,17 @@ public class OrderRepository {
                 rs.getString("payment_method"),
                 rs.getBigDecimal("distance_km"),
                 rs.getString("cancel_reason"),
-                toLocalDateTime(rs.getTimestamp("created_at")),
-                toLocalDateTime(rs.getTimestamp("accepted_at")),
-                toLocalDateTime(rs.getTimestamp("delivered_at")),
-                toLocalDateTime(rs.getTimestamp("cancelled_at")),
+                OrderTime.read(rs, "created_at_epoch"),
+                OrderTime.read(rs, "accepted_at_epoch"),
+                OrderTime.read(rs, "delivered_at_epoch"),
+                OrderTime.read(rs, "cancelled_at_epoch"),
                 // getObject(..., Long.class) giu duoc NULL khi don chua co tai xe
                 rs.getObject("driver_id", Long.class),
                 rs.getString("driver_name"),
                 rs.getString("driver_phone"),
                 rs.getString("vehicle_type"),
-                rs.getString("license_plate")
+                rs.getString("license_plate"),
+                rs.getString("logo_url")
         )).stream().findFirst();
     }
 
@@ -243,14 +280,14 @@ public class OrderRepository {
 
     public List<OrderHistoryResponse> findHistory(long orderId) {
         String sql = """
-                SELECT status, changed_at, note
+                SELECT status, UNIX_TIMESTAMP(changed_at) AS changed_at_epoch, note
                 FROM order_status_history
                 WHERE order_id = :orderId
                 ORDER BY changed_at, id
                 """;
         return jdbc.query(sql, Map.of("orderId", orderId), (rs, i) -> new OrderHistoryResponse(
                 rs.getString("status"),
-                toLocalDateTime(rs.getTimestamp("changed_at")),
+                OrderTime.read(rs, "changed_at_epoch"),
                 rs.getString("note")
         ));
     }
@@ -268,15 +305,16 @@ public class OrderRepository {
             rs.getString("receiver_name"),
             rs.getString("delivery_address"),
             rs.getString("driver_name"),
-            toLocalDateTime(rs.getTimestamp("created_at"))
+            OrderTime.read(rs, "created_at_epoch"),
+            rs.getString("logo_url")
     );
 
     /** Don cua 1 khach, moi nhat truoc. status null = moi trang thai. */
     public List<OrderSummaryResponse> findSummariesByCustomer(long customerId, String status, int limit, long offset) {
         String sql = """
-                SELECT o.id, o.code, o.restaurant_id, r.name AS restaurant_name, o.status, o.total_amount,
+                SELECT o.id, o.code, o.restaurant_id, r.name AS restaurant_name, r.logo_url, o.status, o.total_amount,
                        (SELECT COALESCE(SUM(oi.quantity), 0) FROM order_items oi WHERE oi.order_id = o.id) AS item_count,
-                       o.receiver_name, o.delivery_address, o.created_at, du.full_name AS driver_name
+                       o.receiver_name, o.delivery_address, UNIX_TIMESTAMP(o.created_at) AS created_at_epoch, du.full_name AS driver_name
                 FROM orders o
                 JOIN restaurants r ON r.id = o.restaurant_id
                 LEFT JOIN drivers d ON d.id = o.driver_id
@@ -314,9 +352,9 @@ public class OrderRepository {
     public List<OrderSummaryResponse> findSummariesByOwner(long ownerUserId, Long restaurantId, String status,
                                                            int limit, long offset) {
         String sql = """
-                SELECT o.id, o.code, o.restaurant_id, r.name AS restaurant_name, o.status, o.total_amount,
+                SELECT o.id, o.code, o.restaurant_id, r.name AS restaurant_name, r.logo_url, o.status, o.total_amount,
                        (SELECT COALESCE(SUM(oi.quantity), 0) FROM order_items oi WHERE oi.order_id = o.id) AS item_count,
-                       o.receiver_name, o.delivery_address, o.created_at, du.full_name AS driver_name
+                       o.receiver_name, o.delivery_address, UNIX_TIMESTAMP(o.created_at) AS created_at_epoch, du.full_name AS driver_name
                 FROM orders o
                 JOIN restaurants r ON r.id = o.restaurant_id
                 JOIN merchants m ON m.id = r.merchant_id
@@ -426,7 +464,7 @@ public class OrderRepository {
         String sql = """
                 SELECT o.id, o.code, o.restaurant_id, r.name AS restaurant_name, o.status, o.total_amount,
                        (SELECT COALESCE(SUM(oi.quantity), 0) FROM order_items oi WHERE oi.order_id = o.id) AS item_count,
-                       o.receiver_name, o.receiver_phone, o.delivery_address, o.note, o.payment_method, o.created_at,
+                       o.receiver_name, o.receiver_phone, o.delivery_address, o.note, o.payment_method, UNIX_TIMESTAMP(o.created_at) AS created_at_epoch,
                        du.full_name AS driver_name
                 FROM orders o
                 JOIN restaurants r ON r.id = o.restaurant_id
@@ -464,7 +502,7 @@ public class OrderRepository {
                 rs.getString("note"),
                 rs.getString("payment_method"),
                 List.of(),
-                toLocalDateTime(rs.getTimestamp("created_at")),
+                OrderTime.read(rs, "created_at_epoch"),
                 rs.getString("driver_name")
         ));
 
@@ -502,7 +540,7 @@ public class OrderRepository {
         }
         Map<Long, List<OrderItemOptionResponse>> optionsByItemId = findOptionsByOrderIds(orderIds);
         String sql = """
-                SELECT id, order_id, menu_item_id, item_name, unit_price, quantity, note
+                SELECT id, order_id, menu_item_id, combo_id, item_name, unit_price, quantity, note
                 FROM order_items
                 WHERE order_id IN (:orderIds)
                 ORDER BY id
@@ -519,7 +557,8 @@ public class OrderRepository {
                     quantity,
                     rs.getString("note"),
                     unitPrice.multiply(BigDecimal.valueOf(quantity)),
-                    optionsByItemId.getOrDefault(rs.getLong("id"), List.of())
+                    optionsByItemId.getOrDefault(rs.getLong("id"), List.of()),
+                    rs.getObject("combo_id", Long.class)
             );
             result.computeIfAbsent(orderId, k -> new ArrayList<>()).add(item);
         });
@@ -557,15 +596,15 @@ public class OrderRepository {
                AND (:restaurantId IS NULL OR o.restaurant_id = :restaurantId)
                AND (:paymentMethod IS NULL OR o.payment_method = :paymentMethod)
                AND (:keyword IS NULL OR o.code LIKE :keyword OR cu.phone LIKE :keyword)
-               AND (:fromTime IS NULL OR o.created_at >= :fromTime)
-               AND (:toTime IS NULL OR o.created_at < :toTime)
+               AND (:fromTime IS NULL OR o.created_at >= FROM_UNIXTIME(:fromTime))
+               AND (:toTime IS NULL OR o.created_at < FROM_UNIXTIME(:toTime))
             """;
 
     public List<AdminOrderSummaryResponse> findAdminSummaries(AdminOrderFilter filter, int limit, long offset) {
         String sql = """
                 SELECT o.id, o.code, o.restaurant_id, r.name AS restaurant_name,
                        cu.full_name AS customer_name, cu.phone AS customer_phone,
-                       o.status, o.payment_method, o.total_amount, du.full_name AS driver_name, o.created_at
+                       o.status, o.payment_method, o.total_amount, du.full_name AS driver_name, UNIX_TIMESTAMP(o.created_at) AS created_at_epoch
                 """ + ADMIN_FROM_WHERE + " ORDER BY o.created_at DESC, o.id DESC LIMIT :limit OFFSET :offset";
         MapSqlParameterSource params = adminFilterParams(filter)
                 .addValue("limit", limit)
@@ -581,7 +620,7 @@ public class OrderRepository {
                 rs.getString("payment_method"),
                 rs.getBigDecimal("total_amount"),
                 rs.getString("driver_name"),
-                toLocalDateTime(rs.getTimestamp("created_at"))
+                OrderTime.read(rs, "created_at_epoch")
         ));
     }
 
@@ -600,8 +639,8 @@ public class OrderRepository {
                 .addValue("restaurantId", f.restaurantId())
                 .addValue("paymentMethod", f.paymentMethod())
                 .addValue("keyword", f.keyword() == null ? null : f.keyword() + "%")
-                .addValue("fromTime", f.fromDate() == null ? null : f.fromDate().atStartOfDay())
-                .addValue("toTime", f.toDate() == null ? null : f.toDate().plusDays(1).atStartOfDay());
+                .addValue("fromTime", OrderTime.dayStart(f.fromDate()))
+                .addValue("toTime", f.toDate() == null ? null : OrderTime.dayStart(f.toDate().plusDays(1)));
     }
 
     // ----- Doi trang thai (Module D) -----
@@ -627,9 +666,5 @@ public class OrderRepository {
                 .addValue("orderId", orderId)
                 .addValue("fromStatus", fromStatus);
         return jdbc.update(sql, params);
-    }
-
-    private static LocalDateTime toLocalDateTime(Timestamp ts) {
-        return ts == null ? null : ts.toLocalDateTime();
     }
 }

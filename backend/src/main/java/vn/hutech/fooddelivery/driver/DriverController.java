@@ -60,8 +60,8 @@ public class DriverController {
     }
 
     @PutMapping("/profile")
-    @Operation(summary = "Cập nhật phương tiện của tài xế PENDING",
-            description = "Chỉ nhận vehicleType và licensePlate. APPROVED, REJECTED, SUSPENDED không được cập nhật.")
+    @Operation(summary = "Cập nhật phương tiện và gửi xét duyệt lại",
+            description = "Chỉ nhận MOTORBIKE/CAR và biển số. Phải Offline, không đơn hoạt động hoặc offer chờ. PENDING/APPROVED/REJECTED được sửa; thay đổi thực sự về PENDING/Offline, SUSPENDED bị chặn.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Hồ sơ sau cập nhật"),
             @ApiResponse(responseCode = "400", description = "Dữ liệu không hợp lệ hoặc có trường không được phép",

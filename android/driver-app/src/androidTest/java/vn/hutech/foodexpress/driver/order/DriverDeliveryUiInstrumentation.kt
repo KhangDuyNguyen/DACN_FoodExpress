@@ -13,6 +13,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.key
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
@@ -27,8 +28,14 @@ import java.time.LocalDateTime
 
 /** Isolated AVD. Real production Screen/VM; all account, command and order data below is FIXTURE. */
 class DriverDeliveryUiInstrumentation : Instrumentation() {
+    private var phoneSafePayments = false
     private var directory = "week5d1"
     override fun onCreate(arguments: Bundle?) {
+        phoneSafePayments = arguments?.getString("phoneSafePayments") == "true"
+        if (phoneSafePayments) {
+            require(targetContext.packageName == "vn.hutech.foodexpress.driver.week9orderdetails")
+            require(context.packageName == "vn.hutech.foodexpress.driver.week9orderdetails.test")
+        }
         directory = arguments?.getString("directory") ?: directory
         require(directory in setOf("week5d1", "week5d1-large"))
         super.onCreate(arguments); start()
@@ -37,8 +44,16 @@ class DriverDeliveryUiInstrumentation : Instrumentation() {
         val report = StringBuilder("FIXTURE API/session, production Compose Screen and CurrentOrder VM. NOT real Backend E2E.\n")
         var passed = 0; var failed = 0
         var model: DriverCurrentOrderViewModel? = null
+        var detailsModel: DriverOrderDetailsViewModel? = null
         var activity: MainActivity? = null
         fun test(name: String, block: () -> Unit) {
+            if (phoneSafePayments && name !in setOf(
+                    "Payment dialog reads fresh immediately and hides cached collection while loading",
+                    "Payment HTTP409 offers no warning override and sends no delivery command",
+                    "Financial read failure supports retry without guessing or sending a command",
+                    "Changed amount on final read requires another explicit confirmation",
+                    "Phone-safe final confirmation performs another fresh financial read",
+                    "Phone-safe financial warning requires explicit continuation")) return
             try { block(); passed++; report.append("PASS $name\n") }
             catch (e: Throwable) { failed++; report.append("FAIL $name: $e\n${e.stackTrace.take(3).joinToString("\n")}\n") }
         }
@@ -52,19 +67,43 @@ class DriverDeliveryUiInstrumentation : Instrumentation() {
             val maps = mutableListOf<OrderDirectionsTarget>()
             var home = 0
             var renderIndex = 0
+            var financialMode = "READY"
+            var financialAmount = "25000"
+            var financialGate: CompletableDeferred<Unit>? = null
+            var financialReads = 0
             fun render(status: String) {
                 val marker = "5D fixture ${++renderIndex}: $status"
                 runOnMainSync {
-                    model?.clear(); source = FixtureSource(status)
+                    model?.clear(); detailsModel?.bind(null); source = FixtureSource(status)
+                    financialMode = "READY"; financialAmount = "25000"; financialGate = null
+                    financialReads = 0
                     val vm = DriverCurrentOrderViewModel(source); model = vm
+                    val detailVm = DriverOrderDetailsViewModel(DriverOrderDetailsSource {
+                        financialReads++
+                        financialGate?.await()
+                        val order = source.current
+                        if (order == null) OrderDetailsResult.Blocked(404)
+                        else if (financialMode == "409") OrderDetailsResult.Blocked(409)
+                        else if (financialMode == "UNAVAILABLE") OrderDetailsResult.Unavailable
+                        else OrderDetailsResult.Loaded(DriverOrderDetails(order.orderId, order.status, order.updatedAt,
+                            DriverOrderPaymentDto("VND", "COD", null, null,
+                                java.math.BigDecimal(if (financialAmount == "25000") "20000" else "21000"),
+                                java.math.BigDecimal("5000"), java.math.BigDecimal.ZERO, java.math.BigDecimal(financialAmount),
+                                "COLLECT_CASH", java.math.BigDecimal(financialAmount)), emptyList()))
+                    }); detailsModel = detailVm
                     owner.value = 7; vm.setForeground(true); vm.activateSession(7)
                     main.setContent {
                         val current by vm.state.collectAsState()
+                        LaunchedEffect(current, owner.value) {
+                            val order = current.order
+                            detailVm.bind(if (current.verified && current.error == null && current.ownerId == owner.value && order != null)
+                                OrderDetailsContext(current.ownerId!!, order.orderId, order.status, order.updatedAt.toString()) else null)
+                        }
                         key(marker) { FoodExpressTheme { Surface(Modifier.semantics { contentDescription = marker }) {
                             DriverOrderDetailScreen(current, owner.value,
                                 onBack = { home++; vm.dismissCompletion() }, onRetry = vm::refresh,
                                 onDirections = { maps.add(it); MapsOpenResult.OPENED },
-                                onDelivery = vm::changeDeliveryStatus, onRetryDelivery = vm::retryPendingDelivery)
+                                onDelivery = vm::changeDeliveryStatus, onRetryDelivery = vm::retryPendingDelivery, details = detailVm)
                         } } }
                     }
                 }
@@ -122,7 +161,7 @@ class DriverDeliveryUiInstrumentation : Instrumentation() {
                 check(source.commands == listOf("DELIVERING"))
             }
             test("Server confirms DELIVERED; null current order does not erase success or expose recipient") {
-                click("Đã giao"); await { text("Xác nhận giao thành công") != null }; click("Xác nhận giao thành công")
+                click("Đã giao"); await { button("Xác nhận giao thành công")?.isEnabled == true }; click("Xác nhận giao thành công")
                 await { text("Giao hàng thành công!") != null && model!!.state.value.verified }
                 check(model!!.state.value.order == null && source.current == null)
                 repeat(2) { runOnMainSync { model!!.refresh() }; await { !model!!.state.value.loading } }
@@ -152,7 +191,7 @@ class DriverDeliveryUiInstrumentation : Instrumentation() {
             }
             test("Lost DELIVERED response stays uncertain until exact history evidence arrives") {
                 render("DELIVERING"); source.loseResponse = true
-                click("Đã giao"); await { text("Xác nhận giao thành công") != null }; click("Xác nhận giao thành công")
+                click("Đã giao"); await { button("Xác nhận giao thành công")?.isEnabled == true }; click("Xác nhận giao thành công")
                 await { model!!.state.value.deliveryPending != null && !model!!.state.value.deliverySending && !model!!.state.value.loading }
                 check(text("Giao hàng thành công!") == null && source.commands == listOf("DELIVERED"))
                 runOnMainSync { source.history[950501] = source.now.plusSeconds(1) }
@@ -171,9 +210,66 @@ class DriverDeliveryUiInstrumentation : Instrumentation() {
                 await { button("Đã lấy món")?.isEnabled == true }
                 check(source.commands.isEmpty())
             }
+            test("Payment dialog reads fresh immediately and hides cached collection while loading") {
+                render("DELIVERING")
+                runOnMainSync { financialGate = CompletableDeferred() }
+                click("Đã giao")
+                try {
+                    await { text("Đang xác minh thanh toán…") != null }
+                    check(button("Xác nhận giao thành công")?.isEnabled == false)
+                    check(text("25.000đ") == null && source.commands.isEmpty())
+                } finally { runOnMainSync { financialGate?.complete(Unit); financialGate = null } }
+                await { button("Xác nhận giao thành công")?.isEnabled == true }
+                click("Hủy"); check(source.commands.isEmpty())
+            }
+            test("Payment HTTP409 offers no warning override and sends no delivery command") {
+                render("DELIVERING"); runOnMainSync { financialMode = "409" }
+                click("Đã giao")
+                await { text("Chưa xác minh được quyền hoặc trạng thái đơn. Vui lòng đóng và đồng bộ lại; không thể xác nhận giao.") != null }
+                check(button("Xác nhận giao thành công")?.isEnabled == false)
+                check(button("Tôi đã đọc cảnh báo và vẫn tiếp tục") == null && source.commands.isEmpty())
+                click("Hủy")
+            }
+            test("Financial read failure supports retry without guessing or sending a command") {
+                render("DELIVERING"); runOnMainSync { financialMode = "UNAVAILABLE" }
+                click("Đã giao"); await { button("Tôi đã đọc cảnh báo và vẫn tiếp tục") != null }
+                check(button("Xác nhận giao thành công")?.isEnabled == false && source.commands.isEmpty())
+                runOnMainSync { financialMode = "READY" }; click("Thử xác minh lại")
+                await { button("Xác nhận giao thành công")?.isEnabled == true }
+                click("Hủy"); check(source.commands.isEmpty())
+            }
+            test("Changed amount on final read requires another explicit confirmation") {
+                render("DELIVERING"); click("Đã giao")
+                await { button("Xác nhận giao thành công")?.isEnabled == true }
+                runOnMainSync { financialAmount = "26000" }; click("Xác nhận giao thành công")
+                await { text("Thông tin thanh toán đã thay đổi. Hãy kiểm tra và xác nhận lại.") != null }
+                check(source.commands.isEmpty() && button("Xác nhận giao thành công")?.isEnabled == true)
+                click("Hủy")
+            }
+            if (phoneSafePayments) test("Phone-safe final confirmation performs another fresh financial read") {
+                render("DELIVERING"); click("Đã giao")
+                await { button("Xác nhận giao thành công")?.isEnabled == true }
+                val before = financialReads
+                runOnMainSync { financialGate = CompletableDeferred() }
+                click("Xác nhận giao thành công")
+                try {
+                    await { financialReads > before && button("Xác nhận giao thành công")?.isEnabled == false }
+                    check(source.commands.isEmpty())
+                } finally { runOnMainSync { financialGate?.complete(Unit); financialGate = null } }
+                await { text("Giao hàng thành công!") != null }
+                check(source.commands == listOf("DELIVERED"))
+            }
+            if (phoneSafePayments) test("Phone-safe financial warning requires explicit continuation") {
+                render("DELIVERING"); runOnMainSync { financialMode = "UNAVAILABLE" }
+                click("Đã giao"); await { button("Tôi đã đọc cảnh báo và vẫn tiếp tục")?.isEnabled == true }
+                check(source.commands.isEmpty() && button("Xác nhận giao thành công")?.isEnabled == false)
+                click("Tôi đã đọc cảnh báo và vẫn tiếp tục")
+                await { text("Giao hàng thành công!") != null }
+                check(source.commands == listOf("DELIVERED"))
+            }
             test("Dashboard recovery action reopens an uncertain delivery and hides itself for a different owner") {
                 render("DELIVERING"); source.loseResponse = true
-                click("Đã giao"); await { text("Xác nhận giao thành công") != null }; click("Xác nhận giao thành công")
+                click("Đã giao"); await { button("Xác nhận giao thành công")?.isEnabled == true }; click("Xác nhận giao thành công")
                 await { model!!.state.value.deliveryPending != null && !model!!.state.value.deliverySending && !model!!.state.value.loading }
                 val showDetail = mutableStateOf(false)
                 runOnMainSync { main.setContent {
@@ -203,7 +299,7 @@ class DriverDeliveryUiInstrumentation : Instrumentation() {
             report.append("FONT_SCALE=${targetContext.resources.configuration.fontScale}\n")
         } catch (e: Throwable) { failed++; report.append("FAIL runner: $e\n") }
         finally {
-            runOnMainSync { model?.clear(); activity?.finish() }
+            runOnMainSync { detailsModel?.bind(null); model?.clear(); activity?.finish() }
             report.append("RESULT: PASS=$passed FAIL=$failed\n")
             finish(if (failed == 0) android.app.Activity.RESULT_OK else android.app.Activity.RESULT_CANCELED,
                 Bundle().apply { putString("stream", report.toString()) })
@@ -213,6 +309,7 @@ class DriverDeliveryUiInstrumentation : Instrumentation() {
     private fun nodes(): List<AccessibilityNodeInfo> {
         if (android.os.Build.VERSION.SDK_INT >= 34) uiAutomation.clearCache()
         val root = uiAutomation.rootInActiveWindow ?: return emptyList()
+        if (phoneSafePayments) check(root.packageName?.toString() == targetContext.packageName) { "Foreground outside QA35" }
         val result = mutableListOf<AccessibilityNodeInfo>()
         fun visit(node: AccessibilityNodeInfo) { result.add(node); for (i in 0 until node.childCount) node.getChild(i)?.let(::visit) }
         visit(root); return result
@@ -254,6 +351,7 @@ class DriverDeliveryUiInstrumentation : Instrumentation() {
         error("Condition timed out after 15 seconds")
     }
     private fun capture(name: String) {
+        if (phoneSafePayments) return
         try { uiAutomation.waitForIdle(150, 2_000) } catch (_: Exception) { }
         val folder = File(targetContext.getExternalFilesDir(null), directory).apply { mkdirs() }
         val bitmap = checkNotNull(uiAutomation.takeScreenshot())

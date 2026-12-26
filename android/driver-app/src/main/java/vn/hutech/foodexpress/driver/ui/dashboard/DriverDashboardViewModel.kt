@@ -37,6 +37,13 @@ data class DriverDashboardUiState(
     val acceptPending: Boolean = false,
     val offlineConflict: Boolean = false,
     val messageFromDeliveryPolicy: Boolean = false,
+    val backgroundAllowed: Boolean = false,
+    val backgroundServiceRunning: Boolean = false,
+    val gpsMode: DriverGpsMode = DriverGpsMode.BEFORE_DELIVERY,
+    val deliveryGraceExceeded: Boolean = false,
+    val networkReconnecting: Boolean = false,
+    val backgroundAlertsAvailable: Boolean = true,
+    val locationConfirmedNanos: Long = 0L,
 )
 
 @HiltViewModel
@@ -71,6 +78,26 @@ class DriverDashboardViewModel @Inject constructor(
     private var ownerOnline: (suspend () -> DriverStatusResult)? = null
     private var ownerOffline: (suspend () -> DriverStatusResult)? = null
 
+    init {
+        viewModelScope.launch {
+            DriverLocationRuntime.state.collect {
+                val snapshot = DriverLocationRuntime.current(userId)
+                if (snapshot == null) {
+                    if (state.value.backgroundServiceRunning) mutableState.value = state.value.copy(backgroundServiceRunning = false)
+                    return@collect
+                }
+                if (snapshot.sessionExpired) { expire(); return@collect }
+                val profile = snapshot.profile ?: state.value.profile
+                mutableState.value = state.value.copy(gps = snapshot.gps, gpsMode = snapshot.mode,
+                    profile = profile, networkReconnecting = snapshot.networkIssue, backgroundServiceRunning = snapshot.running,
+                    deliveryGraceExceeded = snapshot.deliveryGraceExceeded,
+                    backgroundAlertsAvailable = snapshot.alertsAvailable,
+                    locationConfirmedNanos = snapshot.lastUploadConfirmedNanos,
+                    backgroundAllowed = state.value.backgroundAllowed && profile?.isOnline == true && profile.status == "APPROVED")
+            }
+        }
+    }
+
     fun activateSession(id: Long) {
         if (userId != id) { clear(); userId = id }
         ownerOnline = statuses.onlineForCurrentSession()
@@ -79,10 +106,15 @@ class DriverDashboardViewModel @Inject constructor(
         load()
     }
 
-    fun updateDeliveryKnowledge(id: Long, knowledge: DriverOrderKnowledge, acceptPending: Boolean) {
+    fun updateDeliveryKnowledge(id: Long, knowledge: DriverOrderKnowledge, acceptPending: Boolean, orderStatus: String? = null) {
         if (id != userId) return
-        if (state.value.orderKnowledge == knowledge && state.value.acceptPending == acceptPending) return
-        mutableState.value = state.value.copy(orderKnowledge = knowledge, acceptPending = acceptPending).syncDeliveryNotice()
+        val mode = if (DriverDeliveryLocationService.isTracking) state.value.gpsMode else when {
+            knowledge == DriverOrderKnowledge.IDLE -> DriverGpsMode.BEFORE_DELIVERY
+            knowledge == DriverOrderKnowledge.ACTIVE && orderStatus != null -> DriverGpsMode.forOrderStatus(orderStatus)
+            else -> state.value.gpsMode
+        }
+        if (state.value.orderKnowledge == knowledge && state.value.acceptPending == acceptPending && state.value.gpsMode == mode) return
+        mutableState.value = state.value.copy(orderKnowledge = knowledge, acceptPending = acceptPending, gpsMode = mode).syncDeliveryNotice()
         if (!allowsOff()) {
             offlineNeeded = false
         } else if (verified && foreground && (offlineNeeded || (onlineRisk && !wantsOnline))) {
@@ -123,7 +155,7 @@ class DriverDashboardViewModel @Inject constructor(
         val wasIdle = allowsOff()
         verified = false
         suspendEnableIntent()
-        if (wasIdle) wantsOnline = false // Preserve idle recheck intent, defer OFF until a fresh idle confirmation.
+        // Preserve confirmed Online intent during UI session revalidation; service verifies its own owner/token.
         mutableState.value = state.value.copy(orderKnowledge = DriverOrderKnowledge.UNKNOWN).syncDeliveryNotice()
         offlineNeeded = false
         stopGps()
@@ -134,7 +166,7 @@ class DriverDashboardViewModel @Inject constructor(
         if (!active) {
             suspendEnableIntent()
             stopGps()
-            if (wantsOnline || onlineRisk) requestOffline("Ứng dụng ra nền. Đang yêu cầu Offline; cần máy chủ xác nhận.")
+            // Confirmed Online is owned by the foreground service, not Activity visibility.
         } else if (verified) {
             load()
         }
@@ -165,6 +197,7 @@ class DriverDashboardViewModel @Inject constructor(
     fun load() {
         if (!verified || !foreground || getJob?.isActive == true || state.value.saving) return
         val session = generation
+        val requestIntent = intentVersion
         mutableState.value = state.value.copy(loading = true, message = null, messageFromDeliveryPolicy = false,
             offlineConfirmed = false, messageIsError = false)
         getJob = viewModelScope.launch {
@@ -179,8 +212,11 @@ class DriverDashboardViewModel @Inject constructor(
                         mutableState.value = state.value.copy(profile = result.profile, loading = false,
                             statusUnknown = false, offlineConfirmed = false)
                         refreshGps()
-                        if (onlineRisk && (!wantsOnline || result.profile.status != "APPROVED"))
-                            requestOffline("Đang xác minh lại điều kiện nhận đơn. Yêu cầu chuyển Offline.", force = true)
+                        if (!offlineNeeded && !state.value.offlineConflict && requestIntent == intentVersion) {
+                            wantsOnline = onlineRisk
+                            mutableState.value = state.value.copy(backgroundAllowed = onlineRisk && result.profile.status == "APPROVED")
+                        }
+                        if (onlineRisk && (state.value.orderKnowledge == DriverOrderKnowledge.UNKNOWN || state.value.acceptPending)) showDeliveryNotice()
                     }
                     DriverProfileResult.SessionExpired -> expire()
                     else -> mutableState.value = state.value.copy(loading = false, statusUnknown = true, messageIsError = true,
@@ -195,27 +231,23 @@ class DriverDashboardViewModel @Inject constructor(
         if (!verified || !foreground || state.value.profile?.status != "APPROVED") {
             stopGps(); return
         }
-        mutableState.value = state.value.copy(gps = gps.start())
+        mutableState.value = state.value.copy(gps = if (DriverDeliveryLocationService.isTracking) gps.refresh() else gps.start(state.value.gpsMode))
         if (monitor?.isActive == true) return
         val session = generation
         monitor = viewModelScope.launch {
             while (isActive && current(session) && verified && foreground) {
-                val snapshot = gps.refresh()
+                val snapshot = if (DriverDeliveryLocationService.isTracking) gps.refresh() else gps.start(state.value.gpsMode)
                 mutableState.value = state.value.copy(gps = snapshot)
                 val now = gps.nowNanos()
                 if (snapshot.status == DriverGpsStatus.READY) lastGoodFix = snapshot.fix!!.elapsedNanos
-                val unavailable = snapshot.status in setOf(DriverGpsStatus.NO_PERMISSION, DriverGpsStatus.APPROXIMATE, DriverGpsStatus.SERVICES_OFF)
-                val lost = lastGoodFix > 0 && (now - lastGoodFix) / 1_000_000 >= DriverLocationPolicy.LOST_FIX_MS
-                // A new ON gets its own 20s acquisition window; an old Offline fix is not an Online loss.
-                if (((onlineRisk || wantsOnline) && unavailable) || (onlineRisk && lost))
-                    requestOffline("GPS không còn sẵn sàng. Đang yêu cầu Offline; chưa xác nhận cho đến khi máy chủ phản hồi.")
+                // GPS age/accuracy/network loss never changes the driver's confirmed Online intent.
                 if (offlineNeeded && offJob?.isActive != true && now - lastOffAttempt >= DriverLocationPolicy.OFF_RETRY_MS * 1_000_000)
                     requestOffline("Đang thử xác nhận lại Offline…")
                 if (!DriverDeliveryLocationService.isTracking &&
                     (wantsOnline || state.value.orderKnowledge == DriverOrderKnowledge.ACTIVE) && onlineRisk
                     && !offlineNeeded && !state.value.saving && !state.value.statusUnknown
                     && snapshot.status == DriverGpsStatus.READY && snapshot.fix!!.elapsedNanos > lastUploadedFix
-                    && now - lastUploadAttempt >= DriverLocationPolicy.UPLOAD_INTERVAL_MS * 1_000_000
+                    && now - lastUploadAttempt >= state.value.gpsMode.uploadIntervalMillis * 1_000_000
                 ) upload(session, intentVersion)
                 delay(1_000)
             }
@@ -279,7 +311,7 @@ class DriverDashboardViewModel @Inject constructor(
                 if (!current(session)) return@withLock
                 when (result) {
                     DriverStatusResult.OnlineConfirmed -> {
-                        mutableState.value = state.value.copy(profile = state.value.profile?.copy(isOnline = true), statusUnknown = false)
+                        mutableState.value = state.value.copy(profile = state.value.profile?.copy(isOnline = true), statusUnknown = false, backgroundAllowed = true, locationConfirmedNanos = locations.lastConfirmationNanos())
                         if (canEnable(session, intent)) mutableState.value = state.value.copy(message = "Máy chủ xác nhận đang bật nhận đơn.",
                             messageIsError = false, messageFromDeliveryPolicy = false)
                         else requestOffline("Yêu cầu bật đã bị hủy. Đang xác nhận Offline.", force = true)
@@ -314,7 +346,10 @@ class DriverDashboardViewModel @Inject constructor(
             }
             return
         }
-        if (manual) mutableState.value = state.value.copy(offlineConflict = false)
+        if (manual) {
+            DriverLocationRuntime.requestStop(userId)
+            mutableState.value = state.value.copy(offlineConflict = false, backgroundAllowed = false)
+        }
         wantsOnline = false
         intentVersion++
         if (userId == null) return
@@ -343,7 +378,7 @@ class DriverDashboardViewModel @Inject constructor(
                     DriverStatusResult.OfflineConfirmed -> {
                         onlineRisk = false; offlineNeeded = false
                         mutableState.value = state.value.copy(profile = state.value.profile?.copy(isOnline = false), saving = false,
-                            enablingOnline = false, statusUnknown = false, offlineConfirmed = true, messageIsError = offlineExplanation != null,
+                            enablingOnline = false, statusUnknown = false, offlineConfirmed = true, backgroundAllowed = false, messageIsError = offlineExplanation != null,
                             messageFromDeliveryPolicy = false,
                             message = listOfNotNull(offlineExplanation, "Máy chủ xác nhận đã tắt nhận đơn.").joinToString(" "))
                         offlineExplanation = null
@@ -352,7 +387,7 @@ class DriverDashboardViewModel @Inject constructor(
                     DriverStatusResult.OfflineConflict -> {
                         offlineNeeded = false
                         mutableState.value = state.value.copy(saving = false, statusUnknown = true,
-                            offlineConfirmed = false, offlineConflict = true,
+                            offlineConfirmed = false, offlineConflict = true, backgroundAllowed = state.value.profile?.isOnline == true && state.value.profile?.status == "APPROVED",
                             message = "Máy chủ chưa cho phép Offline. Đang cần đồng bộ đơn và hồ sơ; không tự gửi lại yêu cầu.",
                             messageIsError = true, messageFromDeliveryPolicy = false)
                     }
@@ -378,18 +413,19 @@ class DriverDashboardViewModel @Inject constructor(
                 mutableState.value = state.value.copy(gps = snapshot)
                 val now = gps.nowNanos()
                 val fix = snapshot.fix
-                if (snapshot.status != DriverGpsStatus.READY || fix == null || DriverLocationPolicy.problem(fix, now) != null
+                if (snapshot.status != DriverGpsStatus.READY || fix == null || DriverLocationPolicy.problem(fix, now, state.value.gpsMode) != null
                     || fix.elapsedNanos <= lastUploadedFix
-                    || now - lastUploadAttempt < DriverLocationPolicy.UPLOAD_INTERVAL_MS * 1_000_000
+                    || now - lastUploadAttempt < state.value.gpsMode.uploadIntervalMillis * 1_000_000
                 ) return@withLock
                 // Throttle actual periodic attempts, not time spent waiting for the mutex.
                 lastUploadAttempt = now
-                when (val result = locations.record(fix, now)) {
-                    DriverLocationResult.Recorded -> if (current(session)) lastUploadedFix = fix.elapsedNanos
+                when (val result = locations.record(fix, now, mode = state.value.gpsMode)) {
+                    DriverLocationResult.Recorded -> if (current(session)) { lastUploadedFix = fix.elapsedNanos; mutableState.value = state.value.copy(locationConfirmedNanos = locations.lastConfirmationNanos(), networkReconnecting = false) }
+                    DriverLocationResult.AlreadyRecorded -> Unit
                     DriverLocationResult.SessionExpired -> if (current(session)) expire()
                     is DriverLocationResult.Failed -> if (current(session)) {
-                        offlineExplanation = result.message
-                        requestOffline("${result.message} Đang yêu cầu Offline.", force = true, failureMessage = result.message)
+                        mutableState.value = state.value.copy(networkReconnecting = true,
+                            message = "Mất kết nối Internet. Ứng dụng đang thử kết nối lại.", messageIsError = true, messageFromDeliveryPolicy = false)
                     }
                 }
             }
@@ -408,8 +444,10 @@ class DriverDashboardViewModel @Inject constructor(
         (wantsOnline || state.value.orderKnowledge == DriverOrderKnowledge.ACTIVE)
     private fun stopGps() {
         monitor?.cancel(); monitor = null
-        gps.stop()
-        mutableState.value = state.value.copy(gps = DriverGpsSnapshot())
+        if (!DriverDeliveryLocationService.isTracking) {
+            gps.stop()
+            mutableState.value = state.value.copy(gps = DriverGpsSnapshot())
+        }
     }
     private fun expire() {
         wantsOnline = false; verified = false; intentVersion++
@@ -417,5 +455,5 @@ class DriverDashboardViewModel @Inject constructor(
         mutableState.value = state.value.copy(saving = false, enablingOnline = false, loading = false,
             orderKnowledge = DriverOrderKnowledge.UNKNOWN, statusUnknown = true, sessionExpired = true).syncDeliveryNotice()
     }
-    override fun onCleared() { gps.stop(); super.onCleared() }
+    override fun onCleared() { if (!DriverDeliveryLocationService.isTracking) gps.stop(); super.onCleared() }
 }

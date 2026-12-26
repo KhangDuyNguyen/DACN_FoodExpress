@@ -25,6 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -107,6 +108,10 @@ class DriverFlowIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"menuItemId\":%d,\"quantity\":1}".formatted(menuItemId)))
                 .andExpect(status().isOk());
+        return checkout(customerToken);
+    }
+
+    private long checkout(String customerToken) throws Exception {
         String response = mockMvc.perform(post("/api/orders").header("Authorization", customerToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -300,5 +305,122 @@ class DriverFlowIntegrationTest {
                 .andExpect(status().isConflict());
 
         assertEquals(offersBefore, jdbc.queryForObject("SELECT COUNT(*) FROM order_assignments", Map.of(), Long.class));
+    }
+
+    private long createMenuResource(String merchant, String url, Map<String, ?> body) throws Exception {
+        String response = mockMvc.perform(post(url).header("Authorization", merchant)
+                        .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsBytes(body)))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        return objectMapper.readTree(response).get("id").asLong();
+    }
+
+    private com.fasterxml.jackson.databind.JsonNode monitorSnapshot(
+            String admin, long order, long offer, long driver, String expected) throws Exception {
+        var response = mockMvc.perform(get("/api/admin/driver-monitoring").header("Authorization", admin))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+        var view = objectMapper.readTree(response);
+        var decision = java.util.stream.StreamSupport.stream(view.required("decisions").spliterator(), false)
+                .filter(d -> d.path("orderId").asLong() == order && d.path("offerId").asLong() == offer)
+                .findFirst().orElseThrow();
+        assertEquals(driver, decision.required("winner").asLong());
+        var selected = java.util.stream.StreamSupport.stream(decision.required("entries").spliterator(), false)
+                .filter(e -> e.path("driverId").asLong() == driver).findFirst().orElseThrow();
+        assertEquals("SELECTED", selected.required("reason").asText());
+        assertEquals(1, selected.required("rank").asInt());
+        var points = selected.required("points");
+        assertEquals(points.required("distance").asDouble() + points.required("completion").asDouble()
+                + points.required("acceptance").asDouble() + points.required("rating").asDouble(),
+                selected.required("total").asDouble(), 1e-8);
+        var outcome = java.util.stream.StreamSupport.stream(view.required("outcomes").spliterator(), false)
+                .filter(o -> o.path("id").asLong() == offer).findFirst().orElseThrow();
+        assertEquals(order, outcome.required("orderId").asLong());
+        assertEquals(driver, outcome.required("driverId").asLong());
+        assertEquals(expected, outcome.required("status").asText());
+        assertEquals(expected, jdbc.queryForObject("SELECT status FROM order_assignments WHERE id=:id",
+                Map.of("id", offer), String.class));
+        return decision;
+    }
+
+    @Test
+    void configurableToppingsThroughMerchantCartCodAndDelivery() throws Exception {
+        String customer = login("0911000001");
+        String merchant = login("0922000001");
+        String driver = login("0933000001");
+        long rid = jdbc.queryForObject("SELECT id FROM restaurants WHERE name=:name", Map.of("name", Q1), Long.class);
+        long category = jdbc.queryForObject("SELECT MIN(id) FROM menu_categories WHERE restaurant_id=:r AND is_active=1",
+                Map.of("r", rid), Long.class);
+        String items = "/api/merchant/restaurants/" + rid + "/items";
+        long item = createMenuResource(merchant, items, Map.of("name", "Cơm thịt kho", "price", 40000,
+                "categoryId", category, "isAvailable", true));
+        String groups = items + "/" + item + "/option-groups";
+        long group = createMenuResource(merchant, groups, Map.of("name", "Thêm phần", "minSelect", 0,
+                "maxSelect", 1, "isRequired", false));
+        String edit = groups + "/" + group;
+        long greens = createMenuResource(merchant, edit + "/options",
+                Map.of("name", "Thêm rau", "extraPrice", 5000, "isAvailable", true));
+        long egg = createMenuResource(merchant, edit + "/options",
+                Map.of("name", "Thêm trứng", "extraPrice", 7000, "isAvailable", true));
+
+        String both = """
+                {"menuItemId":%d,"quantity":2,"optionIds":[%d,%d]}
+                """.formatted(item, greens, egg);
+        mockMvc.perform(delete("/api/cart").header("Authorization", customer)).andExpect(status().isNoContent());
+        mockMvc.perform(post("/api/cart/items").header("Authorization", customer)
+                        .contentType(MediaType.APPLICATION_JSON).content(both)).andExpect(status().isBadRequest());
+        for (String invalid : new String[]{"3,2", "3,3", "1,21"}) {
+            String[] limits = invalid.split(",");
+            mockMvc.perform(put(edit).header("Authorization", merchant).contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"name":"Thêm phần","minSelect":%s,"maxSelect":%s,"isRequired":true}
+                                    """.formatted(limits[0], limits[1])))
+                    .andExpect(status().isBadRequest());
+        }
+        String updated = """
+                {"name":"Thêm phần","minSelect":0,"maxSelect":2,"isRequired":false}
+                """;
+        mockMvc.perform(put(edit).header("Authorization", merchant)
+                        .contentType(MediaType.APPLICATION_JSON).content(updated))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(post("/api/cart/items").header("Authorization", customer)
+                        .contentType(MediaType.APPLICATION_JSON).content(both))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].unitPrice").value(52000))
+                .andExpect(jsonPath("$.items[0].lineTotal").value(104000))
+                .andExpect(jsonPath("$.subtotal").value(104000));
+
+        String admin = login(jdbc.queryForObject(
+                "SELECT phone FROM users WHERE role='ADMIN' AND status='ACTIVE' ORDER BY id LIMIT 1",
+                Map.of(), String.class));
+        long order = checkout(customer);
+        long offer = offerIdOf(order);
+        long selected = jdbc.queryForObject("SELECT driver_id FROM order_assignments WHERE id=:id",
+                Map.of("id", offer), Long.class);
+        var offered = monitorSnapshot(admin, order, offer, selected, "OFFERED");
+        mockMvc.perform(post("/api/driver/offers/{id}/accept", offer).header("Authorization", driver))
+                .andExpect(status().isOk());
+        assertEquals(offered, monitorSnapshot(admin, order, offer, selected, "ACCEPTED"));
+        merchantChanges(merchant, order, "PREPARING").andExpect(status().isOk());
+        merchantChanges(merchant, order, "READY_FOR_PICKUP").andExpect(status().isOk());
+        driverChanges(driver, order, "DELIVERING").andExpect(status().isOk());
+        driverChanges(driver, order, "DELIVERED").andExpect(status().isOk());
+        mockMvc.perform(get("/api/orders/{id}", order).header("Authorization", customer))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("DELIVERED"))
+                .andExpect(jsonPath("$.items[0].unitPrice").value(52000))
+                .andExpect(jsonPath("$.items[0].options.length()").value(2))
+                .andExpect(jsonPath("$.subtotal").value(104000));
+    }
+
+    @Test
+    void reverseLookupRequiresCustomerAndIsDisabledByDefault() throws Exception {
+        String customer = login("0911000001");
+        String merchant = login("0922000001");
+        String endpoint = "/api/users/me/addresses/reverse-geocode";
+        String point = "{\"lat\":1,\"lng\":2}";
+        mockMvc.perform(post(endpoint).header("Authorization", merchant).contentType(MediaType.APPLICATION_JSON)
+                .content(point)).andExpect(status().isForbidden());
+        mockMvc.perform(post(endpoint).header("Authorization", customer).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"lat\":91,\"lng\":2}")).andExpect(status().isBadRequest());
+        mockMvc.perform(post(endpoint).header("Authorization", customer).contentType(MediaType.APPLICATION_JSON)
+                .content(point)).andExpect(status().isServiceUnavailable());
     }
 }

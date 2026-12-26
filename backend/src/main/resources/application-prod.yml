@@ -1,0 +1,47 @@
+server:
+  forward-headers-strategy: framework
+  error:
+    include-message: never
+    include-binding-errors: never
+    include-stacktrace: never
+    include-exception: false
+spring:
+  config:
+    import: ""
+  datasource:
+    url: ${DB_URL:jdbc:mysql://mysql:3306/fooddelivery?serverTimezone=Asia/Ho_Chi_Minh&characterEncoding=UTF-8&allowPublicKeyRetrieval=true&useSSL=false}
+    username: ${DB_USERNAME:foodapp}
+    password: ${DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 10
+  flyway:
+    enabled: ${SPRING_FLYWAY_ENABLED:false}
+    out-of-order: true
+app:
+  avatar:
+    storage-root: /data/avatars
+  cors:
+    allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:https://foodexpress.cloud}
+  ai-service-url: http://ai:8000
+  demo:
+    driver-profile: false
+  assignment:
+    scheduling:
+      enabled: ${APP_ASSIGNMENT_SCHEDULING_ENABLED:${ASSIGNMENT_SCHEDULING_ENABLED:false}}
+  tracking:
+    route:
+      enabled: ${TRACKING_ROUTE_ENABLED:false}
+  vnpay:
+    return-url: https://foodexpress.cloud/payment/vnpay-return
+    cleanup:
+      enabled: ${VNPAY_CLEANUP_ENABLED:false}
+  momo:
+    redirect-url: https://foodexpress.cloud/payment/momo-return
+    ipn-url: https://foodexpress.cloud/api/payments/momo/ipn
+    cleanup:
+      enabled: ${MOMO_CLEANUP_ENABLED:false}
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false

@@ -1,3 +1,4 @@
+import { businessDay } from '../../utils/vietnamTime.ts'
 import React, { useState, useEffect, useMemo } from 'react'
 import {
   Card,
@@ -98,19 +99,19 @@ export const MerchantRevenuePage: React.FC = () => {
   const [datePreset, setDatePreset] = useState<DatePreset>('30days')
   const [chartType, setChartType] = useState<ChartType>('area')
   const [customRange, setCustomRange] = useState<[Dayjs, Dayjs]>([
-    dayjs().subtract(29, 'day'),
-    dayjs(),
+    dayjs(businessDay()).subtract(29, 'day'),
+    dayjs(businessDay()),
   ])
 
   // Tính chuỗi from và to theo preset hoặc custom range
   const { fromDate, toDate } = useMemo(() => {
     let from: Dayjs
-    let to: Dayjs = dayjs()
+    let to: Dayjs = dayjs(businessDay())
 
     if (datePreset === '7days') {
-      from = dayjs().subtract(6, 'day')
+      from = dayjs(businessDay()).subtract(6, 'day')
     } else if (datePreset === '30days') {
-      from = dayjs().subtract(29, 'day')
+      from = dayjs(businessDay()).subtract(29, 'day')
     } else {
       from = customRange[0]
       to = customRange[1]
@@ -330,7 +331,7 @@ export const MerchantRevenuePage: React.FC = () => {
               <Space>
                 <ShopOutlined style={{ color: '#ea580c', fontSize: 16 }} />
                 <Select
-                  style={{ minWidth: 220 }}
+                  style={{ width: 'clamp(128px, calc(100vw - 240px), 220px)', maxWidth: '100%', minWidth: 0 }}
                   value={selectedBranch?.id}
                   placeholder="Chọn chi nhánh"
                   onChange={handleBranchChange}
@@ -736,7 +737,7 @@ export const MerchantRevenuePage: React.FC = () => {
                   <Tag color="purple">Dữ liệu mô phỏng</Tag>
                 )}
                 {forecastReport?.dataSource === 'MIXED' && (
-                  <Tag color="cyan">Thực tế &amp; mô phỏng</Tag>
+                  <Tag color="cyan">Dữ liệu hỗn hợp</Tag>
                 )}
               </Space>
 
@@ -797,7 +798,7 @@ export const MerchantRevenuePage: React.FC = () => {
                   message={
                     forecastReport.dataSource === 'MOCK'
                       ? 'Dự báo hiện sử dụng lịch sử đơn mô phỏng (MOCK) từ dữ liệu tuần 6.'
-                      : 'Dự báo kết hợp cả đơn hàng thực tế và đơn mô phỏng (MOCK) trong cơ sở dữ liệu.'
+                      : 'Dự báo kết hợp lịch sử MOCK và đơn không gắn marker MOCK. Dữ liệu có thể bao gồm đơn mô phỏng hoặc kiểm thử; nhãn này không xác nhận giao hàng thực tế.'
                   }
                 />
               )}
@@ -917,6 +918,7 @@ export const MerchantRevenuePage: React.FC = () => {
               <Table
                 rowKey="date"
                 columns={forecastColumns}
+                scroll={{ x: 'max-content' }}
                 dataSource={forecastReport.forecast}
                 pagination={false}
                 size="small"
@@ -948,6 +950,7 @@ export const MerchantRevenuePage: React.FC = () => {
           <Table
             rowKey={(r, idx) => r.itemId ?? r.id ?? r.menuItemId ?? `${idx}-${r.itemName}`}
             columns={topColumns}
+            scroll={{ x: 'max-content' }}
             dataSource={topItemsReport?.data ?? []}
             loading={loadingTopItems}
             pagination={false}

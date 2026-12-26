@@ -1,0 +1,213 @@
+{
+  "restaurantId": 13,
+  "categories": [
+    {
+      "id": 41,
+      "name": "Cơm",
+      "sortOrder": 1,
+      "items": [
+        {
+          "id": 105,
+          "name": "Cơm sườn nướng",
+          "description": "Sườn heo nướng than, mỡ hành, đồ chua",
+          "price": 45000,
+          "imageUrl": "https://placehold.co/400x300/png?text=ComSuon",
+          "isAvailable": true,
+          "sortOrder": 1,
+          "optionGroups": [
+            {
+              "id": 1,
+              "name": "Size",
+              "isRequired": true,
+              "minSelect": 1,
+              "maxSelect": 1,
+              "sortOrder": 0,
+              "options": [
+                {
+                  "id": 1,
+                  "name": "Vừa",
+                  "extraPrice": 0,
+                  "isAvailable": true,
+                  "sortOrder": 0
+                },
+                {
+                  "id": 2,
+                  "name": "Lớn",
+                  "extraPrice": 10000,
+                  "isAvailable": true,
+                  "sortOrder": 0
+                }
+              ]
+            },
+            {
+              "id": 2,
+              "name": "Thêm",
+              "isRequired": false,
+              "minSelect": 0,
+              "maxSelect": 2,
+              "sortOrder": 0,
+              "options": [
+                {
+                  "id": 3,
+                  "name": "Trứng ốp la",
+                  "extraPrice": 8000,
+                  "isAvailable": true,
+                  "sortOrder": 0
+                },
+                {
+                  "id": 4,
+                  "name": "Canh rong biển",
+                  "extraPrice": 5000,
+                  "isAvailable": true,
+                  "sortOrder": 0
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": 106,
+          "name": "Cơm gà xối mỡ",
+          "description": "Đùi gà chiên giòn, cơm chiên",
+          "price": 50000,
+          "imageUrl": "https://placehold.co/400x300/png?text=ComGa",
+          "isAvailable": false,
+          "sortOrder": 2,
+          "optionGroups": []
+        },
+        {
+          "id": 107,
+          "name": "Cơm bò lúc lắc",
+          "description": "Bò lúc lắc xào ớt chuông",
+          "price": 65000,
+          "imageUrl": "https://placehold.co/400x300/png?text=ComBo",
+          "isAvailable": true,
+          "sortOrder": 3,
+          "optionGroups": []
+        },
+        {
+          "id": 108,
+          "name": "Cơm cá kho tộ",
+          "description": "Cá basa kho tộ, kèm canh rau",
+          "price": 45000,
+          "imageUrl": "https://placehold.co/400x300/png?text=ComCaKho",
+          "isAvailable": true,
+          "sortOrder": 4,
+          "optionGroups": []
+        },
+        {
+          "id": 109,
+          "name": "Cơm chay thập cẩm",
+          "description": "Đậu hũ, nấm, rau củ xào",
+          "price": 40000,
+          "imageUrl": "https://placehold.co/400x300/png?text=ComChay",
+          "isAvailable": true,
+          "sortOrder": 5,
+          "optionGroups": []
+        }
+      ]
+    },
+    {
+      "id": 42,
+      "name": "Món thêm",
+      "sortOrder": 2,
+      "items": [
+        {
+          "id": 110,
+          "name": "Trứng ốp la",
+          "description": "Thêm 1 trứng ốp la",
+          "price": 8000,
+          "imageUrl": "https://placehold.co/400x300/png?text=Trung",
+          "isAvailable": true,
+          "sortOrder": 1,
+          "optionGroups": []
+        },
+        {
+          "id": 111,
+          "name": "Canh chua cá lóc",
+          "description": "Canh chua chén nhỏ",
+          "price": 20000,
+          "imageUrl": "https://placehold.co/400x300/png?text=CanhChua",
+          "isAvailable": true,
+          "sortOrder": 2,
+          "optionGroups": []
+        },
+        {
+          "id": 112,
+          "name": "Chả trứng hấp",
+          "description": "Chả trứng hấp thịt",
+          "price": 12000,
+          "imageUrl": "https://placehold.co/400x300/png?text=ChaTrung",
+          "isAvailable": true,
+          "sortOrder": 3,
+          "optionGroups": []
+        }
+      ]
+    },
+    {
+      "id": 43,
+      "name": "Đồ uống",
+      "sortOrder": 3,
+      "items": [
+        {
+          "id": 113,
+          "name": "Trà đá",
+          "description": "Trà đá ly lớn",
+          "price": 5000,
+          "imageUrl": "https://placehold.co/400x300/png?text=TraDa",
+          "isAvailable": true,
+          "sortOrder": 1,
+          "optionGroups": []
+        },
+        {
+          "id": 114,
+          "name": "Nước sâm bí đao",
+          "description": "Nước sâm nhà nấu",
+          "price": 15000,
+          "imageUrl": "https://placehold.co/400x300/png?text=NuocSam",
+          "isAvailable": true,
+          "sortOrder": 2,
+          "optionGroups": []
+        },
+        {
+          "id": 115,
+          "name": "Trà tắc",
+          "description": "Trà tắc mật ong",
+          "price": 15000,
+          "imageUrl": "https://placehold.co/400x300/png?text=TraTac",
+          "isAvailable": true,
+          "sortOrder": 3,
+          "optionGroups": []
+        }
+      ]
+    }
+  ],
+  "combos": [
+    {
+      "id": 3,
+      "name": "Combo Trưa No",
+      "description": "Cơm sườn, canh chua và trà đá cho bữa trưa",
+      "price": 79000,
+      "imageUrl": null,
+      "enabled": true,
+      "isAvailable": true,
+      "items": [
+        {
+          "menuItemId": 105,
+          "name": "Cơm sườn nướng",
+          "quantity": 1
+        },
+        {
+          "menuItemId": 111,
+          "name": "Canh chua cá lóc",
+          "quantity": 2
+        },
+        {
+          "menuItemId": 113,
+          "name": "Trà đá",
+          "quantity": 1
+        }
+      ]
+    }
+  ]
+}

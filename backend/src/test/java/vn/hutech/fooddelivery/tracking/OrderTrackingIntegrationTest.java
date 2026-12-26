@@ -50,6 +50,9 @@ class OrderTrackingIntegrationTest {
     @ServiceConnection
     static MySQLContainer<?> mysql = new MySQLContainer<>("mysql:8.4");
 
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    vn.hutech.fooddelivery.driver.avatar.LocalAvatarStorage photos;
+
     @Autowired
     MockMvc mockMvc;
 
@@ -110,17 +113,72 @@ class OrderTrackingIntegrationTest {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.status").value(403))
                 .andExpect(jsonPath("$.latestLocation").doesNotExist())
+                .andExpect(jsonPath("$.pickupPoint").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$.deliveryPoint").doesNotHaveJsonPath());
     }
 
     @Test
     void ownerGetsDeliveryPointEvenWithoutOrderGps() throws Exception {
+        var pickup = jdbc.queryForMap("SELECT lat,lng FROM restaurants WHERE id = 1", Map.of());
         tracking(ORDER, OWNER, "CUSTOMER")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.deliveryPoint.lat").value(10.76))
                 .andExpect(jsonPath("$.deliveryPoint.lng").value(106.66))
+                .andExpect(jsonPath("$.pickupPoint.lat").value(((Number) pickup.get("lat")).doubleValue()))
+                .andExpect(jsonPath("$.pickupPoint.lng").value(((Number) pickup.get("lng")).doubleValue()))
                 .andExpect(jsonPath("$.deliveryPoint.recordedAt").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$.latestLocation").value(nullValue()));
+    }
+
+    @Test
+    void completedOrderRetainsLogoAndOwnerOnlyReview() throws Exception {
+        var owner = "Bearer " + jwt.generateToken(OWNER, "CUSTOMER");
+        var other = "Bearer " + jwt.generateToken(OTHER_CUSTOMER, "CUSTOMER");
+        var review = "/api/orders/{id}/review";
+        var body = "{\"restaurantRating\":4,\"driverRating\":5}";
+        var logo = "/catalog/test-logo.webp";
+        jdbc.update("UPDATE restaurants SET logo_url=:logo WHERE id=1", Map.of("logo", logo));
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(review, ORDER)
+                        .header("Authorization", owner).contentType("application/json").content(body))
+                .andExpect(status().isForbidden());
+        jdbc.update("UPDATE orders SET status='DELIVERED' WHERE id=:id", Map.of("id", ORDER));
+        mockMvc.perform(get("/api/orders").param("status", "DELIVERED").header("Authorization", owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].id").value(ORDER))
+                .andExpect(jsonPath("$.items[0].restaurantLogoUrl").value(logo));
+        mockMvc.perform(get("/api/orders/{id}", ORDER).header("Authorization", owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.restaurant.logoUrl").value(logo));
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(review, ORDER)
+                        .header("Authorization", owner).contentType("application/json").content(body))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.orderId").value(ORDER));
+        mockMvc.perform(get(review, ORDER).header("Authorization", owner))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.restaurantRating").value(4));
+        mockMvc.perform(get(review, ORDER).header("Authorization", other)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void driverPhotoIsScopedToOrderOwnerAndActualAssignment() throws Exception {
+        var id = "ab".repeat(16) + ".jpg";
+        var route = "/api/orders/{id}/driver-photo";
+        jdbc.update("UPDATE users SET avatar_url=:url WHERE id=:uid",
+                Map.of("url", "/api/driver/profile/avatar/" + id, "uid", DRIVER_USER));
+        mockMvc.perform(get(route, ORDER)).andExpect(status().isUnauthorized());
+        mockMvc.perform(get(route, ORDER).header("Authorization", "Bearer " + jwt.generateToken(DRIVER_USER, "DRIVER")))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get(route, ORDER).header("Authorization", "Bearer " + jwt.generateToken(OTHER_CUSTOMER, "CUSTOMER")))
+                .andExpect(status().isNotFound());
+        org.mockito.Mockito.verifyNoInteractions(photos);
+        var image = new byte[] { 1, 2, 3 };
+        org.mockito.Mockito.when(photos.read(id)).thenReturn(image);
+        var owner = "Bearer " + jwt.generateToken(OWNER, "CUSTOMER");
+        mockMvc.perform(get(route, ORDER).header("Authorization", owner))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().bytes(image))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string("Cache-Control", "no-store"));
+        jdbc.update("UPDATE orders SET driver_id=NULL WHERE id=:id", Map.of("id", ORDER));
+        mockMvc.perform(get(route, ORDER).header("Authorization", owner)).andExpect(status().isNotFound());
     }
 
     @Test
@@ -154,8 +212,10 @@ class OrderTrackingIntegrationTest {
     @Test
     void trackingRequiresCustomerRole() throws Exception {
         mockMvc.perform(get(URL, ORDER)).andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.pickupPoint").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$.deliveryPoint").doesNotHaveJsonPath());
         tracking(ORDER, DRIVER_USER, "DRIVER").andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.pickupPoint").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$.deliveryPoint").doesNotHaveJsonPath());
     }
 

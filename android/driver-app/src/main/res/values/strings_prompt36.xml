@@ -1,0 +1,9 @@
+<resources>
+    <string name="order_payment_title">Thanh toán</string>
+    <string name="order_food_title">Danh sách món ăn</string>
+    <string name="order_reload_details">Tải lại chi tiết</string>
+    <string name="order_food_counts">%1$d dòng · %2$d phần</string>
+    <string name="order_quantity">x%1$d</string>
+    <string name="order_food_image">Ảnh món ăn</string>
+    <string name="order_food_image_fallback">Ảnh món ăn mặc định</string>
+</resources>

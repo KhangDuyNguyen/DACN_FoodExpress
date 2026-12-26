@@ -1,5 +1,6 @@
 package vn.hutech.fooddelivery.report;
 
+import vn.hutech.fooddelivery.common.OrderTime;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.core.namedparam.SqlParameterSource;
@@ -52,7 +53,7 @@ public class MerchantForecastRepository {
             LocalDate toDateInclusive
     ) {
         String sql = """
-                SELECT DATE(created_at) AS report_date,
+                SELECT DATE(TIMESTAMPADD(SECOND, UNIX_TIMESTAMP(created_at) - :fromStart, :localStart)) AS report_date,
                        COALESCE(SUM(total_amount), 0) AS revenue,
                        COUNT(*) AS order_count,
                        SUM(CASE WHEN code LIKE 'MOCK-%' THEN 1 ELSE 0 END) AS mock_order_count,
@@ -61,15 +62,16 @@ public class MerchantForecastRepository {
                 FROM orders
                 WHERE restaurant_id = :restaurantId
                   AND status = 'DELIVERED'
-                  AND created_at >= :fromStart
-                  AND created_at < :toExclusive
-                GROUP BY DATE(created_at)
+                  AND created_at >= FROM_UNIXTIME(:fromStart)
+                  AND created_at < FROM_UNIXTIME(:toExclusive)
+                GROUP BY report_date
                 ORDER BY report_date ASC
                 """;
         var params = new MapSqlParameterSource()
                 .addValue("restaurantId", restaurantId)
-                .addValue("fromStart", Timestamp.valueOf(fromDate.atStartOfDay()))
-                .addValue("toExclusive", Timestamp.valueOf(toDateInclusive.plusDays(1).atStartOfDay()));
+                .addValue("localStart", fromDate.atStartOfDay())
+                .addValue("fromStart", OrderTime.dayStart(fromDate))
+                .addValue("toExclusive", OrderTime.dayStart(toDateInclusive.plusDays(1)));
 
         return jdbc.query(sql, params, (rs, i) -> {
             Date d = rs.getDate("report_date");

@@ -7,7 +7,11 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
+import kotlinx.coroutines.launch
+import vn.hutech.foodexpress.customer.auth.CustomerSession
 import vn.hutech.foodexpress.customer.navigation.CustomerAppNavigation
 import vn.hutech.foodexpress.core.ui.theme.FoodExpressTheme
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,14 +21,21 @@ import vn.hutech.foodexpress.core.notification.InboxSystemNotifications
 class MainActivity : ComponentActivity() {
     private val inboxClick = MutableStateFlow<Long?>(null)
 
+    @Inject lateinit var session: CustomerSession
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         captureNotification(intent)
+        // Doc lai phien dang nhap da luu (chi chay 1 lan moi tien trinh)
+        lifecycleScope.launch { session.restore() }
         setContent {
             FoodExpressTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
-                    // Pass the authenticated app-session source when the Customer auth flow is available.
-                    CustomerAppNavigation(inboxClick = inboxClick, onConsumeClick = { inboxClick.value = null })
+                    CustomerAppNavigation(
+                        accessTokens = session.accessTokens,
+                        inboxClick = inboxClick,
+                        onConsumeClick = { inboxClick.value = null },
+                    )
                 }
             }
         }

@@ -1,3 +1,4 @@
+import { remainingRoadMeters } from './trackingRoutePlanner'
 import { InfoCircleOutlined, SyncOutlined } from '@ant-design/icons'
 import type { TrackingRouteView } from './trackingRouteSession'
 
@@ -59,7 +60,7 @@ export default function TrackingRouteSummary({ state }: TrackingRouteView) {
       <div className="min-w-0 pl-3 sm:pl-6">
         <dt className="text-xs text-slate-600 sm:text-sm">Khoảng cách còn lại</dt>
         <dd className="mt-1 text-xl leading-tight font-bold break-words text-slate-950 sm:text-3xl">
-          {ready ? formatDistance(state.remainingDistanceMeters) : '—'}
+          {ready ? formatDistance(remainingRoadMeters(state)) : '—'}
         </dd>
       </div>
     </dl>

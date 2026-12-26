@@ -1,3 +1,6 @@
+import { useState } from 'react'
+import { UserOutlined, MailOutlined, EnvironmentOutlined, LockOutlined, MobileOutlined, SaveOutlined,
+  CustomerServiceOutlined, FileTextOutlined, EyeOutlined, EyeInvisibleOutlined } from '@ant-design/icons'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
@@ -27,11 +30,16 @@ const passwordSchema = z
 type ProfileValues = z.infer<typeof profileSchema>
 type PasswordValues = z.infer<typeof passwordSchema>
 
-const fieldClass = 'mt-1 w-full rounded border px-3 py-2 focus:border-orange-500 focus:outline-none'
+const passwords = [
+  ['currentPassword', 'Mật khẩu hiện tại'],
+  ['newPassword', 'Mật khẩu mới'],
+  ['confirmPassword', 'Nhập lại mật khẩu mới'],
+] as const
 
 export default function Profile() {
   const { user } = useAuth() // ProtectedRoute da bao dam co user
   const queryClient = useQueryClient()
+  const [visible, setVisible] = useState<Partial<Record<keyof PasswordValues, boolean>>>({})
 
   const profileForm = useForm<ProfileValues>({
     resolver: zodResolver(profileSchema),
@@ -59,9 +67,10 @@ export default function Profile() {
 
   const passwordMutation = useMutation({
     mutationFn: changePassword,
-    onSuccess: () => passwordForm.reset(),
+    onSuccess: () => { passwordForm.reset(); setVisible({}) },
     onError: (error) => {
       const { fieldErrors } = getApiError(error)
+      if (fieldErrors.currentPassword) passwordForm.setError('currentPassword', { message: fieldErrors.currentPassword })
       if (fieldErrors.newPassword) passwordForm.setError('newPassword', { message: fieldErrors.newPassword })
     },
   })
@@ -76,109 +85,74 @@ export default function Profile() {
   const passwordErrors = passwordForm.formState.errors
 
   return (
-    <div className="mx-auto max-w-xl space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-2xl font-bold text-gray-900">Hồ sơ của tôi</h1>
-        <div className="flex items-center gap-4 text-sm">
-          <Link to="/support" className="text-orange-600 hover:underline">
-            Trung tâm hỗ trợ →
-          </Link>
-          <Link to="/profile/addresses" className="text-orange-600 hover:underline">
-            Sổ địa chỉ giao hàng →
-          </Link>
+    <div className="fe-profile">
+      <nav aria-label="Tài khoản">
+        <Link to="/profile" aria-current="page"><UserOutlined /> Thông tin tài khoản</Link>
+        <Link to="/profile/addresses"><EnvironmentOutlined /> Sổ địa chỉ giao hàng</Link>
+        <Link to="/orders"><FileTextOutlined /> Lịch sử đơn hàng</Link>
+        <Link to="/support"><CustomerServiceOutlined /> Trung tâm hỗ trợ</Link>
+      </nav>
+      <section>
+        <h1><UserOutlined /> Hồ sơ của tôi</h1>
+        <div className="fe-card">
+          <h2>Thông tin tài khoản</h2>
+          <div className="fe-info">
+            <form onSubmit={profileForm.handleSubmit(values => profileMutation.mutate(values))}>
+              <div className="fe-field">
+                <label htmlFor="profile-phone"><MobileOutlined /> Số điện thoại</label>
+                <div><input id="profile-phone" value={user?.phone ?? ''} readOnly />
+                  <small>Dùng để đăng nhập nên không đổi được.</small></div>
+              </div>
+              <div className="fe-field">
+                <label htmlFor="profile-name"><UserOutlined /> Họ tên</label>
+                <div><input id="profile-name" {...profileForm.register('fullName')} autoComplete="name" />
+                  {profileErrors.fullName && <p role="alert">{profileErrors.fullName.message}</p>}</div>
+              </div>
+              <div className="fe-field">
+                <label htmlFor="profile-email"><MailOutlined /> Email (không bắt buộc)</label>
+                <div><input id="profile-email" {...profileForm.register('email')} autoComplete="email" />
+                  {profileErrors.email && <p role="alert">{profileErrors.email.message}</p>}</div>
+              </div>
+              {profileMutation.isError && generalError(profileMutation.error) && <p role="alert">{generalError(profileMutation.error)}</p>}
+              {profileMutation.isSuccess && !profileForm.formState.isDirty && <p role="status">Đã lưu thông tin.</p>}
+              <button className="fe-primary" disabled={profileMutation.isPending}>
+                <SaveOutlined /> {profileMutation.isPending ? 'Đang lưu…' : 'Lưu thông tin'}
+              </button>
+            </form>
+            <aside>
+              <span className="fe-avatar">{user?.fullName.trim().split(/\s+/).at(-1)?.charAt(0).toUpperCase()}</span>
+              <strong>{user?.fullName}</strong><small>Khách hàng</small>
+            </aside>
+          </div>
         </div>
-      </div>
-
-      <form
-        onSubmit={profileForm.handleSubmit((values) => profileMutation.mutate(values))}
-        className="space-y-3 rounded-xl border border-gray-200 bg-white p-4"
-      >
-        <p className="font-medium text-gray-800">Thông tin tài khoản</p>
-        <div>
-          <label className="block text-sm text-gray-700">Số điện thoại</label>
-          <input value={user?.phone ?? ''} disabled className={`${fieldClass} bg-gray-100 text-gray-500`} />
-          <p className="mt-1 text-xs text-gray-500">Dùng để đăng nhập nên không đổi được.</p>
+        <div className="fe-card">
+          <h2>Đổi mật khẩu</h2>
+          <form onSubmit={passwordForm.handleSubmit(({ currentPassword, newPassword }) =>
+            passwordMutation.mutate({ currentPassword, newPassword }))}>
+            {passwords.map(([key, label]) => (
+              <div className="fe-field" key={key}>
+                <label htmlFor={key}><LockOutlined /> {label}</label>
+                <div>
+                  <div className="fe-password">
+                    <input id={key} type={visible[key] ? 'text' : 'password'} {...passwordForm.register(key)}
+                      autoComplete={key === 'currentPassword' ? 'current-password' : 'new-password'} />
+                    <button type="button" aria-pressed={!!visible[key]} aria-label={(visible[key] ? 'Ẩn ' : 'Hiện ') + label.toLowerCase()}
+                      onClick={() => setVisible(prev => ({ ...prev, [key]: !prev[key] }))}>
+                      {visible[key] ? <EyeInvisibleOutlined /> : <EyeOutlined />}
+                    </button>
+                  </div>
+                  {passwordErrors[key] && <p role="alert">{passwordErrors[key].message}</p>}
+                </div>
+              </div>
+            ))}
+            {passwordMutation.isError && generalError(passwordMutation.error) && <p role="alert">{generalError(passwordMutation.error)}</p>}
+            {passwordMutation.isSuccess && !passwordForm.formState.isDirty && <p role="status">Đã đổi mật khẩu.</p>}
+            <button className="fe-primary" disabled={passwordMutation.isPending}>
+              <LockOutlined /> {passwordMutation.isPending ? 'Đang đổi…' : 'Đổi mật khẩu'}
+            </button>
+          </form>
         </div>
-        <div>
-          <label className="block text-sm text-gray-700">Họ tên</label>
-          <input {...profileForm.register('fullName')} className={fieldClass} autoComplete="name" />
-          {profileErrors.fullName && <p className="mt-1 text-sm text-red-600">{profileErrors.fullName.message}</p>}
-        </div>
-        <div>
-          <label className="block text-sm text-gray-700">Email (không bắt buộc)</label>
-          <input type="email" {...profileForm.register('email')} className={fieldClass} autoComplete="email" />
-          {profileErrors.email && <p className="mt-1 text-sm text-red-600">{profileErrors.email.message}</p>}
-        </div>
-        {profileMutation.isError && generalError(profileMutation.error) && (
-          <p className="text-sm text-red-600">{generalError(profileMutation.error)}</p>
-        )}
-        {profileMutation.isSuccess && !profileForm.formState.isDirty && (
-          <p className="text-sm text-green-700">✓ Đã lưu thông tin</p>
-        )}
-        <button
-          type="submit"
-          disabled={profileMutation.isPending}
-          className="rounded-lg bg-orange-600 px-4 py-2 text-sm font-medium text-white hover:bg-orange-700 disabled:opacity-50"
-        >
-          {profileMutation.isPending ? 'Đang lưu...' : 'Lưu thông tin'}
-        </button>
-      </form>
-
-      <form
-        onSubmit={passwordForm.handleSubmit((values) =>
-          passwordMutation.mutate({ currentPassword: values.currentPassword, newPassword: values.newPassword }),
-        )}
-        className="space-y-3 rounded-xl border border-gray-200 bg-white p-4"
-      >
-        <p className="font-medium text-gray-800">Đổi mật khẩu</p>
-        <div>
-          <label className="block text-sm text-gray-700">Mật khẩu hiện tại</label>
-          <input
-            type="password"
-            {...passwordForm.register('currentPassword')}
-            className={fieldClass}
-            autoComplete="current-password"
-          />
-          {passwordErrors.currentPassword && (
-            <p className="mt-1 text-sm text-red-600">{passwordErrors.currentPassword.message}</p>
-          )}
-        </div>
-        <div>
-          <label className="block text-sm text-gray-700">Mật khẩu mới</label>
-          <input
-            type="password"
-            {...passwordForm.register('newPassword')}
-            className={fieldClass}
-            autoComplete="new-password"
-          />
-          {passwordErrors.newPassword && (
-            <p className="mt-1 text-sm text-red-600">{passwordErrors.newPassword.message}</p>
-          )}
-        </div>
-        <div>
-          <label className="block text-sm text-gray-700">Nhập lại mật khẩu mới</label>
-          <input
-            type="password"
-            {...passwordForm.register('confirmPassword')}
-            className={fieldClass}
-            autoComplete="new-password"
-          />
-          {passwordErrors.confirmPassword && (
-            <p className="mt-1 text-sm text-red-600">{passwordErrors.confirmPassword.message}</p>
-          )}
-        </div>
-        {passwordMutation.isError && generalError(passwordMutation.error) && (
-          <p className="text-sm text-red-600">{generalError(passwordMutation.error)}</p>
-        )}
-        {passwordMutation.isSuccess && <p className="text-sm text-green-700">✓ Đã đổi mật khẩu</p>}
-        <button
-          type="submit"
-          disabled={passwordMutation.isPending}
-          className="rounded-lg bg-orange-600 px-4 py-2 text-sm font-medium text-white hover:bg-orange-700 disabled:opacity-50"
-        >
-          {passwordMutation.isPending ? 'Đang đổi...' : 'Đổi mật khẩu'}
-        </button>
-      </form>
+      </section>
     </div>
   )
 }

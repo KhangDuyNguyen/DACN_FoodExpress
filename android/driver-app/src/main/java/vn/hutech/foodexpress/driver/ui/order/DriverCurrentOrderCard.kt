@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.sp
 fun DriverCurrentOrderCard(state: DriverCurrentOrderUiState, onRetry: () -> Unit, onOpenDetails: (() -> Unit)? = null,
     receivingOrdersOfflineConfirmed: Boolean = false) {
     val red = Color(0xFFE7192D)
+    val notice = state.presentation()
     Surface(Modifier.fillMaxWidth().clickable(
         enabled = state.verified && !state.sessionExpired && state.error == null && state.order != null && onOpenDetails != null,
         onClickLabel = "Xem chi tiết đơn hàng", onClick = { onOpenDetails?.invoke() }),
@@ -64,7 +65,7 @@ fun DriverCurrentOrderCard(state: DriverCurrentOrderUiState, onRetry: () -> Unit
                     OrderSummaryAddress(true, "Điểm lấy hàng", order.restaurantName)
                     OrderSummaryAddress(false, "Điểm giao hàng", order.deliveryAddress)
                     if (!state.verified) Text(
-                        listOfNotNull("Thông tin đơn từ lần cập nhật trước.", state.error).joinToString(" "),
+                        listOfNotNull("Thông tin đơn từ lần cập nhật trước.", notice?.message).joinToString(" "),
                         color = Color(0xFF505968), fontSize = 13.sp, lineHeight = 18.sp)
                     if (state.verified && !state.sessionExpired && state.error == null && onOpenDetails != null)
                         FilledTonalButton(onClick = onOpenDetails, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp),
@@ -82,8 +83,9 @@ fun DriverCurrentOrderCard(state: DriverCurrentOrderUiState, onRetry: () -> Unit
                         fontSize = 13.sp, lineHeight = 18.sp, color = Color(0xFF505968), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
                 else -> {
-                    Text("Chưa xác minh được đơn hàng", fontWeight = FontWeight.SemiBold, color = red)
-                    Text(state.error ?: "Cần cập nhật trước khi xác nhận bạn có đơn hay không.",
+                    Text(notice?.title ?: "Chưa xác minh được đơn hàng", fontWeight = FontWeight.SemiBold,
+                        color = if (notice?.kind == DriverOrderNoticeKind.PENDING_WRITE) Color(0xFF8A5700) else red)
+                    Text(notice?.message ?: "Cần cập nhật trước khi xác nhận bạn có đơn hay không.",
                         fontSize = 13.sp, lineHeight = 18.sp, color = Color(0xFF505968))
                 }
             }

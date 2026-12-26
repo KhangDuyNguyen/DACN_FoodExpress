@@ -1,5 +1,9 @@
 package vn.hutech.foodexpress.customer.tracking
 
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
 import android.graphics.PointF
 import android.graphics.Rect
 import android.graphics.RectF
@@ -51,10 +55,21 @@ internal fun VietmapTrackingMap(
     onStatus: (TrackingMapStatus) -> Unit,
     onDriverMarkerPosition: ((TrackingMapPoint, Rect) -> Unit)? = null,
     hideLogo: Boolean = true,
+    onPick: ((TrackingMapPoint) -> Unit)? = null,
     controls: @Composable () -> Unit = {},
 ) {
+    // Give the order header and the lightweight map placeholder a frame before native SDK startup.
+    var shellDrawn by remember { mutableStateOf(false) }
+    if (!shellDrawn) {
+        LaunchedEffect(Unit) {
+            androidx.compose.runtime.withFrameNanos { }
+            shellDrawn = true
+        }
+        return
+    }
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val latestPick by rememberUpdatedState(onPick)
     val latestOnStatus by rememberUpdatedState(onStatus)
     val mapView = remember(context, hideLogo) {
         runCatching {
@@ -76,7 +91,11 @@ internal fun VietmapTrackingMap(
     var size by remember(mapView) { mutableStateOf(IntSize.Zero) }
     var cameraUpdate by remember(mapView) { mutableIntStateOf(0) }
 
+    var following by remember(mapView) { mutableStateOf(true) }
+    var lastCameraFix by remember(mapView) { mutableStateOf<TrackingMapPoint?>(null) }
+    var fittedPair by remember(mapView) { mutableStateOf(false) }
     DisposableEffect(mapView, lifecycle) {
+        var disposed = false
         if (runCatching { mapView.onCreate(null) }.isFailure) {
             latestOnStatus(TrackingMapStatus.Unavailable)
             return@DisposableEffect onDispose { runCatching { mapView.onDestroy() } }
@@ -94,35 +113,56 @@ internal fun VietmapTrackingMap(
 
         val failure = MapView.OnDidFailLoadingMapListener {
             Log.w(VietmapTrackingResources.LogTag, "VIETMAP style or tiles could not load")
-            latestOnStatus(TrackingMapStatus.Unavailable)
+            if (!disposed) latestOnStatus(TrackingMapStatus.Unavailable)
         }
         val frame = MapView.OnDidFinishRenderingFrameListener { fullyRendered ->
-            if (fullyRendered && styleLoaded && initialCameraSet && !ready) {
+            if (!disposed && fullyRendered && styleLoaded && initialCameraSet && !ready) {
                 // Require vector features before revealing the city map and its markers.
                 val vietMap = map ?: return@OnDidFinishRenderingFrameListener
                 val viewport = RectF(0f, 0f, mapView.width.toFloat(), mapView.height.toFloat())
-                if (vietMap.queryRenderedFeatures(viewport).isNotEmpty()) {
+                // A small center sample avoids collecting every feature on the common path.
+                val center = RectF(viewport).apply { inset(width() * .4f, height() * .4f) }
+                if (vietMap.queryRenderedFeatures(center).isNotEmpty() ||
+                    vietMap.queryRenderedFeatures(viewport).isNotEmpty()) {
                     ready = true
                     latestOnStatus(TrackingMapStatus.Ready)
                 }
             }
         }
-        val cameraMove = VietMapGL.OnCameraMoveListener { cameraUpdate++ }
+        val tap = VietMapGL.OnMapClickListener { point ->
+            val pick = latestPick
+            if (!disposed && ready && pick != null && point.longitude in -180.0..180.0) {
+                pick(TrackingMapPoint(point.latitude, point.longitude))
+                true
+            } else false
+        }
+        val cameraMove = VietMapGL.OnCameraMoveListener { if (!disposed) cameraUpdate++ }
+        val gesture = VietMapGL.OnCameraMoveStartedListener { reason ->
+            if (!disposed && reason == VietMapGL.OnCameraMoveStartedListener.REASON_API_GESTURE) {
+                following = false
+            }
+        }
         mapView.addOnDidFailLoadingMapListener(failure)
         mapView.addOnDidFinishRenderingFrameListener(frame)
         mapView.getMapAsync { vietMap ->
+            if (disposed) return@getMapAsync
             map = vietMap
+            vietMap.addOnMapClickListener(tap)
             vietMap.addOnCameraMoveListener(cameraMove)
+            vietMap.addOnCameraMoveStartedListener(gesture)
             runCatching {
                 vietMap.setStyle(Style.Builder().fromUri(VietmapTrackingResources.streetStyleUri())) {
-                    styleLoaded = true
+                    if (!disposed) styleLoaded = true
                 }
             }.onFailure {
-                latestOnStatus(TrackingMapStatus.Unavailable)
+                if (!disposed) latestOnStatus(TrackingMapStatus.Unavailable)
             }
         }
 
         onDispose {
+            disposed = true
+            map?.removeOnCameraMoveStartedListener(gesture)
+            map?.removeOnMapClickListener(tap)
             map?.removeOnCameraMoveListener(cameraMove)
             mapView.removeOnDidFailLoadingMapListener(failure)
             mapView.removeOnDidFinishRenderingFrameListener(frame)
@@ -134,12 +174,32 @@ internal fun VietmapTrackingMap(
     }
 
     val padding = with(LocalDensity.current) { 70.dp.roundToPx() }
-    LaunchedEffect(map, size, layers.driverPoint, layers.deliveryPoint) {
+    LaunchedEffect(map, size, layers.driverPoint, layers.deliveryPoint, layers.pickupPoint, layers.isDriverPointStale, following, ready) {
         val vietMap = map ?: return@LaunchedEffect
-        if (initialCameraSet || size.width == 0 || size.height == 0) return@LaunchedEffect
-        val points = listOfNotNull(layers.driverPoint, layers.deliveryPoint).filter { it.isValid }.distinct()
+        if (size.width == 0 || size.height == 0) return@LaunchedEffect
+        if (latestPick != null) {
+            val center = layers.deliveryPoint ?: TrackingMapPoint(10.7769, 106.7009)
+            if (initialCameraSet && center == lastCameraFix) return@LaunchedEffect
+            initialCameraSet = true
+            lastCameraFix = center
+            vietMap.moveCamera(CameraUpdateFactory.newLatLngZoom(center.toLatLng(),
+                if (layers.deliveryPoint == null) 12.0 else 16.0))
+            return@LaunchedEffect
+        }
+        if (!following) return@LaunchedEffect
+        val points = listOfNotNull(layers.driverPoint, layers.deliveryPoint, layers.pickupPoint).filter { it.isValid }.distinct()
         if (points.isEmpty()) return@LaunchedEffect
-        val camera = if (points.size == 2) {
+        val fix = layers.driverPoint
+        if (initialCameraSet && (fittedPair || fix == null || points.size < 2)) {
+            if (ready && fix != null && fix != lastCameraFix && !layers.isDriverPointStale) {
+                lastCameraFix = fix
+                vietMap.easeCamera(CameraUpdateFactory.newLatLng(fix.toLatLng()), 450)
+            }
+            return@LaunchedEffect
+        }
+        lastCameraFix = fix
+        val camera = if (points.size >= 2) {
+            fittedPair = fix != null
             val bounds = LatLngBounds.Builder().includes(points.map { it.toLatLng() }).build()
             CameraUpdateFactory.newLatLngBounds(bounds, padding.coerceAtMost(minOf(size.width, size.height) / 4))
         } else {
@@ -189,6 +249,17 @@ internal fun VietmapTrackingMap(
                     )
                 }
             }
+            val pickup = remember(projection, layers.pickupPoint, cameraUpdate, size) {
+                layers.pickupPoint?.let { projection?.toScreenLocation(it.toLatLng()) }
+            }
+            if (pickup != null) MapMarkerAt(pickup) {
+                androidx.compose.material3.Surface(
+                    color = Color(0xFF047857), shape = androidx.compose.foundation.shape.CircleShape,
+                    shadowElevation = 3.dp,
+                ) {
+                    Text("Quán", color = Color.White, modifier = Modifier.padding(10.dp))
+                }
+            }
             val delivery = remember(projection, layers.deliveryPoint, cameraUpdate, size) {
                 layers.deliveryPoint?.let { projection?.toScreenLocation(it.toLatLng()) }
             }
@@ -210,6 +281,16 @@ internal fun VietmapTrackingMap(
                     Modifier
                 }
                 MapMarkerAt(driver) { TrackingDriverMarker(layers.isDriverPointStale, positionModifier) }
+            }
+            if (driverPoint != null && !following) {
+                FilledTonalButton(
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp),
+                    onClick = {
+                        lastCameraFix = driverPoint
+                        following = true
+                        map?.easeCamera(CameraUpdateFactory.newLatLngZoom(driverPoint.toLatLng(), 16.0), 450)
+                    },
+                ) { Text(if (layers.isDriverPointStale) "Vị trí cuối" else "Về tài xế") }
             }
             controls()
         }

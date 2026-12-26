@@ -12,6 +12,7 @@ const VIETNAM_BOUNDS: [[number, number], [number, number]] = [[102, 8], [110, 24
 interface Renderer {
   map: Map
   createMarker: (color: string, label: string, vehicle?: boolean) => Marker
+  pickupMarker?: Marker
   deliveryMarker?: Marker
   driverMarker?: Marker
   camera: ReturnType<typeof createTrackingCamera>
@@ -20,6 +21,7 @@ interface Renderer {
 
 interface Props {
   tilemapKey: string
+  pickupPoint: TrackingPoint | null
   deliveryPoint: TrackingPoint | null
   driverPoint: TrackingPoint | null
   vehicleType?: OrderDriver['vehicleType']
@@ -78,10 +80,12 @@ function updateVehicleMarker(marker: Marker | undefined, vehicleType: Props['veh
   element.replaceChildren(icon)
 }
 
-export default function VietmapStreetMap({ tilemapKey, deliveryPoint, driverPoint, vehicleType, oldPosition, routeGeometry }: Props) {
+export default function VietmapStreetMap({ tilemapKey, pickupPoint, deliveryPoint, driverPoint, vehicleType, oldPosition, routeGeometry }: Props) {
   const container = useRef<HTMLDivElement>(null)
   const renderer = useRef<Renderer | null>(null)
-  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [retryCount, setRetryCount] = useState(0)
+  const [loaded, setLoaded] = useState<{ tilemapKey: string; retryCount: number; status: 'ready' | 'error' } | null>(null)
+  const status = loaded?.tilemapKey === tilemapKey && loaded.retryCount === retryCount ? loaded.status : 'loading'
   const [following, setFollowing] = useState(false)
   const isFollowing = following && driverPoint !== null
 
@@ -96,7 +100,7 @@ export default function VietmapStreetMap({ tilemapKey, deliveryPoint, driverPoin
 
     function showError() {
       window.clearTimeout(loadTimeout)
-      if (!disposed) setStatus('error')
+      if (!disposed) setLoaded({ tilemapKey, retryCount, status: 'error' })
     }
 
     const loadTimeout = window.setTimeout(showError, 15_000)
@@ -144,7 +148,7 @@ export default function VietmapStreetMap({ tilemapKey, deliveryPoint, driverPoin
         map.on('wheel', camera.gesture)
         map.once('load', () => {
           window.clearTimeout(loadTimeout)
-          if (!disposed) setStatus('ready')
+          if (!disposed) setLoaded({ tilemapKey, retryCount, status: 'ready' })
         })
         map.addControl(new sdk.NavigationControl({ showCompass: false }), 'top-right')
 
@@ -162,21 +166,23 @@ export default function VietmapStreetMap({ tilemapKey, deliveryPoint, driverPoin
       window.clearTimeout(loadTimeout)
       resizeObserver?.disconnect()
       renderer.current = null
+      instance?.pickupMarker?.remove()
       instance?.deliveryMarker?.remove()
       instance?.driverMarker?.remove()
       instance?.route.dispose()
       instance?.map.remove()
     }
-  }, [tilemapKey])
+  }, [tilemapKey, retryCount])
 
   useEffect(() => {
     const current = renderer.current
     if (!current || status !== 'ready') return
 
+    current.pickupMarker = updateMarker(current, current.pickupMarker, pickupPoint, '#047857', 'Nhà hàng • điểm lấy món')
     current.deliveryMarker = updateMarker(current, current.deliveryMarker, deliveryPoint, '#ea580c', 'Điểm giao hàng')
     current.driverMarker = updateMarker(current, current.driverMarker, driverPoint, '#2563eb', 'Vị trí tài xế gần nhất', true)
-    current.camera.update(deliveryPoint, driverPoint)
-  }, [deliveryPoint, driverPoint, status])
+    current.camera.update(deliveryPoint, driverPoint, pickupPoint)
+  }, [deliveryPoint, driverPoint, pickupPoint, status])
 
   useEffect(() => {
     if (status === 'ready') updateVehicleMarker(renderer.current?.driverMarker, vehicleType, oldPosition)
@@ -192,7 +198,12 @@ export default function VietmapStreetMap({ tilemapKey, deliveryPoint, driverPoin
         <div ref={container} className="h-full w-full" aria-label="Bản đồ VIETMAP Street" />
         {status !== 'ready' && (
           <div role="status" className="absolute inset-0 z-1 grid place-items-center bg-slate-50 px-5 text-center text-sm text-slate-700">
-            {status === 'loading' ? 'Đang tải bản đồ VIETMAP…' : 'Bản đồ tạm thời không khả dụng.'}
+            <div>
+              {status === 'loading' ? 'Đang tải bản đồ VIETMAP…' : 'Bản đồ tạm thời không khả dụng.'}
+              {status === 'error' && retryCount < 1 && (
+                <button type="button" className="ml-2 underline" onClick={() => setRetryCount(value => value + 1)}>Thử tải lại bản đồ</button>
+              )}
+            </div>
           </div>
         )}
       </div>
@@ -209,8 +220,8 @@ export default function VietmapStreetMap({ tilemapKey, deliveryPoint, driverPoin
         </button>
         <button
           type="button"
-          disabled={status !== 'ready' || (!deliveryPoint && !driverPoint)}
-          onClick={() => renderer.current?.camera.overview(deliveryPoint, driverPoint)}
+          disabled={status !== 'ready' || (!deliveryPoint && !driverPoint && !pickupPoint)}
+          onClick={() => renderer.current?.camera.overview(deliveryPoint, driverPoint, pickupPoint)}
           className="flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-slate-200 px-2 text-xs font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50 sm:text-sm"
         >
           <ExpandOutlined aria-hidden="true" />

@@ -10,7 +10,7 @@ import VietmapStreetMap from './VietmapStreetMap'
 
 const configuredKey = import.meta.env.VITE_VIETMAP_TILEMAP_KEY?.trim() ?? ''
 const tilemapKey = configuredKey === 'your_tilemap_key' ? '' : configuredKey
-const routeEnabled = import.meta.env.VITE_TRACKING_ROUTE_ENABLED === 'true'
+const routeEnabled = (import.meta.env.VITE_TRACKING_ROUTE_ENABLED ?? 'true') === 'true'
 
 interface Props {
   order: OrderDetail
@@ -104,7 +104,7 @@ export default function OrderTrackingPanel({ order, token, requests }: Props) {
       )}
       {showMap && (tilemapKey ? (
         <VietmapStreetMap
-          tilemapKey={tilemapKey} deliveryPoint={deliveryPoint} driverPoint={driver}
+          tilemapKey={tilemapKey} pickupPoint={state.pickupPoint ?? null} deliveryPoint={deliveryPoint} driverPoint={driver}
           vehicleType={order.driver?.vehicleType} oldPosition={oldPosition}
           routeGeometry={route.state.status === 'ready' ? route.state.geometry : null}
         />
@@ -113,6 +113,13 @@ export default function OrderTrackingPanel({ order, token, requests }: Props) {
           Bản đồ chưa được cấu hình Tilemap key VIETMAP.
         </p>
       ))}
+      {showMap && tilemapKey && state.pickupPoint && (
+        <div className="flex flex-wrap gap-3 text-xs text-slate-700">
+          <span><span aria-hidden="true" className="text-emerald-700">●</span> Quán</span>
+          {deliveryPoint && <span><span aria-hidden="true" className="text-orange-600">●</span> Điểm giao</span>}
+          {driver && <span>{oldPosition ? 'Vị trí cuối của tài xế' : 'Tài xế'}</span>}
+        </div>
+      )}
       {showMap && !deliveryPoint && <p className="text-xs text-slate-600">Chưa có tọa độ giao hàng hợp lệ.</p>}
     </section>
   )

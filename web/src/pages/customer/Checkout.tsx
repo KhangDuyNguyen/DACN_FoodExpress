@@ -1,11 +1,13 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { isAxiosError } from 'axios'
+import { useRef, useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { addressesQueryKey, fetchMyAddresses } from '../../api/addresses'
 import { getApiError } from '../../api/apiError'
 import { cartQueryKey, fetchCart } from '../../api/cart'
 import { createOrder, optionText, previewOrder } from '../../api/orders'
 import { fetchAvailableVouchers, type Voucher } from '../../api/voucher'
+import { previewEtaText } from './orderEta'
 
 // Trang so dia chi, luu xong quay lai day
 const ADDRESS_BOOK_LINK = '/profile/addresses?redirect=/checkout'
@@ -67,7 +69,7 @@ export default function Checkout() {
 
   // Doi dia chi hoac doi ma giam gia thi tinh lai tien (server tinh, client chi hien thi)
   const preview = useQuery({
-    queryKey: ['order-preview', selected?.lat, selected?.lng, appliedCode],
+    queryKey: ['order-preview', selected?.lat, selected?.lng, appliedCode, cart?.items.map(({ id, quantity, unitPrice }) => [id, quantity, unitPrice])],
     queryFn: () =>
       previewOrder({ deliveryLat: selected!.lat, deliveryLng: selected!.lng, voucherCode: appliedCode ?? undefined }),
     enabled: !!cart && cart.items.length > 0 && !!selected,
@@ -84,6 +86,8 @@ export default function Checkout() {
   // Ma da duoc server xac nhan ap dung (nam trong ket qua xem truoc)
   const appliedVoucherCode = preview.data?.voucherCode ?? null
   const voucherError = appliedCode && preview.data && !appliedVoucherCode ? preview.data.voucherMessage : null
+  // Tuan 8: thoi gian giao du kien (AI uoc tinh tu lich su don da giao)
+  const etaText = preview.data ? previewEtaText(preview.data) : null
 
   function applyVoucher(code: string) {
     const trimmed = code.trim()
@@ -91,8 +95,20 @@ export default function Checkout() {
     setAppliedCode(trimmed || null)
   }
 
+  // A second click can precede React's pending render. Never retry an ambiguous POST.
+  const submitting = useRef(false)
+  const [unknownOutcome, setUnknownOutcome] = useState(false)
   const orderMutation = useMutation({
     mutationFn: createOrder,
+    retry: false,
+    onError: (error) => {
+      const status = isAxiosError(error) ? error.response?.status : undefined
+      if (status && status >= 400 && status < 500 && status !== 408) {
+        submitting.current = false
+      } else {
+        setUnknownOutcome(true)
+      }
+    },
     onSuccess: (order) => {
       // VNPay, MoMo: chuyen ca trang sang cong thanh toan. Tra xong cong dua ve /payment/vnpay-return
       // hoac /payment/momo-return. (Khong lam moi gio o day: gio rong se dua trang ve /cart truoc khi kip roi trang.)
@@ -108,7 +124,8 @@ export default function Checkout() {
   })
 
   function placeOrder() {
-    if (!selected) return
+    if (!selected || !preview.data || preview.isFetching || preview.isPlaceholderData || preview.isError || submitting.current || unknownOutcome) return
+    submitting.current = true
     orderMutation.mutate({
       receiverName: selected.receiverName,
       receiverPhone: selected.receiverPhone,
@@ -119,13 +136,20 @@ export default function Checkout() {
       // Chi gui ma da duoc xem truoc xac nhan; server van kiem tra lai va tu tinh so tien giam
       voucherCode: appliedVoucherCode ?? undefined,
       paymentMethod,
+      checkoutKey: paymentMethod === 'COD' ? preview.data.checkoutKey : undefined,
     })
   }
 
   function buttonText() {
     if (redirecting) return `Đang chuyển sang ${GATEWAY_NAME[paymentMethod]}...`
+    if (unknownOutcome) return 'Chờ xác minh đơn hàng'
     if (orderMutation.isPending) return 'Đang đặt hàng...'
     return paymentMethod === 'COD' ? 'Đặt hàng' : `Đặt hàng và thanh toán ${GATEWAY_NAME[paymentMethod]}`
+  }
+
+  // Preserve the successful destination while the cleared cart refetch completes.
+  if (orderMutation.isSuccess && orderMutation.data && !orderMutation.data.paymentUrl) {
+    return <Navigate to={`/orders/${orderMutation.data.id}/success`} replace state={{ order: orderMutation.data }} />
   }
 
   if (isLoading || loadingAddresses) return <p className="text-gray-500">Đang tải...</p>
@@ -133,8 +157,8 @@ export default function Checkout() {
   if (!cart || cart.items.length === 0) return <Navigate to="/cart" replace />
 
   return (
-    <div className="mx-auto grid max-w-5xl gap-6 md:grid-cols-5">
-      <div className="space-y-4 md:col-span-3">
+    <div className="mx-auto grid grid-cols-1 max-w-5xl gap-6 md:grid-cols-5">
+      <div className="min-w-0 space-y-4 md:col-span-3">
         <h1 className="text-2xl font-bold text-gray-900">Thanh toán</h1>
 
         <div className="rounded-xl border border-gray-200 bg-white p-4">
@@ -191,7 +215,9 @@ export default function Checkout() {
         <div className="rounded-xl border border-gray-200 bg-white p-4">
           <p className="font-medium text-gray-800">Thanh toán</p>
           <div className="mt-2 space-y-2">
-            {PAYMENT_OPTIONS.map((option) => (
+            {PAYMENT_OPTIONS.filter(option => option.value === 'COD' ||
+              (option.value === 'VNPAY' && import.meta.env.VITE_VNPAY_SANDBOX_ENABLED === 'true') ||
+              (option.value === 'MOMO' && import.meta.env.VITE_MOMO_SANDBOX_ENABLED === 'true')).map((option) => (
               <label
                 key={option.value}
                 className="flex cursor-pointer items-start gap-2 rounded border p-2 hover:bg-gray-50"
@@ -262,7 +288,7 @@ export default function Checkout() {
         </div>
       </div>
 
-      <div className="md:col-span-2">
+      <div className="min-w-0 md:col-span-2">
         <div className="rounded-xl border border-gray-200 bg-white p-4 md:sticky md:top-4">
           <p className="font-medium text-gray-800">{cart.restaurantName}</p>
           <ul className="mt-3 space-y-1 text-sm">
@@ -272,6 +298,9 @@ export default function Checkout() {
                   {item.quantity} × {item.name}
                   {item.options.length > 0 && (
                     <span className="block text-xs text-gray-500">{optionText(item.options)}</span>
+                  )}
+                  {item.comboItems && item.comboItems.length > 0 && (
+                    <span className="block text-xs text-gray-500">{item.comboItems.join(', ')}</span>
                   )}
                 </span>
                 <span>{vnd(item.lineTotal)}</span>
@@ -303,17 +332,32 @@ export default function Checkout() {
                   <span>Tổng cộng</span>
                   <span className="text-orange-600">{vnd(preview.data.totalAmount)}</span>
                 </div>
+                {etaText && (
+                  <div className="mt-2 rounded-lg bg-orange-50 px-3 py-2">
+                    <div className="flex justify-between gap-2">
+                      <span className="text-gray-700">Dự kiến giao</span>
+                      <span className="font-semibold text-orange-800">{etaText}</span>
+                    </div>
+                    <p className="mt-0.5 text-xs text-gray-600">Bao gồm thời gian chuẩn bị món và giao hàng.</p>
+                  </div>
+                )}
               </>
             )}
           </div>
 
-          {orderMutation.isError && (
+          {unknownOutcome && (
+            <div role="alert" className="mt-3 rounded bg-amber-50 p-2 text-sm text-amber-900">
+              Chưa xác định được kết quả đặt hàng. Vui lòng kiểm tra đơn trước khi đặt lại để tránh trùng đơn.{' '}
+              <Link to="/orders" className="font-semibold underline">Xem đơn hàng của tôi</Link>
+            </div>
+          )}
+          {orderMutation.isError && !unknownOutcome && (
             <p className="mt-3 rounded bg-red-50 p-2 text-sm text-red-700">{getApiError(orderMutation.error).message}</p>
           )}
 
           <button
             onClick={placeOrder}
-            disabled={orderMutation.isPending || redirecting || !preview.data || !selected}
+            disabled={unknownOutcome || orderMutation.isPending || redirecting || preview.isFetching || preview.isPlaceholderData || preview.isError || !preview.data || !selected}
             className="mt-4 w-full rounded-lg bg-orange-600 py-2 font-medium text-white hover:bg-orange-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {buttonText()}

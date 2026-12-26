@@ -1,6 +1,6 @@
 """Service AI (FastAPI). Spring Boot goi service nay qua HTTP (mac dinh http://localhost:8000).
 
-Nguoi phu trach: Diep (goi y mon, chatbot, du bao), Duong (phan tich danh gia).
+Nguoi phu trach: Diep (goi y mon, chatbot, du bao), Duong (phan tich danh gia), Khang (thoi gian giao).
 Cac module them vao thu muc app/ roi include_router o day.
 """
 import logging
@@ -10,7 +10,7 @@ from dotenv import load_dotenv
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from app.routers import chat, forecast, recommend, review_analysis
+from app.routers import chat, eta, forecast, recommend, review_analysis
 
 # Nap bien moi truong tu .env neu co (khong ghi de bien moi truong he thong / Docker)
 _root_env = Path(__file__).resolve().parents[2] / ".env"
@@ -34,10 +34,10 @@ app = FastAPI(
 # Global Exception Handler de xu ly loi va khong lam crash server
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
-    logger.error("Loi he thong khi xu ly request %s: %s", request.url.path, str(exc), exc_info=True)
+    logger.error("Request failed path=%s type=%s", request.url.path, type(exc).__name__)
     return JSONResponse(
         status_code=500,
-        content={"status": "error", "message": "Loi may chu noi bo", "detail": str(exc)},
+        content={"status": "error", "message": "Loi may chu noi bo"},
     )
 
 
@@ -45,6 +45,7 @@ async def global_exception_handler(request: Request, exc: Exception):
 app.include_router(recommend.router)
 app.include_router(chat.router)
 app.include_router(forecast.router)
+app.include_router(eta.router)
 app.include_router(review_analysis.router)
 
 

@@ -53,6 +53,7 @@ import vn.hutech.foodexpress.driver.ui.order.DriverCurrentOrderUiState
 import vn.hutech.foodexpress.driver.ui.order.DriverOrderDetailScreen
 import vn.hutech.foodexpress.driver.ui.order.GoogleMapsDirections
 import vn.hutech.foodexpress.driver.ui.order.forDriver
+import vn.hutech.foodexpress.driver.ui.order.presentation
 import vn.hutech.foodexpress.driver.ui.report.*
 import vn.hutech.foodexpress.driver.ui.dashboard.DriverDashboardNavigation
 import vn.hutech.foodexpress.driver.data.offer.OfferAction
@@ -120,11 +121,14 @@ fun DriverAppNavigation(notificationClick: StateFlow<Long?>? = null, onConsumeCl
     val registration by register.state.collectAsStateWithLifecycle()
     val profile: DriverProfileViewModel = viewModel()
     val profileState by profile.state.collectAsStateWithLifecycle()
+    val avatarState by profile.avatar.collectAsStateWithLifecycle()
+    val visibleAvatar = avatarState.visibleFor(state.user?.id, state.phase == DriverAuthPhase.AUTHENTICATED)
     val dashboard: DriverDashboardViewModel = viewModel()
     val dashboardState by dashboard.state.collectAsStateWithLifecycle()
     val offers: DriverOffersViewModel = viewModel()
     val offerState by offers.state.collectAsStateWithLifecycle()
     val orders: DriverCurrentOrderViewModel = viewModel()
+    val details: vn.hutech.foodexpress.driver.ui.order.DriverOrderDetailsViewModel = viewModel()
     val orderState by orders.state.collectAsStateWithLifecycle()
     val reports: DriverReportsViewModel = viewModel()
     val reportState by reports.state.collectAsStateWithLifecycle()
@@ -132,7 +136,7 @@ fun DriverAppNavigation(notificationClick: StateFlow<Long?>? = null, onConsumeCl
         offerState.acceptedOrderId == null && offerState.offer == null && offerState.message != null && offerState.phase != DriverOfferPhase.REJECTED)
         { { DriverOfferStatusCard(offerState, offers::retryPending, offers::refresh) } } else null
     var foreground by androidx.compose.runtime.remember { mutableStateOf(false) }
-    DriverDeliveryLocationEffect(state, orderState, foreground)
+    DriverDeliveryLocationEffect(state, dashboardState, foreground)
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
     var rejectOrigin by androidx.compose.runtime.remember(state.user?.id) { mutableStateOf<String?>(null) }
@@ -150,7 +154,7 @@ fun DriverAppNavigation(notificationClick: StateFlow<Long?>? = null, onConsumeCl
                 else -> DriverOrderKnowledge.IDLE
             }
             dashboard.updateDeliveryKnowledge(id, knowledge,
-                decision.pending?.action == OfferAction.ACCEPT || decision.acceptedOrderId != null)
+                decision.pending?.action == OfferAction.ACCEPT || decision.acceptedOrderId != null, current.order?.status)
         }
     }
     val logout: () -> Unit = {
@@ -158,6 +162,7 @@ fun DriverAppNavigation(notificationClick: StateFlow<Long?>? = null, onConsumeCl
         DriverDeliveryLocationService.stop(context)
         syncDeliveryKnowledge()
         dashboard.clear() // Capture the old owner's policy/JWT before clearing other state.
+        profile.endAvatarSession()
         reports.clear(); orders.clear(); offers.clear(); auth.logout()
     }
 
@@ -168,8 +173,8 @@ fun DriverAppNavigation(notificationClick: StateFlow<Long?>? = null, onConsumeCl
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_START) { foreground = true; orders.setForeground(true); syncDeliveryKnowledge(); dashboard.setForeground(true); offers.setForeground(true) }
-            if (event == Lifecycle.Event.ON_STOP) { syncDeliveryKnowledge(); foreground = false; orders.setForeground(false); dashboard.setForeground(false); offers.setForeground(false) }
+            if (event == Lifecycle.Event.ON_START) { notification.foreground(true); foreground = true; orders.setForeground(true); syncDeliveryKnowledge(); dashboard.setForeground(true); offers.setForeground(true) }
+            if (event == Lifecycle.Event.ON_STOP) { notification.foreground(false); syncDeliveryKnowledge(); foreground = false; orders.setForeground(false); dashboard.setForeground(false); offers.setForeground(false) }
             if (event == Lifecycle.Event.ON_START) reports.setForeground(true)
             if (event == Lifecycle.Event.ON_STOP) reports.setForeground(false)
         }
@@ -215,13 +220,13 @@ fun DriverAppNavigation(notificationClick: StateFlow<Long?>? = null, onConsumeCl
 
     LaunchedEffect(state.phase, state.user?.id) {
         when (state.phase) {
-            DriverAuthPhase.AUTHENTICATED -> state.user?.id?.let { offers.activateSession(it); orders.activateSession(it); dashboard.activateSession(it); reports.activateSession(it); syncDeliveryKnowledge() }
-            DriverAuthPhase.SIGNED_OUT -> { dashboard.clear(); orders.clear(); offers.clear(); reports.clear() }
-            else -> { dashboard.pauseSessionVerification(); orders.pauseSessionVerification(); offers.pauseSessionVerification(); reports.pauseSessionVerification() }
+            DriverAuthPhase.AUTHENTICATED -> state.user?.id?.let { profile.activateAvatarSession(it); offers.activateSession(it); orders.activateSession(it); dashboard.activateSession(it); reports.activateSession(it); syncDeliveryKnowledge() }
+            DriverAuthPhase.SIGNED_OUT -> { profile.endAvatarSession(); dashboard.clear(); orders.clear(); offers.clear(); reports.clear() }
+            else -> { profile.pauseAvatarVerification(); dashboard.pauseSessionVerification(); orders.pauseSessionVerification(); offers.pauseSessionVerification(); reports.pauseSessionVerification() }
         }
     }
 
-    LaunchedEffect(state.phase, state.user?.id, orderState.ownerId, orderState.verified, orderState.order?.orderId,
+    LaunchedEffect(state.phase, state.user?.id, orderState.ownerId, orderState.verified, orderState.order?.orderId, orderState.order?.status,
         offerState.pending, offerState.acceptedOrderId) { syncDeliveryKnowledge() }
 
     LaunchedEffect(dashboardState.offlineConflict) {
@@ -396,6 +401,8 @@ fun DriverAppNavigation(notificationClick: StateFlow<Long?>? = null, onConsumeCl
         ) {
             DriverSessionScreen(state = state, onRetry = auth::checkSession, onLogout = logout,
                 onProfile = { navController.navigate(PROFILE_ROUTE) { launchSingleTop = true } },
+                avatarState = visibleAvatar,
+                orderReadNotice = orderState.forDriver(state.user?.id?.takeIf { state.phase == DriverAuthPhase.AUTHENTICATED }).presentation(),
                 dashboardState = dashboardState, onDashboardRetry = { dashboard.load(); orders.refresh() },
                 onReceivingOrders = dashboard::changeReceivingOrders, onGpsRetry = dashboard::refreshGps,
                 offerContent = { if (offerState.acceptedOrderId == null) DriverOfferStatusCard(offerState, offers::retryPending, offers::refresh) },
@@ -431,11 +438,27 @@ fun DriverAppNavigation(notificationClick: StateFlow<Long?>? = null, onConsumeCl
                     !InboxSystemNotifications.canPost(context)) ({ pushPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }) else null)
         }
         composable(ORDER_DETAIL_ROUTE) {
+            val detailsState by details.state.collectAsStateWithLifecycle()
             val detailOwner = state.user?.id?.takeIf { state.phase == DriverAuthPhase.AUTHENTICATED }
             val detailOrderId = orderState.forDriver(detailOwner).order?.orderId
             val detailPending = orderState.forDriver(detailOwner).deliveryPending
+            val verifiedOrder = orderState.forDriver(detailOwner).let { s -> s.order.takeIf {
+                s.verified && s.error == null && !s.sessionExpired && s.deliveryPending == null && !s.deliverySending
+            } }
+            val detailContext = if (foreground && detailOwner != null && verifiedOrder != null)
+                vn.hutech.foodexpress.driver.ui.order.OrderDetailsContext(detailOwner, verifiedOrder.orderId,
+                    verifiedOrder.status, verifiedOrder.updatedAt.toString()) else null
+            LaunchedEffect(detailContext) { details.bind(detailContext) }
+            DisposableEffect(details) { onDispose { details.bind(null) } }
+            LaunchedEffect(detailsState.blockedCode) {
+                when (detailsState.blockedCode) {
+                    401 -> auth.checkSession()
+                    403, 404, 409 -> orders.refresh()
+                }
+            }
             BackHandler { orders.dismissCompletion(); navController.popBackStack() }
             DriverOrderDetailScreen(orderState,
+                details = details,
                 authenticatedUserId = detailOwner,
                 onBack = {
                     val completed = orders.state.value.completion != null
@@ -508,12 +531,43 @@ fun DriverAppNavigation(notificationClick: StateFlow<Long?>? = null, onConsumeCl
             popEnterTransition = { if (initialState.destination.route == SESSION_ROUTE) EnterTransition.None else null },
             popExitTransition = { if (targetState.destination.route == SESSION_ROUTE) ExitTransition.None else null },
         ) {
-            if (state.phase == DriverAuthPhase.AUTHENTICATED) {
+            // Keep ActivityResult launchers alive while onResume verifies the session.
+            // Writes remain disabled until authentication, orders and permission are verified.
+            if (state.phase == DriverAuthPhase.AUTHENTICATED || state.phase == DriverAuthPhase.CHECKING) {
                 DriverProfileScreen(
-                    state = profileState, onRetry = profile::load, onEdit = profile::startEditing,
+                    state = profileState, avatarState = visibleAvatar,
+                    bottomBar = { DriverDashboardNavigation(onProfile = {}, selectedTab = 3, enabled = !profileState.saving, onHome = { navController.popBackStack(SESSION_ROUTE, false) }, onOrders = { navController.openDriverTab(ORDERS_ROUTE) }, onEarnings = { navController.openDriverTab(EARNINGS_ROUTE) }) },
+                    onRetry = { dashboard.load(); orders.refresh(); offers.refresh(); profile.load() },
+                    onEdit = profile::startEditing,
                     onCancel = profile::cancelEditing, onVehicle = profile::selectVehicle,
                     onPlate = profile::updatePlate, onSave = profile::save,
                     onHome = { navController.popBackStack(SESSION_ROUTE, false) }, onLogout = logout,
+                    onPersonal = profile::personal, onPassword = profile::password,
+                    onFieldEdited = profile::clearAccountFieldError,
+                    onUpload = profile::upload, onDeleteAvatar = profile::deleteAvatar,
+                    onAccountUpdated = { auth.refreshDisplayedUser(); dashboard.load() },
+                    viewOnly = orderState.order != null || offerState.offer != null || dashboardState.profile?.isOnline == true,
+                    verificationRequired = state.phase != DriverAuthPhase.AUTHENTICATED ||
+                        dashboardState.loading || dashboardState.saving || dashboardState.statusUnknown ||
+                        dashboardState.orderKnowledge == DriverOrderKnowledge.UNKNOWN ||
+                        dashboardState.acceptPending || dashboardState.offlineConflict ||
+                        !orderState.verified || orderState.ownerId != state.user?.id ||
+                        offerState.pending != null || offerState.acceptedOrderId != null || offerState.sending ||
+                        offerState.phase == vn.hutech.foodexpress.driver.ui.offer.DriverOfferPhase.NETWORK_ERROR ||
+                        dashboardState.profile?.isOnline == null,
+                    editBlockReason = when {
+                        state.phase != DriverAuthPhase.AUTHENTICATED -> "Đang xác minh phiên đăng nhập, chưa thể chỉnh sửa."
+                        dashboardState.loading || dashboardState.saving || dashboardState.statusUnknown ||
+                            dashboardState.orderKnowledge == DriverOrderKnowledge.UNKNOWN -> "Đang xác minh trạng thái tài xế và đơn hàng, chưa thể chỉnh sửa."
+                        dashboardState.acceptPending || dashboardState.offlineConflict -> "Chưa xác minh được kết quả nhận đơn hoặc chuyển Offline."
+                        !orderState.verified || orderState.ownerId != state.user?.id -> "Chưa xác minh được trạng thái đơn hàng. Vui lòng tải lại."
+                        orderState.order != null -> "Bạn đang có đơn hàng hoạt động, chỉ có thể xem hồ sơ."
+                        offerState.pending != null || offerState.acceptedOrderId != null || offerState.sending -> "Chưa xác minh được kết quả thao tác nhận đơn."
+                        offerState.offer != null -> "Bạn đang có lời mời nhận đơn chờ xử lý."
+                        dashboardState.profile?.isOnline != false -> "Vui lòng xác minh trạng thái Offline trước khi chỉnh sửa."
+                        offerState.phase == vn.hutech.foodexpress.driver.ui.offer.DriverOfferPhase.NETWORK_ERROR -> "Mất kết nối, chưa thể xác minh quyền chỉnh sửa."
+                        else -> null
+                    },
                 )
             } else {
                 DriverSessionScreen(state = state, onRetry = auth::checkSession, onLogout = logout, onProfile = {},

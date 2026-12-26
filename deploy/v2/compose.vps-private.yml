@@ -1,0 +1,9 @@
+# DEPLOY-03 only: no public website or certificate.
+services:
+  web:
+    ports: ["127.0.0.1:18080:80"]
+volumes:
+  mysql_data: {name: foodexpress_vps_mysql_data}
+  avatars: {name: foodexpress_vps_avatars}
+networks:
+  app: {internal: false}

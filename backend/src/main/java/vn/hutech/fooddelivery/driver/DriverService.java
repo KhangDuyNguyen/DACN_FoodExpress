@@ -28,6 +28,11 @@ import java.util.Set;
 
 @Service
 public class DriverService {
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public java.util.Map<String, Boolean> getEditPermission(long userId) {
+        profileEditGuard.lockIfDriver(userId);
+        return java.util.Map.of("allowed", true);
+    }
 
     private final DriverRepository driverRepository;
     private final DriverLocationRepository driverLocationRepository;
@@ -54,19 +59,20 @@ public class DriverService {
                 .orElseThrow(() -> new NotFoundException("Không tìm thấy hồ sơ tài xế"));
     }
 
-    @Transactional
+    @Autowired private DriverProfileEditGuard profileEditGuard;
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public DriverProfileResponse updateProfile(long userId, UpdateDriverProfileRequest request) {
+        profileEditGuard.lockIfDriver(userId);
         DriverProfileResponse profile = getProfile(userId);
-        if (!"PENDING".equals(profile.status())) {
-            throw new ForbiddenException("Chỉ tài xế PENDING được cập nhật thông tin phương tiện");
-        }
-        if ("BICYCLE".equals(request.vehicleType())) {
-            throw new BadRequestException("Vui lòng chọn xe máy hoặc ô tô để cập nhật phương tiện");
-        }
-        int updated = driverRepository.updatePendingProfile(userId, request.vehicleType(), request.licensePlate());
-        if (updated == 0) {
-            throw new ConflictException("Hồ sơ đã thay đổi trong lúc cập nhật. Vui lòng tải lại hồ sơ");
-        }
+        if (!Set.of("PENDING", "APPROVED", "REJECTED").contains(profile.status()))
+            throw new ForbiddenException("Trạng thái quản trị hiện tại không cho phép đổi phương tiện");
+        if (!Set.of("MOTORBIKE", "CAR").contains(request.vehicleType()))
+            throw new BadRequestException("Vui lòng chọn xe máy hoặc ô tô");
+        if (request.vehicleType().equals(profile.vehicleType())
+                && java.util.Objects.equals(request.licensePlate(), profile.licensePlate())) return profile;
+        int updated = driverRepository.updateVehicleForReview(userId, request.vehicleType(), request.licensePlate(), profile.status());
+        if (updated != 1) throw new ConflictException("Hồ sơ đã thay đổi. Vui lòng tải lại");
         return getProfile(userId);
     }
 

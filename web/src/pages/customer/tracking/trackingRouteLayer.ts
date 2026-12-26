@@ -57,6 +57,11 @@ export function createTrackingRouteLayer(map: Map) {
   const styleLoaded = () => sync(true)
   map.on('style.load', styleLoaded)
   map.on('load', styleLoaded)
+  // Tile requests can temporarily unset isStyleLoaded after the initial load.
+  const onIdle = () => {
+    if (geometry && geometry !== applied) sync()
+  }
+  map.on('idle', onIdle)
   return {
     update(next: RouteGeometry | null) {
       geometry = next
@@ -65,6 +70,7 @@ export function createTrackingRouteLayer(map: Map) {
     dispose() {
       map.off('style.load', styleLoaded)
       map.off('load', styleLoaded)
+      map.off('idle', onIdle)
       remove()
     },
   }

@@ -68,6 +68,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
@@ -988,8 +990,59 @@ class TrackingStompFollowUpTest {
     }
 
     @Test
+    void revocationCloseDoesNotWaitForBlockedReaper() throws Exception {
+        var victim=observedGps(false);
+        var reaperBlocked=new CountDownLatch(1);var release=new CountDownLatch(1);
+        org.mockito.Mockito.doAnswer(call -> {
+            if(Thread.currentThread().getName().equals("stomp-authorization-reaper")){reaperBlocked.countDown();release.await(15,TimeUnit.SECONDS);}
+            return call.callRealMethod();
+        }).when(permissionUsers).findById(owner);
+        try{
+            // The lifecycle reaps every 5 seconds on its own thread: wait until it is stuck inside a permission read,
+            // like a reaper waiting on an unreachable database.
+            assertTrue(reaperBlocked.await(12,TimeUnit.SECONDS));
+            jdbc.update("UPDATE users SET status='LOCKED' WHERE id=:id",Map.of("id",owner));
+            long start=System.nanoTime();messaging.convertAndSend(trackingTopic(),Map.of("fixture","revoke-while-reaper-blocked"));
+            // The delivery check denies at once; closing the revoked session must not queue behind the stuck reaper.
+            await().atMost(Duration.ofSeconds(2)).until(() -> authorizationSessions.get(victim.serverId())==null
+                    && !subscriptionsFor(trackingTopic()).containsKey(victim.serverId()));
+            double closeMs=(System.nanoTime()-start)/1_000_000.0;
+            assertNull(victim.received().poll(200,TimeUnit.MILLISECONDS));
+            System.out.println("FOLLOWUP revokeWhileReaperBlocked=true closeMs="+closeMs+" receipt=false");
+        }finally{
+            release.countDown();org.mockito.Mockito.doCallRealMethod().when(permissionUsers).findById(owner);
+            jdbc.update("UPDATE users SET status='ACTIVE' WHERE id=:id",Map.of("id",owner));
+        }
+    }
+
+    @Test
+    void permissionCheckBoundsNetworkWaitOnItsOwnTransaction() throws Exception {
+        var observed=observedGps(false);
+        var dataSource=jdbc.getJdbcTemplate().getDataSource();
+        var transactional=new AtomicBoolean();var networkMs=new java.util.concurrent.atomic.AtomicInteger(-1);
+        org.mockito.Mockito.doAnswer(call -> {
+            if(Thread.currentThread().getName().startsWith("clientOutboundChannel") && networkMs.get()==-1){
+                var holder=(org.springframework.jdbc.datasource.ConnectionHolder)TransactionSynchronizationManager.getResource(dataSource);
+                transactional.set(holder!=null && TransactionSynchronizationManager.isActualTransactionActive());
+                networkMs.set(holder==null?0:holder.getConnection().getNetworkTimeout());
+            }
+            return call.callRealMethod();
+        }).when(permissionUsers).findById(owner);
+        try{
+            messaging.convertAndSend(trackingTopic(),Map.of("fixture","bounded-permission-read"));
+            assertNotNull(observed.received().poll(3,TimeUnit.SECONDS));
+            // The delivery check reads inside its own transaction, and that connection gives up on a silent database
+            // within the bounded network timeout, from the first round trip of the transaction on.
+            assertTrue(transactional.get(),"permission read ran outside the check's transaction");
+            assertTrue(networkMs.get()>0 && networkMs.get()<=StompAuthorizationSessions.PERMISSION_NETWORK_TIMEOUT_MS,"networkMs="+networkMs.get());
+            System.out.println("FOLLOWUP permissionNetworkBound=true transaction=true networkMs="+networkMs.get());
+        }finally{org.mockito.Mockito.doCallRealMethod().when(permissionUsers).findById(owner);}
+    }
+
+    @Test
     void realPoolAcquisitionTimeoutAndRecovery() throws Exception {
-        assertTrue(Boolean.getBoolean("followup.network"));
+        // Chi chay voi -Dfollowup.network=true (profile mang gioi han thoi gian, CI chay buoc rieng)
+        assumeTrue(Boolean.getBoolean("followup.network"), "can -Dfollowup.network=true");
         var observed=observedGps(false);var pool=(com.zaxxer.hikari.HikariDataSource)jdbc.getJdbcTemplate().getDataSource();
         var held=new ArrayList<java.sql.Connection>();
         long start;
@@ -1006,7 +1059,7 @@ class TrackingStompFollowUpTest {
 
     @Test
     void realTestContainerNetworkPauseAndRecovery() throws Exception {
-        assertTrue(Boolean.getBoolean("followup.network"));assertTrue(mysql.getMappedPort(3306)!=3306 && mysql.isRunning());
+        assumeTrue(Boolean.getBoolean("followup.network"), "can -Dfollowup.network=true");assertTrue(mysql.getMappedPort(3306)!=3306 && mysql.isRunning());
         var observed=observedGps(false);var watchdog=Executors.newSingleThreadScheduledExecutor();
         var paused=new java.util.concurrent.atomic.AtomicBoolean();
         Runnable resume=() -> {if(paused.compareAndSet(true,false))mysql.getDockerClient().unpauseContainerCmd(mysql.getContainerId()).exec();};
@@ -1037,7 +1090,8 @@ class TrackingStompFollowUpTest {
 
     @Test
     void defaultAcquisitionTimeoutCharacterization() throws Exception {
-        assertTrue(!Boolean.getBoolean("followup.network"));
+        // Profile mac dinh (khong co -Dfollowup.network): do timeout mac dinh 30 giay cua Hikari
+        assumeFalse(Boolean.getBoolean("followup.network"), "chi chay o profile mac dinh");
         var observed=observedGps(false);var pool=(com.zaxxer.hikari.HikariDataSource)jdbc.getJdbcTemplate().getDataSource();
         assertEquals(30000,pool.getConnectionTimeout());
         var held=new ArrayList<java.sql.Connection>();var released=new java.util.concurrent.atomic.AtomicBoolean();

@@ -29,11 +29,31 @@ android {
         applicationId = "vn.hutech.foodexpress.customer"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 7
+        versionName = "1.0.6"
+        // Enable separately only after the matching Sandbox provider is configured/tested.
+        buildConfigField("boolean", "VNPAY_SANDBOX_ENABLED", providers.gradleProperty("VNPAY_SANDBOX_ENABLED").orElse("false").get().toBoolean().toString())
+        buildConfigField("boolean", "MOMO_SANDBOX_ENABLED", providers.gradleProperty("MOMO_SANDBOX_ENABLED").orElse("false").get().toBoolean().toString())
         buildConfigField("String", "VIETMAP_TILEMAP_KEY", JsonOutput.toJson(environmentVietmapTilemapKey.orElse("").get()))
         if (firebaseResources.values.all { it.isNotEmpty() }) {
             firebaseResources.forEach { (name, value) -> resValue("string", name, value) }
+        }
+    }
+
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+            all { test ->
+                // Anh chup man hinh khong can emulator (Robolectric + Roborazzi), nam trong goi screenshot.
+                // Chi chay khi truyen -Pscreenshots, anh ghi ra customer-app/build/screenshots/.
+                if (project.hasProperty("screenshots")) {
+                    test.systemProperty("roborazzi.test.record", "true")
+                } else {
+                    test.exclude("**/screenshot/**")
+                }
+                // LiveApiFlowTest goi backend that, chi chay khi truyen -PliveApi=http://localhost:8080/api/
+                project.findProperty("liveApi")?.let { test.systemProperty("live.api", it.toString()) }
+            }
         }
     }
 
@@ -81,4 +101,11 @@ dependencies {
     implementation("com.github.vietmap-company:vietmap-services-geojson-android:1.0.0")
     implementation("com.google.firebase:firebase-messaging:25.0.2")
     testImplementation("junit:junit:4.13.2")
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    testImplementation("org.robolectric:robolectric:4.18.1")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi:1.81.0")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.81.0")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
+
 }

@@ -1,12 +1,12 @@
 package vn.hutech.fooddelivery.report;
 
+import vn.hutech.fooddelivery.common.OrderTime;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 import vn.hutech.fooddelivery.report.dto.TopItemReportItem;
 
 import java.math.BigDecimal;
-import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
@@ -52,21 +52,22 @@ public class MerchantReportRepository {
     public Map<LocalDate, DailyStat> getDailyRevenueStats(long restaurantId, LocalDate from, LocalDate to) {
         String sql = """
                 SELECT 
-                    DATE(created_at) AS report_date,
+                    DATE(TIMESTAMPADD(SECOND, UNIX_TIMESTAMP(created_at) - :fromStart, :localStart)) AS report_date,
                     COALESCE(SUM(total_amount), 0) AS revenue,
                     COUNT(*) AS order_count
                 FROM orders
                 WHERE restaurant_id = :restaurantId
                   AND status = 'DELIVERED'
-                  AND created_at >= :fromStart
-                  AND created_at < :toEnd
-                GROUP BY DATE(created_at)
+                  AND created_at >= FROM_UNIXTIME(:fromStart)
+                  AND created_at < FROM_UNIXTIME(:toEnd)
+                GROUP BY report_date
                 ORDER BY report_date ASC
                 """;
         var params = new MapSqlParameterSource()
                 .addValue("restaurantId", restaurantId)
-                .addValue("fromStart", Timestamp.valueOf(from.atStartOfDay()))
-                .addValue("toEnd", Timestamp.valueOf(to.plusDays(1).atStartOfDay()));
+                .addValue("localStart", from.atStartOfDay())
+                .addValue("fromStart", OrderTime.dayStart(from))
+                .addValue("toEnd", OrderTime.dayStart(to.plusDays(1)));
 
         List<DailyStat> list = jdbc.query(sql, params, (rs, rowNum) -> {
             java.sql.Date d = rs.getDate("report_date");
@@ -100,16 +101,16 @@ public class MerchantReportRepository {
                 JOIN orders o ON o.id = oi.order_id
                 WHERE o.restaurant_id = :restaurantId
                   AND o.status = 'DELIVERED'
-                  AND o.created_at >= :fromStart
-                  AND o.created_at < :toEnd
+                  AND o.created_at >= FROM_UNIXTIME(:fromStart)
+                  AND o.created_at < FROM_UNIXTIME(:toEnd)
                 GROUP BY oi.menu_item_id, oi.item_name
                 ORDER BY quantity_sold DESC, revenue DESC
                 LIMIT :limit
                 """;
         var params = new MapSqlParameterSource()
                 .addValue("restaurantId", restaurantId)
-                .addValue("fromStart", Timestamp.valueOf(from.atStartOfDay()))
-                .addValue("toEnd", Timestamp.valueOf(to.plusDays(1).atStartOfDay()))
+                .addValue("fromStart", OrderTime.dayStart(from))
+                .addValue("toEnd", OrderTime.dayStart(to.plusDays(1)))
                 .addValue("limit", limit);
 
         return jdbc.query(sql, params, (rs, rowNum) -> {

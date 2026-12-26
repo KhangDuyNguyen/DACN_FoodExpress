@@ -74,7 +74,7 @@ public class OrderService {
      * Chi tinh, khong ghi gi. Viec kiem tra mon het, quan dong, don toi thieu lam lai khi dat hang that.
      */
     @Transactional(readOnly = true)
-    public PriceBreakdown preview(long userId, OrderPreviewRequest req) {
+    public CheckoutPreview preview(long userId, OrderPreviewRequest req) {
         CartRow cart = cartRepository.findByUserId(userId)
                 .orElseThrow(() -> new ConflictException(EMPTY_CART));
         List<CartLine> lines = cartRepository.findLines(cart.id());
@@ -93,8 +93,10 @@ public class OrderService {
                             voucher.message())
                     : OrderPricing.voucherRejected(price, voucher.message());
         }
-        return price;
+        return new CheckoutPreview(price, CodCheckout.key(userId, cart, lines));
     }
+
+    public record CheckoutPreview(PriceBreakdown price, String checkoutKey) {}
 
     /**
      * Dat hang tu gio cua khach. Tat ca nam trong MOT transaction:
@@ -104,13 +106,33 @@ public class OrderService {
      */
     @Transactional
     public CreateOrderResponse createOrder(long userId, CreateOrderRequest req, String clientIp) {
-        // 1. Khoa dong gio den het transaction. Bam "Dat hang" 2 lan thi lan 2 phai cho lan 1 xong;
-        //    luc do gio da bi xoa nen lan 2 nhan 409, khong tao ra 2 don.
-        CartRow cart = cartRepository.findByUserIdForUpdate(userId)
-                .orElseThrow(() -> new ConflictException(EMPTY_CART));
+        return createOrder(userId, req, clientIp, null);
+    }
+
+    @Transactional
+    public CreateOrderResponse createOrder(long userId, CreateOrderRequest req, String clientIp, String checkoutKey) {
+        if (checkoutKey != null && (!"COD".equals(req.paymentMethod()) || !checkoutKey.matches("[0-9a-f]{64}"))) {
+            throw new ConflictException("Mã xác nhận đơn COD không hợp lệ");
+        }
+        // First DB operation: serialize on the cart before opening a consistent read snapshot.
+        // A concurrent winner deletes the cart, but its receipt remains available for replay.
+        var current = cartRepository.findByUserIdForUpdate(userId);
+        if (checkoutKey != null) {
+            var receipt = orderRepository.findCheckout(userId, checkoutKey);
+            if (receipt.isPresent()) {
+                if (!receipt.get().requestHash().equals(CodCheckout.requestHash(checkoutKey, req))) {
+                    throw new ConflictException("Lần đặt hàng này đã được xác nhận với nội dung khác");
+                }
+                return new CreateOrderResponse(getDetail(receipt.get().orderId()), null);
+            }
+        }
+        CartRow cart = current.orElseThrow(() -> new ConflictException(EMPTY_CART));
         List<CartLine> lines = cartRepository.findLines(cart.id());
         if (lines.isEmpty()) {
             throw new ConflictException(EMPTY_CART);
+        }
+        if (checkoutKey != null && !checkoutKey.equals(CodCheckout.key(userId, cart, lines))) {
+            throw new ConflictException("Giỏ hàng đã thay đổi. Hãy tải lại trước khi đặt hàng");
         }
 
         // 2. Kiem tra lai quan va tung mon theo du lieu MOI NHAT trong database
@@ -120,7 +142,12 @@ public class OrderService {
         }
         for (CartLine line : lines) {
             if (!line.itemAvailable()) {
-                throw new ConflictException("Món \"" + line.name() + "\" đã hết, vui lòng xóa khỏi giỏ hàng");
+                String kind = line.isCombo() ? "Combo" : "Món";
+                throw new ConflictException(kind + " \"" + line.name() + "\" đã hết, vui lòng xóa khỏi giỏ hàng");
+            }
+            if (line.isCombo()) {
+                // Combo khong co tuy chon; itemAvailable da gom ca cac mon ben trong
+                continue;
             }
             // Quan co the doi tuy chon sau khi khach them vao gio (het, xoa han, doi nhom bat buoc):
             // kiem tra lai bang dung luat luc them vao gio
@@ -158,6 +185,9 @@ public class OrderService {
         boolean payByMomo = "MOMO".equals(req.paymentMethod());
         String status = (payByVnPay || payByMomo) ? "PENDING_PAYMENT" : "PLACED";
         long orderId = insertOrderWithNewCode(userId, restaurant.id(), req, price, status);
+        if (checkoutKey != null) {
+            orderRepository.recordCheckout(userId, checkoutKey, CodCheckout.requestHash(checkoutKey, req), orderId);
+        }
         for (CartLine line : lines) {
             orderRepository.insertOrderItem(orderId, line);
         }

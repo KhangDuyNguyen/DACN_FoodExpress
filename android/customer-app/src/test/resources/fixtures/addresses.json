@@ -1,0 +1,32 @@
+[
+  {
+    "id": 1,
+    "label": "Nhà riêng",
+    "receiverName": "Khách Demo Một",
+    "receiverPhone": "0911000001",
+    "addressLine": "10 Lê Lợi, Phường Bến Nghé, Quận 1, TP.HCM",
+    "lat": 10.7756,
+    "lng": 106.7004,
+    "isDefault": true
+  },
+  {
+    "id": 3,
+    "label": "Nhà bạn",
+    "receiverName": "Bạn của Khách Một",
+    "receiverPhone": "0911000003",
+    "addressLine": "15 Phan Xích Long, Phường 2, Quận Phú Nhuận, TP.HCM",
+    "lat": 10.799,
+    "lng": 106.687,
+    "isDefault": false
+  },
+  {
+    "id": 2,
+    "label": "Công ty",
+    "receiverName": "Khách Demo Một",
+    "receiverPhone": "0911000001",
+    "addressLine": "200 Nguyễn Thị Minh Khai, Phường 6, Quận 3, TP.HCM",
+    "lat": 10.7795,
+    "lng": 106.6905,
+    "isDefault": false
+  }
+]

@@ -77,10 +77,13 @@ export interface SuggestedMenuItemDTO {
   available: boolean
 }
 
+// LOCAL: mo hinh tu train trong ai-service (khong goi API ngoai)
+export type ChatMode = 'LOCAL' | 'LLM' | 'MOCK' | 'FALLBACK'
+
 export interface ChatResponse {
   conversationId: string
   reply: string
-  mode: 'LLM' | 'MOCK' | 'FALLBACK'
+  mode: ChatMode
   provider: string
   suggestedItems: SuggestedMenuItemDTO[]
 }
@@ -98,7 +101,8 @@ export interface ChatHistoryResponse {
 }
 
 export async function sendChatMessage(body: ChatRequest): Promise<ChatResponse> {
-  const res = await api.post<ChatResponse>('/ai/chat', body)
+  // Bound only the chat request. Allow the backend connect + read deadlines to finish first.
+  const res = await api.post<ChatResponse>('/ai/chat', body, { timeout: 22_000 })
   return res.data
 }
 

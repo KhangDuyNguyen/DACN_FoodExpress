@@ -72,6 +72,9 @@ internal fun OrderTrackingMap(
                             order.isDisconnected -> TrackingPill(
                                 "Mất kết nối", TrackingColors.Secondary, TrackingColors.Muted,
                             )
+                            layers.isDriverPointStale -> TrackingPill(
+                                "GPS đã cũ", TrackingColors.Gold, TrackingColors.GoldSurface,
+                            )
                             layers.driverPoint == null -> TrackingPill(
                                 "Đang chờ GPS", TrackingColors.Gold, TrackingColors.GoldSurface,
                             )
@@ -83,8 +86,8 @@ internal fun OrderTrackingMap(
                 }
             }
             val note = when {
-                layers.isDriverPointStale && canShowMap -> "Đang hiển thị vị trí cập nhật lần cuối"
-                order.isDisconnected && layers.isDriverPointStale -> "Mất kết nối. Đã giữ vị trí cập nhật lần cuối."
+                layers.isDriverPointStale -> (if (order.isDisconnected) "Mất kết nối. " else "") +
+                    "Vị trí cuối" + (layers.lastFixTime?.let { " lúc $it" } ?: "")
                 order.isDisconnected -> "Mất kết nối. Chưa có vị trí của tài xế."
                 layers.driverPoint == null -> "Chưa có vị trí của tài xế"
                 order.isRouteUpdating -> "Đang cập nhật tuyến đường…"

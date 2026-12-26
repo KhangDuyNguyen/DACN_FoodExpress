@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef } from 'react'
+import { useDeviceLocation } from '../../hooks/useDeviceLocation'
 import { CircleMarker, MapContainer, TileLayer, useMap, useMapEvents } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
 
@@ -11,6 +12,9 @@ export interface LatLng {
 const DEFAULT_CENTER: LatLng = { lat: 10.7769, lng: 106.7009 }
 
 interface Props {
+  onLocateStart?: () => void
+  onLocating?: (value: boolean) => void
+  cancelRevision?: number
   value: LatLng | null
   onChange: (point: LatLng) => void
 }
@@ -42,29 +46,14 @@ function FollowPoint({ point }: { point: LatLng | null }) {
  * hoac lay vi tri hien tai tu trinh duyet. Diem duoc ve bang CircleMarker (cham tron vector)
  * nen khong can file anh icon cua Leaflet.
  */
-export default function LocationPicker({ value, onChange }: Props) {
-  const [locating, setLocating] = useState(false)
-  const [locateError, setLocateError] = useState<string | null>(null)
+export default function LocationPicker({ value, onChange, onLocateStart, onLocating, cancelRevision }: Props) {
+  const { locating, error: locateError, locate: locateMe, cancel } = useDeviceLocation(onChange)
+  useEffect(() => { onLocating?.(locating) }, [locating, onLocating])
+  const latestCancel = useRef(cancel)
+  useEffect(() => { latestCancel.current = cancel }, [cancel])
+  useEffect(() => { latestCancel.current() }, [cancelRevision])
   const center = value ?? DEFAULT_CENTER
 
-  function locateMe() {
-    if (!navigator.geolocation) {
-      setLocateError('Trình duyệt không hỗ trợ lấy vị trí')
-      return
-    }
-    setLocating(true)
-    setLocateError(null)
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        onChange({ lat: position.coords.latitude, lng: position.coords.longitude })
-        setLocating(false)
-      },
-      () => {
-        setLocateError('Không lấy được vị trí, hãy cho phép truy cập vị trí hoặc bấm chọn trên bản đồ')
-        setLocating(false)
-      },
-    )
-  }
 
   return (
     <div>
@@ -74,7 +63,7 @@ export default function LocationPicker({ value, onChange }: Props) {
             attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
             url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
           />
-          <ClickToPick onChange={onChange} />
+          <ClickToPick onChange={point => { cancel(); onChange(point) }} />
           <FollowPoint point={value} />
           {value && (
             <CircleMarker
@@ -88,7 +77,7 @@ export default function LocationPicker({ value, onChange }: Props) {
       <div className="mt-2 flex flex-wrap items-center gap-3 text-sm">
         <button
           type="button"
-          onClick={locateMe}
+          onClick={() => { onLocateStart?.(); void locateMe() }}
           disabled={locating}
           className="rounded border px-3 py-1 hover:bg-gray-100 disabled:opacity-50"
         >

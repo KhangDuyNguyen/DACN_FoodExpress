@@ -111,3 +111,18 @@ test('overview handles a single point and no points, and follow resets when GPS 
   assert.deepEqual(newSession.following, [])
   assert.equal(newSession.bounds.length, 1)
 })
+
+test('frames pickup, drop-off and driver once and respects a pan on later GPS', () => {
+  const { camera, bounds } = harness()
+  const pickup = { lat: 10.8, lng: 106.6 }
+  camera.update(delivery, null, pickup)
+  camera.update(delivery, driver, pickup)
+  assert.deepEqual(bounds[1][0], [[pickup.lng, delivery.lat], [driver.lng, pickup.lat]])
+  camera.update(delivery, next, pickup)
+  assert.equal(bounds.length, 2)
+  camera.gesture({ originalEvent: new Event('drag') })
+  camera.update(delivery, driver, pickup)
+  assert.equal(bounds.length, 2)
+  camera.overview(delivery, next, pickup)
+  assert.deepEqual(bounds[2][0], [[pickup.lng, delivery.lat], [next.lng, pickup.lat]])
+})

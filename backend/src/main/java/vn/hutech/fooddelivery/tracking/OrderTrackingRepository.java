@@ -27,8 +27,10 @@ public class OrderTrackingRepository {
         String sql = """
                 SELECT o.id, o.code, o.status, o.customer_id, loc.lat, loc.lng, loc.recorded_at,
                        CASE WHEN o.customer_id = :customerId THEN o.delivery_lat END AS delivery_lat,
-                       CASE WHEN o.customer_id = :customerId THEN o.delivery_lng END AS delivery_lng
+                       CASE WHEN o.customer_id = :customerId THEN o.delivery_lng END AS delivery_lng,
+                       r.lat AS pickup_lat, r.lng AS pickup_lng
                 FROM orders o
+                LEFT JOIN restaurants r ON r.id = o.restaurant_id AND o.customer_id = :customerId
                 LEFT JOIN driver_locations loc ON loc.id = (
                     SELECT l.id
                     FROM driver_locations l
@@ -46,9 +48,13 @@ public class OrderTrackingRepository {
             var deliveryLat = rs.getBigDecimal("delivery_lat");
             var deliveryPoint = deliveryLat == null ? null :
                     new OrderTrackingResponse.DeliveryPoint(deliveryLat, rs.getBigDecimal("delivery_lng"));
+            var pickupLat = rs.getBigDecimal("pickup_lat");
+            var pickupLng = rs.getBigDecimal("pickup_lng");
+            var pickupPoint = pickupLat == null || pickupLng == null ? null :
+                    new OrderTrackingResponse.DeliveryPoint(pickupLat, pickupLng);
             return new TrackingOrder(rs.getLong("customer_id"),
                     new OrderTrackingResponse(rs.getLong("id"), rs.getString("code"), rs.getString("status"),
-                            location, deliveryPoint));
+                            location, deliveryPoint, pickupPoint));
         }).stream().findFirst();
     }
 
