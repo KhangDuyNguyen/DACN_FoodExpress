@@ -72,7 +72,7 @@ import vn.hutech.foodexpress.customer.cart.comboSaving
 import vn.hutech.foodexpress.customer.restaurants.data.model.ComboDto
 import vn.hutech.foodexpress.customer.restaurants.data.model.MenuItemDto
 
-private val Orange = Color(0xFFFF6B35)
+private val Orange = Color(0xFF16A34A)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

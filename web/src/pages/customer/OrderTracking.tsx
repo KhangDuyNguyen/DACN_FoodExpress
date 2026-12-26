@@ -59,7 +59,7 @@ function OrderUnavailable({ message = 'Không tìm thấy đơn hàng' }: { mess
   return (
     <div className="py-16 text-center text-gray-500">
       <p>{message}</p>
-      <Link to="/orders" className="mt-3 inline-block text-orange-600 hover:underline">
+      <Link to="/orders" className="mt-3 inline-block text-green-600 hover:underline">
         ← Đơn hàng của tôi
       </Link>
     </div>
@@ -81,7 +81,7 @@ export default function OrderTracking() {
     return (
       <div className="py-16 text-center text-gray-600">
         <p>Phiên đăng nhập đã thay đổi. Tải lại trang để tiếp tục.</p>
-        <button type="button" className="mt-3 text-orange-700 underline" onClick={() => window.location.reload()}>
+        <button type="button" className="mt-3 text-green-700 underline" onClick={() => window.location.reload()}>
           Tải lại trang
         </button>
       </div>
@@ -165,7 +165,7 @@ function OrderTrackingDetails({ orderId, token }: { orderId: number; token: stri
   return (
     <div className="mx-auto max-w-7xl min-w-0 rounded-2xl bg-slate-50 px-2 py-3 text-slate-900 sm:px-4 sm:py-5" aria-label="Theo dõi đơn hàng">
       <header className="mb-4">
-        <Link to="/orders" className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-slate-700 hover:text-orange-700">
+        <Link to="/orders" className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-slate-700 hover:text-green-700">
           <ArrowLeftOutlined /> Đơn hàng của tôi
         </Link>
         <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-3 gap-y-2">
@@ -185,7 +185,7 @@ function OrderTrackingDetails({ orderId, token }: { orderId: number; token: stri
             <section aria-labelledby="tracking-eta-title"
               className={etaView.tone === 'late' ? 'min-w-0 rounded-2xl border border-amber-300 bg-amber-50 p-4' : card}>
               <h2 id="tracking-eta-title" className="flex items-center gap-2 font-semibold">
-                <ClockCircleOutlined className="text-orange-700" aria-hidden="true" /> Thời gian giao dự kiến
+                <ClockCircleOutlined className="text-green-700" aria-hidden="true" /> Thời gian giao dự kiến
               </h2>
               <p className={`mt-2 text-lg font-bold ${etaTone}`}>{etaView.headline}</p>
               <p className="text-sm text-slate-700">{etaView.detail}</p>
@@ -194,7 +194,7 @@ function OrderTrackingDetails({ orderId, token }: { orderId: number; token: stri
           <section className={card} aria-labelledby="tracking-driver-title">
             <h2 id="tracking-driver-title" className="font-semibold">Tài xế giao hàng</h2>
             <div className="mt-3 flex min-w-0 items-center gap-3 text-sm">
-              <span className="grid size-11 shrink-0 place-items-center rounded-full bg-orange-50 text-lg text-orange-700" aria-hidden="true"><UserOutlined /></span>
+              <span className="grid size-11 shrink-0 place-items-center rounded-full bg-green-50 text-lg text-green-700" aria-hidden="true"><UserOutlined /></span>
               <div className="min-w-0 flex-1 wrap-anywhere">
                 <p className="font-semibold">{driver?.name || (driver ? 'Tài xế giao hàng' : noDriverText(order.status))}</p>
                 {driver && (
@@ -214,7 +214,7 @@ function OrderTrackingDetails({ orderId, token }: { orderId: number; token: stri
             </div>
             <dl className="mt-3 grid gap-3 border-t border-slate-200 pt-3 text-sm">
               <div className="flex min-w-0 gap-3">
-                <EnvironmentOutlined className="mt-1 shrink-0 text-orange-700" aria-hidden="true" />
+                <EnvironmentOutlined className="mt-1 shrink-0 text-green-700" aria-hidden="true" />
                 <div className="min-w-0 wrap-anywhere">
                   <dt className="font-semibold">Giao đến</dt>
                   <dd className="text-slate-700">{order.deliveryAddress || 'Chưa có địa chỉ giao hàng'}</dd>
@@ -223,7 +223,7 @@ function OrderTrackingDetails({ orderId, token }: { orderId: number; token: stri
                 </div>
               </div>
               <div className="flex min-w-0 gap-3">
-                <ShopOutlined className="mt-1 shrink-0 text-orange-700" aria-hidden="true" />
+                <ShopOutlined className="mt-1 shrink-0 text-green-700" aria-hidden="true" />
                 <div className="min-w-0 wrap-anywhere">
                   <dt className="font-semibold">{order.restaurant?.name || 'Cửa hàng'}</dt>
                   {order.restaurant?.address && <dd className="text-slate-600">{order.restaurant.address}</dd>}
@@ -247,9 +247,9 @@ function OrderTrackingDetails({ orderId, token }: { orderId: number; token: stri
 
                   return (
                     <li key={step} aria-current={current ? 'step' : undefined}
-                      className={`flex items-center gap-2.5 ${current && !completed ? 'font-semibold text-orange-700' : 'text-slate-700'}`}>
+                      className={`flex items-center gap-2.5 ${current && !completed ? 'font-semibold text-green-700' : 'text-slate-700'}`}>
                       <span aria-hidden="true" className={`grid size-5 shrink-0 place-items-center rounded-full text-xs ${past
-                        ? 'bg-green-700 text-white' : current ? 'bg-orange-100 text-orange-800' : 'bg-slate-200 text-slate-600'}`}>
+                        ? 'bg-green-700 text-white' : current ? 'bg-green-100 text-green-800' : 'bg-slate-200 text-slate-600'}`}>
                         {past ? <CheckOutlined /> : <span className="size-1.5 rounded-full bg-current" />}
                       </span>
                       {label}
@@ -313,7 +313,7 @@ function OrderTrackingDetails({ orderId, token }: { orderId: number; token: stri
               )}
               <div className="border-t border-slate-200 pt-2">
                 <dt className="text-slate-600">{paymentText(order)}</dt>
-                <dd className="mt-0.5 text-xl font-bold text-orange-700">{vnd(order.totalAmount)}</dd>
+                <dd className="mt-0.5 text-xl font-bold text-green-700">{vnd(order.totalAmount)}</dd>
               </div>
             </dl>
           </section>

@@ -262,7 +262,7 @@ export const MerchantVouchersPage: React.FC = () => {
       render: (type: DiscountType) => {
         if (type === 'PERCENT') return <Tag color="green">Giảm %</Tag>
         if (type === 'FIXED') return <Tag color="blue">Giảm tiền mặt</Tag>
-        return <Tag color="orange">Miễn phí ship</Tag>
+        return <Tag color="green">Miễn phí ship</Tag>
       },
     },
     {

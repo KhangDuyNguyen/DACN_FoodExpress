@@ -29,7 +29,7 @@ function Diagram({scene,selected,select,move}:{
     move(active.id,invert(point.x,point.y))
   }
   const points:{id:Selection;point:Point;text:string;color:string}[]=[
-    {id:'restaurant',point:scene.restaurant,text:'Q',color:'#ea580c'},
+    {id:'restaurant',point:scene.restaurant,text:'Q',color:'#16a34a'},
     {id:'destination',point:scene.destination,text:'G',color:'#6d28d9'},
     ...scene.drivers.filter(d=>d.gpsAge!==null).map(d=>({
       id:d.id,point:d,text:String(d.id),color:d.gpsAge!>60||d.gpsAge!<0?'#64748b':'#0369a1',
@@ -44,7 +44,7 @@ function Diagram({scene,selected,select,move}:{
       </pattern>
     </defs>
     <rect width="600" height="360" fill="url(#dispatch-grid)"/>
-    <circle cx={project(scene.restaurant).x} cy={project(scene.restaurant).y} r="90" fill="#fdba741a" stroke="#f97316" strokeDasharray="5 6"/>
+    <circle cx={project(scene.restaurant).x} cy={project(scene.restaurant).y} r="90" fill="#16a34a1a" stroke="#16a34a" strokeDasharray="5 6"/>
     {points.sort((a,b)=>Number(a.id===selected)-Number(b.id===selected)).map(({id,point,text,color})=>{
       const {x,y}=project(point)
       return <g key={id} transform={`translate(${x} ${y})`} role="button" tabIndex={0} aria-pressed={id===selected}
@@ -156,7 +156,7 @@ export default function DispatchLab(){
       <div className="dispatch-columns">
         <div>
           <Diagram scene={scene} selected={selected} select={select} move={move}/>
-          <p><b style={{color:'#c2410c'}}>Q · Quán</b>　<b style={{color:'#6d28d9'}}>G · Điểm giao</b>　<b>Số · Tài xế</b></p>
+          <p><b style={{color:'#15803d'}}>Q · Quán</b>　<b style={{color:'#6d28d9'}}>G · Điểm giao</b>　<b>Số · Tài xế</b></p>
           <p>Kéo điểm hoặc dùng phím mũi tên. Chỉ tính khoảng cách từ tài xế tới quán. GPS cũ màu xám, thiếu GPS không tạo điểm.</p>
         </div>
         <div>

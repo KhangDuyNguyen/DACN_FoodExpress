@@ -28,7 +28,7 @@ import vn.hutech.foodexpress.customer.tracking.TrackingIconTile
 @Composable
 internal fun OrderEtaCard(eta: EtaView, modifier: Modifier = Modifier) {
     val look = when (eta.tone) {
-        EtaTone.Normal -> EtaLook(Icons.Outlined.Schedule, TrackingColors.OrangeText, TrackingColors.OrangeSurface, Color.White, Color(0xFFF2DFD3))
+        EtaTone.Normal -> EtaLook(Icons.Outlined.Schedule, TrackingColors.OrangeText, TrackingColors.OrangeSurface, Color.White, Color(0xFFBBF7D0))
         EtaTone.Late -> EtaLook(Icons.Outlined.WarningAmber, TrackingColors.Gold, Color(0xFFFFE2B0), TrackingColors.GoldSurface, Color(0xFFF1D29A))
         EtaTone.Done -> EtaLook(Icons.Outlined.CheckCircle, TrackingColors.Green, TrackingColors.GreenSurface, Color.White, TrackingColors.Border)
     }

@@ -19,7 +19,7 @@ const schema = z.object({
 
 type FormValues = z.infer<typeof schema>
 
-const fieldClass = 'mt-1 w-full rounded border px-3 py-2 focus:border-orange-500 focus:outline-none'
+const fieldClass = 'mt-1 w-full rounded border px-3 py-2 focus:border-green-500 focus:outline-none'
 
 export default function Register() {
   const auth = useAuth()
@@ -100,7 +100,7 @@ export default function Register() {
         <button
           type="submit"
           disabled={mutation.isPending}
-          className="w-full rounded bg-orange-600 py-2 font-medium text-white hover:bg-orange-700 disabled:opacity-60"
+          className="w-full rounded bg-green-600 py-2 font-medium text-white hover:bg-green-700 disabled:opacity-60"
         >
           {mutation.isPending ? 'Đang đăng ký...' : 'Đăng ký'}
         </button>
@@ -108,7 +108,7 @@ export default function Register() {
 
       <p className="mt-4 text-center text-sm text-gray-600">
         Đã có tài khoản?{' '}
-        <Link to="/login" className="text-orange-600 hover:underline">
+        <Link to="/login" className="text-green-600 hover:underline">
           Đăng nhập
         </Link>
       </p>

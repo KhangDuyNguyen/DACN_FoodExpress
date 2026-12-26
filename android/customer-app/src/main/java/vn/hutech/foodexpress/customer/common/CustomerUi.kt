@@ -24,7 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /** Mau cam chu dao cua app khach (trung voi man danh sach/chi tiet quan). */
-val BrandOrange = Color(0xFFFF6B35)
+val BrandOrange = Color(0xFF16A34A)
 val ScreenBackground = Color(0xFFF8F9FA)
 val ErrorRed = Color(0xFFC62828)
 val SuccessGreen = Color(0xFF2E7D32)

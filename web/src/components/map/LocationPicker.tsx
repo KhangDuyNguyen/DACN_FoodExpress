@@ -69,7 +69,7 @@ export default function LocationPicker({ value, onChange, onLocateStart, onLocat
             <CircleMarker
               center={[value.lat, value.lng]}
               radius={10}
-              pathOptions={{ color: '#ea580c', fillColor: '#f97316', fillOpacity: 0.8 }}
+              pathOptions={{ color: '#16a34a', fillColor: '#16a34a', fillOpacity: 0.8 }}
             />
           )}
         </MapContainer>

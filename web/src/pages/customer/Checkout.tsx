@@ -164,7 +164,7 @@ export default function Checkout() {
         <div className="rounded-xl border border-gray-200 bg-white p-4">
           <div className="flex items-center justify-between gap-2">
             <p className="font-medium text-gray-800">Giao đến</p>
-            <Link to={ADDRESS_BOOK_LINK} className="text-sm text-orange-600 hover:underline">
+            <Link to={ADDRESS_BOOK_LINK} className="text-sm text-green-600 hover:underline">
               Quản lý sổ địa chỉ
             </Link>
           </div>
@@ -172,7 +172,7 @@ export default function Checkout() {
           {addresses.length === 0 ? (
             <div className="mt-3 rounded border border-dashed p-4 text-center text-sm text-gray-600">
               Bạn chưa có địa chỉ giao hàng.{' '}
-              <Link to={ADDRESS_BOOK_LINK} className="font-medium text-orange-600 hover:underline">
+              <Link to={ADDRESS_BOOK_LINK} className="font-medium text-green-600 hover:underline">
                 Thêm địa chỉ
               </Link>
             </div>
@@ -190,7 +190,7 @@ export default function Checkout() {
                   <span>
                     <span className="font-medium text-gray-800">
                       {a.label ?? 'Địa chỉ'}
-                      {a.isDefault && <span className="ml-2 text-xs text-orange-600">(mặc định)</span>}
+                      {a.isDefault && <span className="ml-2 text-xs text-green-600">(mặc định)</span>}
                     </span>
                     <span className="block text-sm text-gray-600">
                       {a.receiverName} · {a.receiverPhone}
@@ -207,7 +207,7 @@ export default function Checkout() {
             value={note}
             onChange={(e) => setNote(e.target.value)}
             maxLength={255}
-            className="mt-1 w-full rounded border px-3 py-2 focus:border-orange-500 focus:outline-none"
+            className="mt-1 w-full rounded border px-3 py-2 focus:border-green-500 focus:outline-none"
             placeholder="Ví dụ: gọi trước khi tới"
           />
         </div>
@@ -246,13 +246,13 @@ export default function Checkout() {
               onChange={(e) => setVoucherInput(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && applyVoucher(voucherInput)}
               maxLength={30}
-              className="min-w-0 flex-1 rounded border px-3 py-2 focus:border-orange-500 focus:outline-none"
+              className="min-w-0 flex-1 rounded border px-3 py-2 focus:border-green-500 focus:outline-none"
               placeholder="Nhập mã giảm giá"
             />
             <button
               onClick={() => applyVoucher(voucherInput)}
               disabled={!voucherInput.trim()}
-              className="rounded-lg border border-orange-600 px-4 text-sm font-medium text-orange-600 hover:bg-orange-50 disabled:cursor-not-allowed disabled:opacity-50"
+              className="rounded-lg border border-green-600 px-4 text-sm font-medium text-green-600 hover:bg-green-50 disabled:cursor-not-allowed disabled:opacity-50"
             >
               Áp dụng
             </button>
@@ -274,11 +274,11 @@ export default function Checkout() {
                 <button
                   key={v.id}
                   onClick={() => applyVoucher(v.code)}
-                  className={`block w-full rounded border border-dashed p-2 text-left text-sm hover:bg-orange-50 ${
-                    v.code === appliedVoucherCode ? 'border-orange-500 bg-orange-50' : 'border-orange-300'
+                  className={`block w-full rounded border border-dashed p-2 text-left text-sm hover:bg-green-50 ${
+                    v.code === appliedVoucherCode ? 'border-green-500 bg-green-50' : 'border-green-300'
                   }`}
                 >
-                  <span className="font-semibold text-orange-600">{v.code}</span>
+                  <span className="font-semibold text-green-600">{v.code}</span>
                   <span className="text-gray-700"> · {v.title}</span>
                   <span className="block text-xs text-gray-500">{describeVoucher(v)}</span>
                 </button>
@@ -330,13 +330,13 @@ export default function Checkout() {
                 )}
                 <div className="flex justify-between pt-1 text-base font-semibold">
                   <span>Tổng cộng</span>
-                  <span className="text-orange-600">{vnd(preview.data.totalAmount)}</span>
+                  <span className="text-green-600">{vnd(preview.data.totalAmount)}</span>
                 </div>
                 {etaText && (
-                  <div className="mt-2 rounded-lg bg-orange-50 px-3 py-2">
+                  <div className="mt-2 rounded-lg bg-green-50 px-3 py-2">
                     <div className="flex justify-between gap-2">
                       <span className="text-gray-700">Dự kiến giao</span>
-                      <span className="font-semibold text-orange-800">{etaText}</span>
+                      <span className="font-semibold text-green-800">{etaText}</span>
                     </div>
                     <p className="mt-0.5 text-xs text-gray-600">Bao gồm thời gian chuẩn bị món và giao hàng.</p>
                   </div>
@@ -358,11 +358,11 @@ export default function Checkout() {
           <button
             onClick={placeOrder}
             disabled={unknownOutcome || orderMutation.isPending || redirecting || preview.isFetching || preview.isPlaceholderData || preview.isError || !preview.data || !selected}
-            className="mt-4 w-full rounded-lg bg-orange-600 py-2 font-medium text-white hover:bg-orange-700 disabled:cursor-not-allowed disabled:opacity-50"
+            className="mt-4 w-full rounded-lg bg-green-600 py-2 font-medium text-white hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {buttonText()}
           </button>
-          <Link to="/cart" className="mt-2 block text-center text-sm text-gray-500 hover:text-orange-600">
+          <Link to="/cart" className="mt-2 block text-center text-sm text-gray-500 hover:text-green-600">
             ← Sửa giỏ hàng
           </Link>
         </div>

@@ -23,7 +23,7 @@ export default function MenuManagement() {
         <p className="font-medium">Chưa chọn chi nhánh</p>
         <button
           onClick={() => navigate('/merchant/branch')}
-          className="rounded-lg bg-orange-500 px-5 py-2 text-sm font-medium text-white hover:bg-orange-600"
+          className="rounded-lg bg-green-500 px-5 py-2 text-sm font-medium text-white hover:bg-green-600"
         >
           Chọn chi nhánh
         </button>
@@ -102,7 +102,7 @@ function CategoriesSection({ rid, qc }: { rid: number; qc: ReturnType<typeof use
         <h2 className="text-lg font-semibold text-gray-800">Nhóm món</h2>
         <button
           onClick={() => { setEditTarget(null); setFormName(''); setFormSort(cats.length); setShowForm(true) }}
-          className="rounded-lg bg-orange-500 px-4 py-1.5 text-sm font-medium text-white hover:bg-orange-600"
+          className="rounded-lg bg-green-500 px-4 py-1.5 text-sm font-medium text-white hover:bg-green-600"
         >
           + Thêm nhóm
         </button>
@@ -110,20 +110,20 @@ function CategoriesSection({ rid, qc }: { rid: number; qc: ReturnType<typeof use
 
       {/* Form thêm/sửa */}
       {showForm && (
-        <div className="mb-4 rounded-xl border border-orange-200 bg-orange-50 p-4">
+        <div className="mb-4 rounded-xl border border-green-200 bg-green-50 p-4">
           <p className="mb-3 font-medium text-gray-700">{editTarget ? 'Sửa nhóm món' : 'Thêm nhóm mới'}</p>
           <div className="flex gap-3">
             <input
               value={formName} onChange={e => setFormName(e.target.value)}
               placeholder="Tên nhóm (VD: Món chính)"
-              className="flex-1 rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-orange-400"
+              className="flex-1 rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-green-400"
             />
             <input
               type="number" value={formSort} onChange={e => setFormSort(Number(e.target.value))}
-              placeholder="Thứ tự" className="w-24 rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-orange-400"
+              placeholder="Thứ tự" className="w-24 rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-green-400"
             />
             <button onClick={handleSubmit} disabled={createMut.isPending || updateMut.isPending}
-              className="rounded-lg bg-orange-500 px-4 py-2 text-sm font-medium text-white hover:bg-orange-600 disabled:opacity-50">
+              className="rounded-lg bg-green-500 px-4 py-2 text-sm font-medium text-white hover:bg-green-600 disabled:opacity-50">
               Lưu
             </button>
             <button onClick={resetForm} className="rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-600 hover:bg-gray-50">
@@ -198,7 +198,7 @@ function ItemsSection({ rid, qc }: { rid: number; qc: ReturnType<typeof useQuery
       <div className="mb-3 flex items-center justify-between">
         <h2 className="text-lg font-semibold text-gray-800">Món ăn</h2>
         <button onClick={() => { setEditTarget(null); setShowForm(true) }}
-          className="rounded-lg bg-orange-500 px-4 py-1.5 text-sm font-medium text-white hover:bg-orange-600">
+          className="rounded-lg bg-green-500 px-4 py-1.5 text-sm font-medium text-white hover:bg-green-600">
           + Thêm món
         </button>
       </div>
@@ -250,7 +250,7 @@ function ItemsSection({ rid, qc }: { rid: number; qc: ReturnType<typeof useQuery
                       </div>
                     </td>
                     <td className="px-4 py-3 text-gray-500">{item.category_name}</td>
-                    <td className="px-4 py-3 text-right font-semibold text-orange-600">
+                    <td className="px-4 py-3 text-right font-semibold text-green-600">
                       {item.price.toLocaleString('vi-VN')}đ
                     </td>
                     <td className="px-4 py-3 text-center">
@@ -262,7 +262,7 @@ function ItemsSection({ rid, qc }: { rid: number; qc: ReturnType<typeof useQuery
                       </button>
                     </td>
                     <td className="px-4 py-3 text-right">
-                      <button onClick={() => setOptionsFor(item)} className="mr-2 text-orange-700 hover:underline">Tùy chọn</button>
+                      <button onClick={() => setOptionsFor(item)} className="mr-2 text-green-700 hover:underline">Tùy chọn</button>
                       <button onClick={() => handleEdit(item)} className="mr-2 text-blue-600 hover:underline">Sửa</button>
                       <button onClick={() => confirm(`Xóa món "${item.name}"?`) && deleteMut.mutate(item.id)}
                         className="text-red-500 hover:underline">Xóa</button>
@@ -302,36 +302,36 @@ function ItemForm({
   const set = (k: keyof MenuItemRequest, v: unknown) => setForm(f => ({ ...f, [k]: v }))
 
   return (
-    <div className="mb-4 rounded-xl border border-orange-200 bg-orange-50 p-5">
+    <div className="mb-4 rounded-xl border border-green-200 bg-green-50 p-5">
       <p className="mb-4 font-semibold text-gray-700">{initial ? 'Sửa món ăn' : 'Thêm món mới'}</p>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div>
           <label className="mb-1 block text-xs font-medium text-gray-600">Tên món *</label>
           <input value={form.name} onChange={e => set('name', e.target.value)}
-            className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-orange-400" />
+            className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-green-400" />
         </div>
         <div>
           <label className="mb-1 block text-xs font-medium text-gray-600">Nhóm món *</label>
           <select value={form.categoryId} onChange={e => set('categoryId', Number(e.target.value))}
-            className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-orange-400">
+            className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-green-400">
             {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
         </div>
         <div>
           <label className="mb-1 block text-xs font-medium text-gray-600">Giá (₫) *</label>
           <input type="number" min={0} value={form.price} onChange={e => set('price', Number(e.target.value))}
-            className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-orange-400" />
+            className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-green-400" />
         </div>
         <div>
           <label className="mb-1 block text-xs font-medium text-gray-600">URL ảnh</label>
           <input value={form.imageUrl ?? ''} onChange={e => set('imageUrl', e.target.value)}
             placeholder="https://..."
-            className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-orange-400" />
+            className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-green-400" />
         </div>
         <div className="sm:col-span-2">
           <label className="mb-1 block text-xs font-medium text-gray-600">Mô tả</label>
           <textarea value={form.description ?? ''} onChange={e => set('description', e.target.value)} rows={2}
-            className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-orange-400" />
+            className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-green-400" />
         </div>
         <div className="flex items-center gap-3">
           <label className="text-sm text-gray-600">Còn món:</label>
@@ -343,12 +343,12 @@ function ItemForm({
         <div>
           <label className="mb-1 block text-xs font-medium text-gray-600">Thứ tự</label>
           <input type="number" min={0} value={form.sortOrder} onChange={e => set('sortOrder', Number(e.target.value))}
-            className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-orange-400" />
+            className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-green-400" />
         </div>
       </div>
       <div className="mt-4 flex gap-3">
         <button onClick={() => onSubmit(form)} disabled={loading || !form.name.trim() || !form.categoryId}
-          className="rounded-lg bg-orange-500 px-5 py-2 text-sm font-medium text-white hover:bg-orange-600 disabled:opacity-50">
+          className="rounded-lg bg-green-500 px-5 py-2 text-sm font-medium text-white hover:bg-green-600 disabled:opacity-50">
           {loading ? 'Đang lưu...' : 'Lưu'}
         </button>
         <button onClick={onCancel}

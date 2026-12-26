@@ -269,7 +269,7 @@ private fun OrderChips(orders: List<OrderSummary>, selected: Long?, onToggle: (L
             FilterChip(
                 selected = selected == order.id, onClick = { onToggle(order.id) },
                 label = { Text("${order.code} · ${order.restaurantName}", fontSize = 12.sp) },
-                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFFFFE0D3)),
+                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFFDCFCE7)),
             )
         }
     }

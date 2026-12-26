@@ -25,7 +25,7 @@ const OPEN_STATUS_TAG: Record<string, { color: string; label: string }> = {
 }
 
 const ORDER_STATUS_COLOR: Partial<Record<OrderStatus, string>> = {
-  PLACED: 'orange',
+  PLACED: 'green',
   PREPARING: 'gold',
   READY_FOR_PICKUP: 'blue',
   DELIVERING: 'geekblue',
@@ -83,7 +83,7 @@ export const MerchantOverviewPage: React.FC = () => {
         <p className="font-medium">Chưa chọn chi nhánh</p>
         <button
           onClick={() => navigate('/merchant/branch')}
-          className="rounded-lg bg-orange-500 px-5 py-2 text-sm font-medium text-white hover:bg-orange-600"
+          className="rounded-lg bg-green-500 px-5 py-2 text-sm font-medium text-white hover:bg-green-600"
         >
           Chọn chi nhánh
         </button>
@@ -148,17 +148,17 @@ export const MerchantOverviewPage: React.FC = () => {
             <Space align="center" size="middle">
               <Badge status={selectedBranch.openStatus === 'OPEN' ? 'processing' : 'default'} color={selectedBranch.openStatus === 'OPEN' ? '#52c41a' : undefined} />
               <div>
-                <Title level={4} style={{ margin: 0, color: '#9a3412' }}>
+                <Title level={4} style={{ margin: 0, color: '#14532d' }}>
                   {selectedBranch.name}
                 </Title>
-                <Text style={{ color: '#c2410c', fontSize: 13 }}>
+                <Text style={{ color: '#15803d', fontSize: 13 }}>
                   {selectedBranch.address} | Trạng thái: <Tag color={openTag.color}>{openTag.label}</Tag>
                 </Text>
               </div>
             </Space>
           </Col>
           <Col>
-            <Button type="primary" style={{ background: '#ea580c', borderColor: '#ea580c' }} onClick={() => navigate('/merchant/orders')}>
+            <Button type="primary" style={{ background: '#16a34a', borderColor: '#16a34a' }} onClick={() => navigate('/merchant/orders')}>
               Xem bảng đơn hàng realtime
             </Button>
           </Col>
@@ -172,7 +172,7 @@ export const MerchantOverviewPage: React.FC = () => {
             <Statistic
               title={<Text style={{ color: '#64748b' }}>Đơn chờ xác nhận</Text>}
               value={waitingCount}
-              prefix={<ShoppingOutlined style={{ color: '#ea580c', marginRight: 8 }} />}
+              prefix={<ShoppingOutlined style={{ color: '#16a34a', marginRight: 8 }} />}
               suffix={<Text type="secondary" style={{ fontSize: 12 }}>({deliveredToday} đơn hoàn thành hôm nay)</Text>}
             />
           </Card>
@@ -213,7 +213,7 @@ export const MerchantOverviewPage: React.FC = () => {
       <Card title={<Text strong>Khu vực quản lý nghiệp vụ</Text>} variant="borderless" style={cardStyle}>
         <Row gutter={[16, 16]}>
           {[
-            { path: '/merchant/orders', color: '#ea580c', title: 'Quản lý Đơn hàng', desc: 'Nhận đơn mới, từ chối, chuyển trạng thái chế biến, cập nhật realtime' },
+            { path: '/merchant/orders', color: '#16a34a', title: 'Quản lý Đơn hàng', desc: 'Nhận đơn mới, từ chối, chuyển trạng thái chế biến, cập nhật realtime' },
             { path: '/merchant/vouchers', color: '#2563eb', title: 'Voucher riêng của quán', desc: 'Tạo mã ưu đãi dành riêng cho khách hàng đặt món tại quán' },
             { path: '/merchant/revenue', color: '#16a34a', title: 'Báo cáo Doanh thu', desc: 'Thống kê theo ngày/tuần và dự báo doanh thu 7 ngày tới' },
           ].map((s) => (

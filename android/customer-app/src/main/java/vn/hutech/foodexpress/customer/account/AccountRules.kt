@@ -25,7 +25,7 @@ fun validateTicket(subject: String, description: String): Map<String, String> = 
 /** Nhan va mau (chu, nen) cho trang thai phieu ho tro, giong trang web. */
 fun ticketStatus(status: String): Triple<String, Long, Long> = when (status) {
     "OPEN" -> Triple("Mới tạo", 0xFF1565C0, 0xFFE3F2FD)
-    "IN_PROGRESS" -> Triple("Đang xử lý", 0xFFE65100, 0xFFFFF3E0)
+    "IN_PROGRESS" -> Triple("Đang xử lý", 0xFF15803D, 0xFFF0FDF4)
     "RESOLVED" -> Triple("Đã giải quyết", 0xFF2E7D32, 0xFFE8F5E9)
     "CLOSED" -> Triple("Đã đóng", 0xFF616161, 0xFFF0F0F0)
     else -> Triple(status, 0xFF616161, 0xFFF0F0F0)

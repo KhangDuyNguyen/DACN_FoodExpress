@@ -132,13 +132,13 @@ const TICKET_CATEGORIES: TicketCategory[] = [
     label: 'Khách hủy đơn đã chế biến',
     prefix: '[KHẨN CẤP - Bồi hoàn]',
     urgent: true,
-    color: '#c2410c',
+    color: '#15803d',
     bg: '#fff7ed',
     description: 'Yêu cầu xem xét bồi hoàn thiệt hại khi khách hủy sau lúc quán đã nấu xong.',
     subjectHint: 'Ví dụ: Khách hủy đơn khi quán đã chế biến và đóng gói xong',
     descriptionTemplate:
       'Thời điểm quán nhận đơn: ...\nThời điểm hoàn tất chế biến: ...\nCác món đã chuẩn bị xong: ...\nChi phí ước tính cần đối soát bồi hoàn: ...',
-    icon: <ExclamationCircleOutlined style={{ fontSize: 18, color: '#c2410c' }} />,
+    icon: <ExclamationCircleOutlined style={{ fontSize: 18, color: '#15803d' }} />,
   },
   {
     key: 'PAYMENT_RECONCILE',
@@ -208,7 +208,7 @@ const OPERATION_GUIDES = [
     key: 'compensation',
     label: (
       <Space>
-        <SafetyCertificateOutlined style={{ color: '#c2410c' }} />
+        <SafetyCertificateOutlined style={{ color: '#15803d' }} />
         <Text strong>Điều kiện & theo dõi tiến độ bồi hoàn thiệt hại đơn hàng</Text>
       </Space>
     ),

@@ -92,7 +92,7 @@ export default function OrderTrackingPanel({ order, token, requests }: Props) {
             )}
           </div>
           <button type="button" disabled={loading} onClick={() => { void refresh() }}
-            className="ml-auto inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 font-medium text-slate-700 hover:border-orange-300 hover:text-orange-800 disabled:opacity-50">
+            className="ml-auto inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 font-medium text-slate-700 hover:border-green-300 hover:text-green-800 disabled:opacity-50">
             <ReloadOutlined aria-hidden="true" />
             {loading ? 'Đang tải vị trí…' : 'Tải lại vị trí'}
           </button>
@@ -116,7 +116,7 @@ export default function OrderTrackingPanel({ order, token, requests }: Props) {
       {showMap && tilemapKey && state.pickupPoint && (
         <div className="flex flex-wrap gap-3 text-xs text-slate-700">
           <span><span aria-hidden="true" className="text-emerald-700">●</span> Quán</span>
-          {deliveryPoint && <span><span aria-hidden="true" className="text-orange-600">●</span> Điểm giao</span>}
+          {deliveryPoint && <span><span aria-hidden="true" className="text-green-600">●</span> Điểm giao</span>}
           {driver && <span>{oldPosition ? 'Vị trí cuối của tài xế' : 'Tài xế'}</span>}
         </div>
       )}

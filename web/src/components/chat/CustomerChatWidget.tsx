@@ -165,10 +165,10 @@ export default function CustomerChatWidget({ customerName, isCustomer }: Custome
         <section
           ref={panel}
           aria-label="Trợ lý Food Express"
-          className="fixed inset-x-0 top-[var(--chat-top,0px)] z-50 flex h-[var(--chat-height,100dvh)] flex-col overflow-hidden border border-orange-200 bg-white shadow-2xl lg:!top-20 lg:!left-auto lg:right-5 lg:h-[min(74vh,calc(100dvh-6rem))] lg:max-h-[580px] lg:w-[390px] lg:rounded-2xl"
+          className="fixed inset-x-0 top-[var(--chat-top,0px)] z-50 flex h-[var(--chat-height,100dvh)] flex-col overflow-hidden border border-green-200 bg-white shadow-2xl lg:!top-20 lg:!left-auto lg:right-5 lg:h-[min(74vh,calc(100dvh-6rem))] lg:max-h-[580px] lg:w-[390px] lg:rounded-2xl"
         >
           {/* Header */}
-          <div className="flex shrink-0 items-center justify-between bg-gradient-to-r from-orange-600 to-amber-500 px-4 py-3 text-white">
+          <div className="flex shrink-0 items-center justify-between bg-gradient-to-r from-green-600 to-emerald-500 px-4 py-3 text-white">
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <span aria-hidden="true" className="text-lg">
@@ -176,7 +176,7 @@ export default function CustomerChatWidget({ customerName, isCustomer }: Custome
                 </span>
                 <h2 className="truncate text-sm font-bold sm:text-base">Trợ lý Food Express</h2>
               </div>
-              <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-orange-50">
+              <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-green-50">
                 <span>Tư vấn theo thực đơn minh họa</span>
                 {activeMode === 'LOCAL' && (
                   <span className="rounded bg-white/20 px-1.5 py-0.5 font-medium text-white">Mô hình tự train</span>
@@ -222,7 +222,7 @@ export default function CustomerChatWidget({ customerName, isCustomer }: Custome
           {!isCustomer && (
             <div className="border-b border-amber-100 bg-amber-50 px-3 py-1.5 text-[11px] text-amber-800">
               Bạn có thể hỏi món ngay cả khi chưa đăng nhập.{' '}
-              <Link to="/login" className="font-semibold text-orange-700 underline">
+              <Link to="/login" className="font-semibold text-green-700 underline">
                 Đăng nhập
               </Link>{' '}
               để đặt món nhanh hơn.
@@ -239,7 +239,7 @@ export default function CustomerChatWidget({ customerName, isCustomer }: Custome
                 <div
                   className={`max-w-[88%] [overflow-wrap:anywhere] whitespace-pre-line rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed shadow-sm ${
                     msg.role === 'USER'
-                      ? 'rounded-br-sm bg-orange-600 text-white'
+                      ? 'rounded-br-sm bg-green-600 text-white'
                       : 'rounded-bl-sm border border-gray-200 bg-white text-gray-800'
                   }`}
                 >
@@ -260,7 +260,7 @@ export default function CustomerChatWidget({ customerName, isCustomer }: Custome
                       return (
                         <div
                           key={`${msg.id}-${item.itemId}`}
-                          className="flex gap-2.5 rounded-xl border border-gray-200 bg-white p-2 shadow-sm transition hover:border-orange-300"
+                          className="flex gap-2.5 rounded-xl border border-gray-200 bg-white p-2 shadow-sm transition hover:border-green-300"
                         >
                           {item.imageUrl ? (
                             <img
@@ -269,7 +269,7 @@ export default function CustomerChatWidget({ customerName, isCustomer }: Custome
                               className="h-14 w-14 shrink-0 rounded-lg bg-gray-100 object-cover"
                             />
                           ) : (
-                            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg bg-orange-50 text-xl">
+                            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg bg-green-50 text-xl">
                               🍽️
                             </div>
                           )}
@@ -279,7 +279,7 @@ export default function CustomerChatWidget({ customerName, isCustomer }: Custome
                               <p className="truncate text-xs font-bold text-gray-900" title={item.itemName}>
                                 {item.itemName}
                               </p>
-                              <span className="shrink-0 text-xs font-bold text-orange-600">
+                              <span className="shrink-0 text-xs font-bold text-green-600">
                                 {formatVnd(item.price)}
                               </span>
                             </div>
@@ -301,7 +301,7 @@ export default function CustomerChatWidget({ customerName, isCustomer }: Custome
                               </div>
                               <Link
                                 to={`/restaurants/${item.restaurantId}`}
-                                className="text-[11px] font-semibold text-orange-600 hover:underline"
+                                className="text-[11px] font-semibold text-green-600 hover:underline"
                               >
                                 Xem chi tiết →
                               </Link>
@@ -323,7 +323,7 @@ export default function CustomerChatWidget({ customerName, isCustomer }: Custome
                     key={suggestion}
                     type="button"
                     onClick={() => void submitQuestion(suggestion)}
-                    className="rounded-full border border-orange-200 bg-white px-3 py-1 text-left text-xs text-orange-700 transition hover:bg-orange-50"
+                    className="rounded-full border border-green-200 bg-white px-3 py-1 text-left text-xs text-green-700 transition hover:bg-green-50"
                   >
                     {suggestion}
                   </button>
@@ -364,12 +364,12 @@ export default function CustomerChatWidget({ customerName, isCustomer }: Custome
                 placeholder="Hỏi món cay, giá dưới 50k, trà sữa..."
                 disabled={sending}
                 aria-label="Nhập câu hỏi tư vấn món ăn"
-                className="min-w-0 flex-1 rounded-xl border border-gray-300 px-3 py-2 text-base lg:text-sm text-gray-900 placeholder-gray-400 focus:border-orange-500 focus:outline-none disabled:bg-gray-100"
+                className="min-w-0 flex-1 rounded-xl border border-gray-300 px-3 py-2 text-base lg:text-sm text-gray-900 placeholder-gray-400 focus:border-green-500 focus:outline-none disabled:bg-gray-100"
               />
               <button
                 type="submit"
                 disabled={sending || !input.trim()}
-                className="shrink-0 rounded-xl bg-orange-600 px-3.5 py-2 text-sm font-semibold text-white transition hover:bg-orange-700 disabled:cursor-not-allowed disabled:bg-gray-300"
+                className="shrink-0 rounded-xl bg-green-600 px-3.5 py-2 text-sm font-semibold text-white transition hover:bg-green-700 disabled:cursor-not-allowed disabled:bg-gray-300"
               >
                 {sending ? 'Đang gửi' : 'Gửi'}
               </button>

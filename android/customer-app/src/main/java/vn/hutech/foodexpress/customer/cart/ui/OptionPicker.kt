@@ -134,7 +134,7 @@ fun OptionPickerContent(
                     }
                     Text(
                         hint, fontSize = 11.sp, color = if (need > 0) BrandOrange else Color.Gray,
-                        modifier = Modifier.background(Color(0xFFFFF3E0), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
+                        modifier = Modifier.background(Color(0xFFF0FDF4), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
                     )
                 }
                 errors[group.id]?.let { Text(it, color = ErrorRed, fontSize = 12.sp) }

@@ -40,8 +40,8 @@ export default function OptionPicker({ item, chosen, onChange }: {
                   <label
                     key={option.id}
                     className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-sm ${
-                      checked ? 'border-orange-500 bg-orange-50' : 'border-gray-200'
-                    } ${disabled ? 'cursor-not-allowed text-gray-400' : 'cursor-pointer hover:border-orange-400'}`}
+                      checked ? 'border-green-500 bg-green-50' : 'border-gray-200'
+                    } ${disabled ? 'cursor-not-allowed text-gray-400' : 'cursor-pointer hover:border-green-400'}`}
                   >
                     <input
                       type={asRadio ? 'radio' : 'checkbox'}
@@ -49,7 +49,7 @@ export default function OptionPicker({ item, chosen, onChange }: {
                       checked={checked}
                       disabled={disabled}
                       onChange={() => onChange(toggleOption(group, chosen, option.id))}
-                      className="accent-orange-600"
+                      className="accent-green-600"
                     />
                     <span className="flex-1">
                       {option.name}

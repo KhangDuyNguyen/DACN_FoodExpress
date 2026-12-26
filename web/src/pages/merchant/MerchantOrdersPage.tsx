@@ -45,7 +45,7 @@ const { Title, Text } = Typography
 const PAGE_SIZE = 20
 
 const STATUS_COLOR: Partial<Record<OrderStatus, string>> = {
-  PLACED: 'orange',
+  PLACED: 'green',
   PREPARING: 'blue',
   READY_FOR_PICKUP: 'cyan',
   DELIVERING: 'purple',

@@ -107,7 +107,7 @@ export default function CustomerSupport() {
             Gửi khiếu nại hoặc yêu cầu hỗ trợ về đơn hàng, thanh toán và theo dõi tiến độ xử lý.
           </p>
         </div>
-        <Link to="/orders" className="text-sm font-medium text-orange-600 hover:underline">
+        <Link to="/orders" className="text-sm font-medium text-green-600 hover:underline">
           ← Xem đơn hàng của tôi
         </Link>
       </div>
@@ -138,7 +138,7 @@ export default function CustomerSupport() {
               onChange={(e) => setSubject(e.target.value)}
               maxLength={200}
               placeholder="Ví dụ: Giao thiếu món hoặc cần kiểm tra hoàn tiền VNPay"
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-orange-500 focus:outline-none"
+              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-green-500 focus:outline-none"
               disabled={createMutation.isPending}
             />
           </div>
@@ -151,7 +151,7 @@ export default function CustomerSupport() {
               id="support-order"
               value={orderId}
               onChange={(e) => setOrderId(e.target.value)}
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-orange-500 focus:outline-none"
+              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-green-500 focus:outline-none"
               disabled={createMutation.isPending}
             >
               <option value="">-- Không gắn với đơn hàng cụ thể --</option>
@@ -174,7 +174,7 @@ export default function CustomerSupport() {
               onChange={(e) => setDescription(e.target.value)}
               maxLength={2000}
               placeholder="Mô tả rõ tình huống bạn gặp phải để Admin kiểm tra và xử lý nhanh hơn..."
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-orange-500 focus:outline-none"
+              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-green-500 focus:outline-none"
               disabled={createMutation.isPending}
             />
           </div>
@@ -183,7 +183,7 @@ export default function CustomerSupport() {
             <button
               type="submit"
               disabled={createMutation.isPending || !subject.trim()}
-              className="rounded-lg bg-orange-600 px-5 py-2 text-sm font-semibold text-white transition hover:bg-orange-700 disabled:cursor-not-allowed disabled:bg-gray-300"
+              className="rounded-lg bg-green-600 px-5 py-2 text-sm font-semibold text-white transition hover:bg-green-700 disabled:cursor-not-allowed disabled:bg-gray-300"
             >
               {createMutation.isPending ? 'Đang gửi...' : 'Gửi yêu cầu hỗ trợ'}
             </button>
@@ -208,7 +208,7 @@ export default function CustomerSupport() {
                   }}
                   className={`rounded-full px-3 py-1 text-xs font-medium transition ${
                     active
-                      ? 'bg-orange-600 text-white'
+                      ? 'bg-green-600 text-white'
                       : 'border border-gray-200 bg-gray-50 text-gray-700 hover:bg-gray-100'
                   }`}
                 >
@@ -247,7 +247,7 @@ export default function CustomerSupport() {
               return (
                 <article
                   key={ticket.id}
-                  className="rounded-lg border border-gray-200 p-4 transition hover:border-orange-200"
+                  className="rounded-lg border border-gray-200 p-4 transition hover:border-green-200"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="space-y-1">
@@ -258,7 +258,7 @@ export default function CustomerSupport() {
                       {linkedOrderId && (
                         <p className="text-xs text-gray-500">
                           Đơn hàng liên quan:{' '}
-                          <Link to={`/orders/${linkedOrderId}`} className="font-medium text-orange-600 hover:underline">
+                          <Link to={`/orders/${linkedOrderId}`} className="font-medium text-green-600 hover:underline">
                             Đơn #{linkedOrderId}
                           </Link>
                         </p>

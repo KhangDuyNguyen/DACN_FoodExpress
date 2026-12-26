@@ -53,7 +53,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import vn.hutech.foodexpress.customer.orders.data.api.OrderSummary
 import vn.hutech.foodexpress.customer.orders.data.api.ReviewResponse
 
-private val Orange = Color(0xFFFF6B35)
+private val Orange = Color(0xFF16A34A)
 
 // ── Status label ─────────────────────────────────────────────────────────
 
@@ -72,7 +72,7 @@ private fun statusColor(status: String) = when (status) {
     "DELIVERED" -> Color(0xFF2E7D32) to Color(0xFFE8F5E9)
     "CANCELLED" -> Color(0xFFC62828) to Color(0xFFFFEBEE)
     "DELIVERING" -> Color(0xFF1565C0) to Color(0xFFE3F2FD)
-    else -> Color(0xFFE65100) to Color(0xFFFFF3E0)
+    else -> Color(0xFF15803D) to Color(0xFFF0FDF4)
 }
 
 // ── Star Rating ───────────────────────────────────────────────────────────
@@ -441,7 +441,7 @@ internal fun OrderCard(order: OrderSummary, onClick: () -> Unit, onReviewClick: 
                 if (order.status == "DELIVERED") {
                     Button(
                         onClick = onReviewClick,
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFF3E0)),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF0FDF4)),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                     ) {
                         Text("⭐ Đánh giá", fontSize = 12.sp, color = Orange)

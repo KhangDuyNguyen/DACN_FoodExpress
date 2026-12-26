@@ -59,7 +59,7 @@ export default function BranchSelector() {
 
   if (isLoading) return (
     <div className="flex min-h-screen items-center justify-center">
-      <div className="h-8 w-8 animate-spin rounded-full border-4 border-orange-500 border-t-transparent" />
+      <div className="h-8 w-8 animate-spin rounded-full border-4 border-green-500 border-t-transparent" />
     </div>
   )
 
@@ -81,7 +81,7 @@ export default function BranchSelector() {
           </div>
           <button
             onClick={() => setShowForm(v => !v)}
-            className="rounded-lg bg-orange-500 px-4 py-2 text-sm font-medium text-white hover:bg-orange-600"
+            className="rounded-lg bg-green-500 px-4 py-2 text-sm font-medium text-white hover:bg-green-600"
           >
             + Tạo chi nhánh
           </button>
@@ -89,7 +89,7 @@ export default function BranchSelector() {
 
         {/* Form tạo chi nhánh mới */}
         {showForm && (
-          <div className="mb-6 rounded-xl border border-orange-200 bg-orange-50 p-5">
+          <div className="mb-6 rounded-xl border border-green-200 bg-green-50 p-5">
             <h2 className="mb-4 font-semibold text-gray-800">Tạo chi nhánh mới</h2>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {[
@@ -113,7 +113,7 @@ export default function BranchSelector() {
                         : e.target.value
                     )}
                     placeholder={placeholder}
-                    className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-orange-400"
+                    className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-green-400"
                   />
                 </div>
               ))}
@@ -123,7 +123,7 @@ export default function BranchSelector() {
                   value={form.description ?? ''}
                   onChange={e => set('description', e.target.value)}
                   rows={2}
-                  className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-orange-400"
+                  className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-green-400"
                 />
               </div>
             </div>
@@ -136,7 +136,7 @@ export default function BranchSelector() {
               <button
                 onClick={() => createMut.mutate(form)}
                 disabled={createMut.isPending || !form.name.trim() || !form.address.trim()}
-                className="rounded-lg bg-orange-500 px-5 py-2 text-sm font-medium text-white hover:bg-orange-600 disabled:opacity-50"
+                className="rounded-lg bg-green-500 px-5 py-2 text-sm font-medium text-white hover:bg-green-600 disabled:opacity-50"
               >
                 {createMut.isPending ? 'Đang tạo...' : 'Tạo chi nhánh'}
               </button>
@@ -163,7 +163,7 @@ export default function BranchSelector() {
               <button
                 key={branch.id}
                 onClick={() => handleSelect(branch)}
-                className="flex w-full items-center justify-between rounded-xl border border-gray-200 bg-white px-5 py-4 text-left shadow-sm transition hover:border-orange-400 hover:shadow-md active:scale-[0.99]"
+                className="flex w-full items-center justify-between rounded-xl border border-gray-200 bg-white px-5 py-4 text-left shadow-sm transition hover:border-green-400 hover:shadow-md active:scale-[0.99]"
               >
                 <div>
                   <p className="font-semibold text-gray-900">{branch.name}</p>
@@ -174,7 +174,7 @@ export default function BranchSelector() {
                   <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${STATUS_COLOR[branch.status] ?? 'bg-gray-100 text-gray-600'}`}>
                     {STATUS_LABEL[branch.status] ?? branch.status}
                   </span>
-                  <span className="text-orange-500">→</span>
+                  <span className="text-green-500">→</span>
                 </div>
               </button>
             ))}

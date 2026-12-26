@@ -53,7 +53,7 @@ export default function TrackingRouteSummary({ state }: TrackingRouteView) {
     <dl aria-label="Tuyến đường giao hàng" className="grid grid-cols-2 divide-x divide-slate-200">
       <div className="min-w-0 pr-2 sm:pr-5">
         <dt className="text-xs text-slate-600 sm:text-sm">Thời gian đến dự kiến</dt>
-        <dd className="mt-1 text-xl leading-tight font-bold break-words text-orange-700 sm:text-3xl">
+        <dd className="mt-1 text-xl leading-tight font-bold break-words text-green-700 sm:text-3xl">
           {ready ? formatEta(state.estimatedDurationMs) : '—'}
         </dd>
       </div>

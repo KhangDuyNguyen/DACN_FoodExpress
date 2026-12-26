@@ -458,7 +458,7 @@ fun AddAddressContent(
                 listOf("Nhà riêng", "Công ty", "Khác").forEach { label ->
                     FilterChip(
                         selected = state.label == label, onClick = { onChange { copy(label = label) } }, label = { Text(label) },
-                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFFFFE0D3)),
+                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFFDCFCE7)),
                     )
                 }
             }
