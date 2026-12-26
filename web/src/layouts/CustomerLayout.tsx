@@ -4,6 +4,7 @@ import PageLoader from '../components/PageLoader'
 import { useAuth } from '../auth/useAuth'
 import { NotificationProvider } from '../components/notifications/NotificationCenter'
 import CustomerHeader from '../components/customer/CustomerHeader'
+import TrackingBanner from '../components/TrackingBanner'
 import '../components/customer/customer.css'
 
 export default function CustomerLayout() {
@@ -19,11 +20,16 @@ export default function CustomerLayout() {
 }
 
 function CustomerContent() {
+  const { user } = useAuth()
   const [searchHost, setSearchHost] = useState<HTMLDivElement | null>(null)
   const { pathname } = useLocation()
   const home = /^\/restaurants\/?$/.test(pathname)
+  
   return (
     <div className="fe-customer min-h-screen bg-gray-50">
+      {/* Tracking Banner - shows for authenticated customers only */}
+      {user?.role === 'CUSTOMER' && <TrackingBanner />}
+      
       <CustomerHeader searchHost={home ? setSearchHost : undefined} />
       <main className={home ? 'fe-home' : 'mx-auto max-w-6xl px-4 py-6'}>
         {(home || /^\/restaurants\/\d+\/?$/.test(pathname)) &&
