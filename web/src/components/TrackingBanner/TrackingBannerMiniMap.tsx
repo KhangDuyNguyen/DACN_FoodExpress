@@ -1,8 +1,9 @@
 import { useEffect, useRef, useMemo } from 'react'
-import vietmapgl, { Map, Marker } from '@vietmap/vietmap-gl-js'
+import type { Map, Marker } from '@vietmap/vietmap-gl-js'
 import { useAuth } from '../../auth/useAuth'
 import { createTrackingRequests } from '../../pages/customer/tracking/trackingRequests'
 import { useOrderTrackingRealtime } from '../../pages/customer/tracking/useOrderTrackingRealtime'
+import vietmapgl from '../../pages/customer/tracking/vietmapSdk'
 
 interface Props {
   orderId: number
