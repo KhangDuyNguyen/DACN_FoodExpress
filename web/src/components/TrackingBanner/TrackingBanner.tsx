@@ -16,20 +16,42 @@ const VEHICLE_ICON = {
 }
 
 function TrackingBannerImpl() {
-  const { order } = useActiveDeliveryOrder()
+  const { order, error } = useActiveDeliveryOrder()
   const [expanded, setExpanded] = useState(() => {
     // Mobile: collapsed by default, Desktop: remember last state
-    if (window.innerWidth < 640) return false
-    return localStorage.getItem('trackingBannerExpanded') === 'true'
+    if (typeof window !== 'undefined' && window.innerWidth < 640) return false
+    try {
+      return localStorage.getItem('trackingBannerExpanded') === 'true'
+    } catch {
+      return false
+    }
   })
 
   // Save expanded state to localStorage
   useEffect(() => {
-    localStorage.setItem('trackingBannerExpanded', String(expanded))
+    try {
+      localStorage.setItem('trackingBannerExpanded', String(expanded))
+    } catch {
+      // Ignore if localStorage is not available
+    }
+  }, [expanded])
+
+  // Handle keyboard navigation (Escape to collapse)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && expanded) {
+        setExpanded(false)
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
   }, [expanded])
 
   // Don't render if no active delivery order
   if (!order) return null
+
+  // Don't render if there's a persistent error (e.g., 401 unauthorized)
+  if (error) return null
 
   const driverName = order.driver?.name || 'Quán tự giao'
   const eta = order.eta ? `${order.eta.minutes} phút` : 'Đang tính...'
@@ -46,6 +68,7 @@ function TrackingBannerImpl() {
         className="fixed left-0 right-0 top-0 z-[900] border-b-2 border-green-300 bg-gradient-to-r from-green-50 to-green-100 shadow-md"
         role="banner"
         aria-label="Theo dõi đơn hàng đang giao"
+        aria-live="polite"
       >
         {/* Collapsed State */}
         {!expanded && (
@@ -62,7 +85,7 @@ function TrackingBannerImpl() {
             <div className="flex shrink-0 items-center gap-2">
               <Link
                 to={`/orders/${order.orderId}/tracking`}
-                className="rounded-lg border border-green-600 bg-white px-3 py-1.5 text-sm font-medium text-green-700 hover:bg-green-50"
+                className="rounded-lg border border-green-600 bg-white px-3 py-1.5 text-sm font-medium text-green-700 hover:bg-green-50 focus:outline-none focus:ring-2 focus:ring-green-500"
               >
                 Xem chi tiết
               </Link>
@@ -71,7 +94,7 @@ function TrackingBannerImpl() {
                 aria-expanded={expanded}
                 aria-controls="banner-content"
                 aria-label="Mở rộng banner"
-                className="rounded-lg border border-slate-300 bg-white p-2 text-slate-700 hover:bg-slate-50"
+                className="rounded-lg border border-slate-300 bg-white p-2 text-slate-700 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-green-500"
               >
                 ▼
               </button>
@@ -92,7 +115,7 @@ function TrackingBannerImpl() {
                 aria-expanded={expanded}
                 aria-controls="banner-content"
                 aria-label="Thu gọn banner"
-                className="rounded-lg border border-slate-300 bg-white p-2 text-slate-700 hover:bg-slate-50"
+                className="rounded-lg border border-slate-300 bg-white p-2 text-slate-700 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-green-500"
               >
                 ▲
               </button>
@@ -103,7 +126,10 @@ function TrackingBannerImpl() {
               <div className="h-[180px] overflow-hidden rounded-lg border border-slate-200 bg-slate-50">
                 <Suspense fallback={
                   <div className="flex h-full items-center justify-center text-sm text-slate-600">
-                    Đang tải bản đồ...
+                    <div className="flex flex-col items-center gap-2">
+                      <div className="h-6 w-6 animate-spin rounded-full border-2 border-green-600 border-t-transparent" />
+                      <p>Đang tải bản đồ...</p>
+                    </div>
                   </div>
                 }>
                   <TrackingBannerMiniMap orderId={order.orderId} />
@@ -138,7 +164,7 @@ function TrackingBannerImpl() {
                 <div className="pt-2">
                   <Link
                     to={`/orders/${order.orderId}/tracking`}
-                    className="inline-block rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700"
+                    className="inline-block rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-offset-2"
                   >
                     Xem chi tiết đơn hàng
                   </Link>
