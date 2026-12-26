@@ -1,8 +1,8 @@
 import { useEffect, useRef, useMemo } from 'react'
+import vietmapgl, { Map, Marker } from '@vietmap/vietmap-gl-js'
 import { useAuth } from '../../auth/useAuth'
 import { createTrackingRequests } from '../../pages/customer/tracking/trackingRequests'
 import { useOrderTrackingRealtime } from '../../pages/customer/tracking/useOrderTrackingRealtime'
-import type { Map, Marker } from '@vietmap/vietmap-gl-js'
 
 interface Props {
   orderId: number
@@ -33,74 +33,65 @@ export default function TrackingBannerMiniMap({ orderId }: Props) {
   useEffect(() => {
     if (!containerRef.current || !tilemapKey || mapRef.current) return
 
-    // Dynamically import vietmap-gl (avoid SSR issues)
-    import('@vietmap/vietmap-gl-js').then(({ default: vietmapgl }) => {
-      if (!containerRef.current || mapRef.current) return
-
-      const map = new vietmapgl.Map({
-        container: containerRef.current,
-        style: `https://maps.vietmap.vn/api/tm/style/Default?apikey=${tilemapKey}`,
-        center: [106.7, 10.77], // Default: Ho Chi Minh City
-        zoom: 13,
-        attributionControl: false,
-      })
-
-      map.on('load', () => {
-        mapRef.current = map
-      })
-
-      return () => {
-        map.remove()
-        mapRef.current = null
-      }
+    const map = new vietmapgl.Map({
+      container: containerRef.current,
+      style: `https://maps.vietmap.vn/api/tm/style/Default?apikey=${tilemapKey}`,
+      center: [106.7, 10.77], // Default: Ho Chi Minh City
+      zoom: 13,
+      attributionControl: false,
     })
+
+    map.on('load', () => {
+      mapRef.current = map
+    })
+
+    return () => {
+      map.remove()
+      mapRef.current = null
+    }
   }, [])
 
   // Update driver marker
   useEffect(() => {
     if (!mapRef.current || !state.location) return
 
-    import('@vietmap/vietmap-gl-js').then(({ default: vietmapgl }) => {
-      const map = mapRef.current!
-      const { lat, lng } = state.location!
+    const map = mapRef.current
+    const { lat, lng } = state.location
 
-      if (!driverMarkerRef.current) {
-        // Create driver marker
-        const el = document.createElement('div')
-        el.className = 'w-8 h-8 bg-blue-600 border-2 border-white rounded-full shadow-lg flex items-center justify-center text-white font-bold text-xs'
-        el.textContent = '🏍️'
-        
-        driverMarkerRef.current = new vietmapgl.Marker({ element: el, anchor: 'center' })
-          .setLngLat([lng, lat])
-          .addTo(map)
-      } else {
-        // Update position
-        driverMarkerRef.current.setLngLat([lng, lat])
-      }
+    if (!driverMarkerRef.current) {
+      // Create driver marker
+      const el = document.createElement('div')
+      el.className = 'w-8 h-8 bg-blue-600 border-2 border-white rounded-full shadow-lg flex items-center justify-center text-white font-bold text-xs'
+      el.textContent = '🏍️'
+      
+      driverMarkerRef.current = new vietmapgl.Marker({ element: el, anchor: 'center' })
+        .setLngLat([lng, lat])
+        .addTo(map)
+    } else {
+      // Update position
+      driverMarkerRef.current.setLngLat([lng, lat])
+    }
 
-      // Pan to driver location
-      map.flyTo({ center: [lng, lat], zoom: 14, duration: 1000 })
-    })
+    // Pan to driver location
+    map.flyTo({ center: [lng, lat], zoom: 14, duration: 1000 })
   }, [state.location])
 
   // Update delivery marker
   useEffect(() => {
     if (!mapRef.current || !state.deliveryPoint) return
 
-    import('@vietmap/vietmap-gl-js').then(({ default: vietmapgl }) => {
-      const map = mapRef.current!
-      const { lat, lng } = state.deliveryPoint!
+    const map = mapRef.current
+    const { lat, lng } = state.deliveryPoint
 
-      if (!deliveryMarkerRef.current) {
-        // Create delivery marker
-        const el = document.createElement('div')
-        el.className = 'w-6 h-6 bg-green-600 border-2 border-white rounded-full shadow-lg'
-        
-        deliveryMarkerRef.current = new vietmapgl.Marker({ element: el, anchor: 'center' })
-          .setLngLat([lng, lat])
-          .addTo(map)
-      }
-    })
+    if (!deliveryMarkerRef.current) {
+      // Create delivery marker
+      const el = document.createElement('div')
+      el.className = 'w-6 h-6 bg-green-600 border-2 border-white rounded-full shadow-lg'
+      
+      deliveryMarkerRef.current = new vietmapgl.Marker({ element: el, anchor: 'center' })
+        .setLngLat([lng, lat])
+        .addTo(map)
+    }
   }, [state.deliveryPoint])
 
   // Cleanup

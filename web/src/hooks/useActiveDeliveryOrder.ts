@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { fetchActiveDeliveryOrder, type ActiveDeliveryOrder } from '../api/activeDelivery'
+import { fetchActiveDeliveryOrder } from '../api/activeDelivery'
 
 /**
  * Hook to fetch and poll for active delivery orders.
