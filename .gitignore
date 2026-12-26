@@ -80,3 +80,7 @@ images/ai/app/
 storage/avatars/
 **/.env.*
 !**/.env.example
+
+# Báo cáo local - không push lên git
+docs/*_LOCAL.md
+docs/BaoCao*.md
