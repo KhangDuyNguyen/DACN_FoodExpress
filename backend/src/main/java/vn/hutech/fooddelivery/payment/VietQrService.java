@@ -134,7 +134,7 @@ public class VietQrService {
     }
 
     private boolean isIncomingToOurAccount(SePayTransfer transfer) {
-        return transfer.id() > 0 && "in".equals(transfer.transferType())
+        return props.isConfigured() && transfer.id() > 0 && "in".equals(transfer.transferType())
                 && (props.accountNumber().equals(transfer.accountNumber())
                     || props.accountNumber().equals(transfer.subAccount()));
     }

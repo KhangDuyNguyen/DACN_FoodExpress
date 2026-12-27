@@ -6,9 +6,11 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import vn.hutech.fooddelivery.common.ConflictException;
+import vn.hutech.fooddelivery.payment.dto.SePayTransfer;
 
 import java.math.BigDecimal;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -49,6 +51,19 @@ class VietQrServiceTest {
 
         assertThrows(ConflictException.class,
                 () -> service.createPayment(1, "FD261227123456", new BigDecimal("60000")));
+    }
+
+    /**
+     * Da dien khoa webhook nhung quen so tai khoan. SePay gui subAccount rong khi tien khong vao tai khoan ao; so voi
+     * so tai khoan rong thi "khop", tien la bi ghi vao danh sach cua admin. Repository la null: dong toi la test hong.
+     */
+    @Test
+    void ignoresMoneyWhileTheAccountNumberIsMissing() {
+        VietQrService service = new VietQrService(new VietQrProperties("MBBank", "", "FOOD EXPRESS", "khoa"),
+                null, null, null, null, null, null);
+
+        assertDoesNotThrow(() -> service.receiveTransfer(new SePayTransfer(92704, "2026-12-27 14:02:37", "9999999999",
+                "", "FD261227123456", "in", new BigDecimal("60000"), "FT26361")));
     }
 
     @Test
