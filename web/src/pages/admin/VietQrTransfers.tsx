@@ -30,8 +30,13 @@ export default function VietQrTransfers() {
 
   const returnMutation = useMutation({
     mutationFn: markVietQrTransferReturned,
-    onSuccess: () => message.success('Đã ghi nhận trả lại tiền'),
-    onError: (error) => message.error(getApiError(error).message),
+    // Khong tra ve message.success(): no chi xong khi thong bao tat (3 giay), React Query se doi roi moi tai lai bang
+    onSuccess: () => {
+      message.success('Đã ghi nhận trả lại tiền')
+    },
+    onError: (error) => {
+      message.error(getApiError(error).message)
+    },
     // Loi cung tai lai: thuong la admin khac vua xu ly khoan nay. Don da huy doi sang "da hoan tien"
     onSettled: () => {
       setPage(0)
@@ -67,7 +72,9 @@ export default function VietQrTransfers() {
           <span>
             {t.customerName}
             <br />
-            <Typography.Text type="secondary">{t.customerPhone}</Typography.Text>
+            <Typography.Text type="secondary" className="whitespace-nowrap">
+              {t.customerPhone}
+            </Typography.Text>
           </span>
         ) : (
           '—'
@@ -77,6 +84,8 @@ export default function VietQrTransfers() {
     {
       title: '',
       key: 'action',
+      // Ghim ben phai: man hinh hep thi bang cuon ngang, nut van phai thay duoc
+      fixed: 'right',
       render: (_, t) => (
         <Popconfirm
           title={`Bạn đã chuyển trả ${vnd(t.amount)} cho khách?`}
@@ -105,6 +114,8 @@ export default function VietQrTransfers() {
         columns={columns}
         dataSource={transfers.data?.items ?? []}
         loading={transfers.isFetching}
+        scroll={{ x: 960 }}
+        tableLayout="auto"
         locale={{ emptyText: 'Không có khoản nào cần trả lại' }}
         pagination={{
           current: page + 1,

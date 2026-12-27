@@ -112,7 +112,7 @@ export default function VietQrPayment() {
           <Link to="/restaurants" className="rounded-lg bg-green-600 px-5 py-2 font-medium text-white hover:bg-green-700">
             Đặt lại món
           </Link>
-          <Link to={`/orders/${orderId}`} className="rounded-lg border px-5 py-2 font-medium text-gray-700 hover:bg-gray-50">
+          <Link to={`/orders/${orderId}`} className="rounded-lg border border-gray-300 px-5 py-2 font-medium text-gray-700 hover:bg-gray-50">
             Xem đơn
           </Link>
         </div>
@@ -140,7 +140,7 @@ export default function VietQrPayment() {
             Còn <span className="font-semibold text-gray-900 tabular-nums">{formatCountdown(seconds)}</span> để chuyển khoản
           </p>
           {qrFailed ? (
-            <p className="mt-4 rounded border border-dashed p-4 text-sm text-gray-600">
+            <p className="mt-4 rounded border border-dashed border-gray-300 p-4 text-sm text-gray-600">
               Không tải được mã QR. Bạn chuyển khoản theo thông tin bên dưới, đơn vẫn được xác nhận bình thường.
             </p>
           ) : (
@@ -159,7 +159,7 @@ export default function VietQrPayment() {
             </>
           )}
 
-          <dl className="mt-4 divide-y border-y text-sm">
+          <dl className="mt-4 divide-y divide-gray-200 border-y border-gray-200 text-sm">
             <TransferRow label="Ngân hàng" value={payment.data.bank} />
             <TransferRow
               label="Số tài khoản"
