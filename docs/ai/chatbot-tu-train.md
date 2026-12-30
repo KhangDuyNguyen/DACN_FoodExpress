@@ -15,7 +15,7 @@ LLM_PROVIDER=local
 ```
 
 Backend và `ai-service` cùng đọc biến này. Sửa xong chạy `docker compose up -d --build ai-service` và khởi động lại backend.
-Kiểm tra: mở `http://localhost:8000/chat/status`, thấy `"mode":"LOCAL"`. Trên web, hộp chat hiện nhãn "Mô hình tự train".
+Kiểm tra: mở `http://localhost:8000/chat/status`, thấy `"mode":"LOCAL"`. Trên web, hộp chat chỉ hiện nhãn khi chạy chế độ khác (`MOCK Dev` hoặc tên nhà cung cấp).
 
 Muốn quay lại LLM có phí: `LLM_PROVIDER=auto` và điền `LLM_API_KEY` (xem [chatbot-claude.md](../chatbot-claude.md)).
 Bản production (`CHAT_POLICY=production`) cần thêm `CHAT_LIVE_ENABLED=true`, không cần key hay hạn mức lượt hỏi.
