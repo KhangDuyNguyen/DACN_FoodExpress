@@ -12,6 +12,7 @@ internal data class TrackingOrderDetails(
     val restaurantName: String? = null,
     val logoUrl: String? = null,
     val avatar: android.graphics.Bitmap? = null,
+    val paymentMethod: String? = null,
 )
 
 internal sealed interface TrackingRouteUpdate {

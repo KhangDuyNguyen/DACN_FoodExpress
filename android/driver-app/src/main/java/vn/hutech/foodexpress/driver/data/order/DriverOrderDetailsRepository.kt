@@ -49,7 +49,7 @@ internal fun parseOrderDetails(dto: DriverOrderDetailsDto, expectedId: Long): Or
         val confirmed = moneyValid && when (p.collectionStatus) {
             "COLLECT_CASH" -> p.method == "COD" && p.status == null && p.refundStatus == null &&
                 p.amountToCollect != null && p.amountToCollect.compareTo(p.totalAmount) == 0
-            "NO_COLLECTION" -> p.method in setOf("MOMO","VNPAY") && p.status == "SUCCESS" && p.refundStatus == null &&
+            "NO_COLLECTION" -> p.method in setOf("MOMO","VNPAY","VIETQR") && p.status == "SUCCESS" && p.refundStatus == null &&
                 p.amountToCollect?.compareTo(BigDecimal.ZERO) == 0
             else -> false
         }

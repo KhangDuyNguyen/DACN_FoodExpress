@@ -3,6 +3,7 @@ import { ArrowLeftOutlined, CheckOutlined, ClockCircleOutlined, EnvironmentOutli
 import { useId, useMemo, useState, useSyncExternalStore } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
+import { vietQrDemo } from '../../api/payments'
 import { getApiError } from '../../api/apiError'
 import {
   isFinished,
@@ -266,20 +267,21 @@ function OrderTrackingDetails({ orderId, token }: { orderId: number; token: stri
                 {order.status === 'PENDING_PAYMENT' && order.paymentMethod === 'VIETQR' && (
                   <Link to={`/orders/${order.id}/vietqr`}
                     className="mt-3 inline-flex min-h-11 items-center rounded-lg bg-green-700 px-4 font-medium text-white hover:bg-green-800">
-                    Mở mã QR để thanh toán
+                    {vietQrDemo ? 'Mở mã VietQR thử nghiệm' : 'Mở mã QR để thanh toán'}
                   </Link>
                 )}
                 {/* Don da tra tien ma bi huy: bao tinh trang hoan tien (tuan 7) */}
                 {order.status === 'CANCELLED' && (order.paymentStatus === 'REFUNDING' || order.paymentStatus === 'REFUNDED') && (
                   <p className="mt-1 font-medium text-green-800">
                     Tiền đã thanh toán qua {PAYMENT_METHOD_LABEL[order.paymentMethod]}{' '}
-                    {order.paymentStatus === 'REFUNDED' ? 'đã được hoàn lại.'
+                    {vietQrDemo && order.paymentMethod === 'VIETQR' ? '(mô phỏng, không hoàn tiền thật).'
+                      : order.paymentStatus === 'REFUNDED' ? 'đã được hoàn lại.'
                       : order.paymentMethod === 'VIETQR' ? 'sẽ được chuyển trả. Nhân viên sẽ gọi bạn để hỏi số tài khoản nhận tiền.'
                         : 'đang được hoàn lại.'}
                   </p>
                 )}
                 {/* VietQR: tien co the vao sau khi don da huy vi qua han */}
-                {order.status === 'CANCELLED' && order.paymentMethod === 'VIETQR' && order.paymentStatus === 'FAILED' && (
+                {!vietQrDemo && order.status === 'CANCELLED' && order.paymentMethod === 'VIETQR' && order.paymentStatus === 'FAILED' && (
                   <p className="mt-1">Nếu bạn đã chuyển khoản cho đơn này, nhân viên sẽ gọi cho bạn để chuyển trả.</p>
                 )}
                 {order.status === 'CANCELLED' && order.paymentStatus === 'REFUND_FAILED' && (

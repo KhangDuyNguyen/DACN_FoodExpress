@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
 import { getApiError } from '../../api/apiError'
 import { fetchMyOrder } from '../../api/orders'
-import { fetchVietQrPayment } from '../../api/payments'
+import { fetchVietQrPayment, vietQrDemo } from '../../api/payments'
 import { formatCountdown, secondsLeft } from './vietqr'
 
 // Trang quet ma cua don VietQR (tuan 11). Trang khong tu biet tien da vao chua: hoi server 3 giay 1 lan,
@@ -54,12 +54,14 @@ function TransferRow({ label, value, copyText }: { label: string; value: string;
 export default function VietQrPayment() {
   const orderId = Number(useParams<{ id: string }>().id)
   const [now, setNow] = useState(() => Date.now())
+  const [pollUntil, setPollUntil] = useState(() => Date.now() + 18 * 60_000)
+  useEffect(() => setPollUntil(Date.now() + 18 * 60_000), [orderId])
   const [qrFailed, setQrFailed] = useState(false)
 
   const payment = useQuery({
     queryKey: ['vietqr-payment', orderId],
     queryFn: () => fetchVietQrPayment(orderId),
-    refetchInterval: (query) => (query.state.data?.orderStatus === 'PENDING_PAYMENT' ? POLL_MS : false),
+    refetchInterval: (query) => (Date.now() < pollUntil && query.state.data?.orderStatus === 'PENDING_PAYMENT' ? POLL_MS : false),
   })
   // Da nhan tien: lay chi tiet don cho trang dat hang thanh cong
   const paid = payment.data?.orderStatus === 'PLACED'
@@ -103,7 +105,7 @@ export default function VietQrPayment() {
           </p>
           {payment.data.cancelReason && <p>{payment.data.cancelReason}</p>}
           <p>
-            {heldAmount
+            {vietQrDemo ? 'Đơn thử nghiệm. Không chuyển hoặc hoàn tiền thật.' : heldAmount
               ? `Hệ thống đã nhận ${vnd(heldAmount)} của bạn. Nhân viên sẽ gọi cho bạn để chuyển trả.`
               : 'Nếu bạn đã chuyển khoản cho đơn này, nhân viên sẽ gọi cho bạn để chuyển trả.'}
           </p>
@@ -122,26 +124,45 @@ export default function VietQrPayment() {
   // Quan da nhan don roi moi mo lai trang nay
   if (orderStatus !== 'PENDING_PAYMENT') return <Navigate to={`/orders/${orderId}`} replace />
 
+  if (now >= pollUntil) {
+    return (
+      <div className={CARD}>
+        <p>Chưa xác minh được thanh toán. Nếu đã gửi giao dịch, đừng gửi lại.</p>
+        <button type="button" onClick={() => {
+          setPollUntil(Date.now() + 18 * 60_000)
+          void payment.refetch()
+        }}>Kiểm tra lại</button>
+      </div>
+    )
+  }
   const seconds = secondsLeft(payment.data.remainingSeconds, payment.dataUpdatedAt, now)
   return (
     <div className={CARD}>
-      <h1 className="text-xl font-bold text-gray-900">Quét mã để thanh toán</h1>
+      <h1 className="text-xl font-bold text-gray-900">{vietQrDemo ? 'VietQR thử nghiệm' : 'Quét mã để thanh toán'}</h1>
+      {vietQrDemo && (
+        <p role="alert" className="mt-3 rounded bg-amber-50 p-3 text-amber-900">
+          Không quét bằng ứng dụng ngân hàng hoặc chuyển tiền thật. Chỉ dùng mô phỏng giao dịch trong SePay Test Mode.
+        </p>
+      )}
 
-      {heldAmount && (
+      {heldAmount && !vietQrDemo && (
         <p role="alert" className="mt-3 rounded bg-amber-50 p-3 text-left text-sm text-amber-900">
           Đã nhận {vnd(heldAmount)} nhưng không khớp với đơn, nên đơn chưa được xác nhận. Bạn cần chuyển lại đúng{' '}
           {vnd(amount)}. Nhân viên sẽ gọi cho bạn để trả lại {vnd(heldAmount)}.
         </p>
       )}
 
+      {vietQrDemo && heldAmount && (
+        <p role="alert" className="mt-3">Giao dịch mô phỏng {vnd(heldAmount)} chưa khớp với đơn.</p>
+      )}
       {seconds > 0 ? (
         <>
           <p role="timer" className="mt-2 text-sm text-gray-600">
-            Còn <span className="font-semibold text-gray-900 tabular-nums">{formatCountdown(seconds)}</span> để chuyển khoản
+            Còn <span className="font-semibold text-gray-900 tabular-nums">{formatCountdown(seconds)}</span> {vietQrDemo ? 'để mô phỏng' : 'để chuyển khoản'}
           </p>
           {qrFailed ? (
             <p className="mt-4 rounded border border-dashed border-gray-300 p-4 text-sm text-gray-600">
-              Không tải được mã QR. Bạn chuyển khoản theo thông tin bên dưới, đơn vẫn được xác nhận bình thường.
+              Không tải được mã QR. {vietQrDemo ? 'Dùng thông tin bên dưới để mô phỏng.' : 'Bạn chuyển khoản theo thông tin bên dưới, đơn vẫn được xác nhận bình thường.'}
             </p>
           ) : (
             <>
@@ -154,7 +175,7 @@ export default function VietQrPayment() {
                 className="mx-auto mt-4 size-70 object-contain"
               />
               <p className="mt-2 text-sm text-gray-600">
-                Mở ứng dụng ngân hàng và quét mã. Số tiền, nội dung đã điền sẵn.
+                {vietQrDemo ? 'Mô phỏng tiền vào với đúng số tiền và nội dung bên dưới.' : 'Mở ứng dụng ngân hàng và quét mã. Số tiền, nội dung đã điền sẵn.'}
               </p>
             </>
           )}
@@ -170,17 +191,17 @@ export default function VietQrPayment() {
             <TransferRow label="Số tiền" value={vnd(amount)} copyText={String(amount)} />
             <TransferRow label="Nội dung" value={payment.data.content} copyText={payment.data.content} />
           </dl>
-          <p className="mt-3 text-left text-sm text-gray-600">
+          {!vietQrDemo && <p className="mt-3 text-left text-sm text-gray-600">
             Nếu tự nhập, hãy giữ đúng số tiền và nội dung ở trên. Sai một trong hai thì đơn không được xác nhận.
-          </p>
+          </p>}
           <p className="mt-2 text-left text-sm text-gray-600">
-            Nhận được tiền, trang này sẽ tự chuyển. Quán chỉ nhận đơn sau khi bạn chuyển khoản xong.
+            {vietQrDemo ? 'Trang tự chuyển khi máy chủ xác nhận giao dịch mô phỏng.' : 'Nhận được tiền, trang này sẽ tự chuyển. Quán chỉ nhận đơn sau khi bạn chuyển khoản xong.'}
           </p>
         </>
       ) : (
         <p role="alert" className="mt-4 rounded bg-red-50 p-3 text-left text-sm text-red-800">
-          Đã hết 15 phút. Bạn đừng chuyển khoản nữa, đơn sẽ tự hủy trong khoảng 2 phút. Nếu bạn vừa chuyển xong, hãy giữ
-          trang này: tiền vào kịp thì đơn vẫn được xác nhận.
+          {vietQrDemo ? 'Đã hết giờ mô phỏng. Đang chờ máy chủ cập nhật trạng thái đơn.' :
+            'Đã hết 15 phút. Bạn đừng chuyển khoản nữa, đơn sẽ tự hủy trong khoảng 2 phút. Nếu vừa chuyển xong, hãy giữ trang này để chờ xác nhận.'}
         </p>
       )}
 

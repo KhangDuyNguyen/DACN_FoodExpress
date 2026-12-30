@@ -32,6 +32,16 @@ class DriverOrderDetailsServiceTest {
             assertEquals("NO_COLLECTION", p.collectionStatus()); assertEquals(BigDecimal.ZERO, p.amountToCollect());
         }
     }
+    @Test void vietQrRequiresVerifiedPaymentForExactTotal() {
+        var p = DriverOrderService.paymentProjection(header("VIETQR", "VIETQR", "SUCCESS", null, 1, 1, 0, money(99000)));
+        assertEquals("NO_COLLECTION", p.collectionStatus());
+        assertEquals(BigDecimal.ZERO, p.amountToCollect());
+        unknown(header("VIETQR", "VIETQR", "PENDING", null, 1, 0, 0, money(99000)));
+        unknown(header("VIETQR", "VIETQR", "SUCCESS", null, 1, 1, 0, money(98000)));
+        unknown(header("VIETQR", "VIETQR", "SUCCESS", "PENDING", 1, 1, 1, money(99000)));
+        unknown(header("VIETQR", "VNPAY", "SUCCESS", null, 1, 1, 0, money(99000)));
+        unknown(header("VIETQR", "VIETQR", "SUCCESS", null, 2, 2, 0, money(99000)));
+    }
     @Test void onlineSelectionDoesNotProvePayment() {
         for (String status : List.of("PENDING", "FAILED", "REFUNDED", "UNKNOWN"))
             unknown(header("MOMO", "MOMO", status, null, 1, 0, 0, money(99000)));

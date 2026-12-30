@@ -1,4 +1,5 @@
 import { Link, useLocation, useParams } from 'react-router-dom'
+import { vietQrDemo } from '../../api/payments'
 import { PAYMENT_METHOD_LABEL, type OrderDetail } from '../../api/orders'
 
 // Trang Checkout (COD) hoac VietQrPayment chuyen sang day kem don vua tao trong state cua router
@@ -24,7 +25,8 @@ export default function OrderSuccess() {
             <span className="font-semibold text-green-600">{order.totalAmount.toLocaleString('vi-VN')}đ</span>{' '}
             ({order.paymentMethod === 'COD'
               ? 'thanh toán khi nhận hàng'
-              : `đã thanh toán qua ${PAYMENT_METHOD_LABEL[order.paymentMethod]}`})
+              : order.paymentMethod === 'VIETQR' && vietQrDemo ? 'đã xác nhận giao dịch VietQR mô phỏng'
+                : `đã thanh toán qua ${PAYMENT_METHOD_LABEL[order.paymentMethod]}`})
           </p>
           <p className="pt-2">Đơn đang chờ quán xác nhận.</p>
         </div>

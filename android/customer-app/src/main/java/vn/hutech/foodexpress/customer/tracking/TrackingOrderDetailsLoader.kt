@@ -22,7 +22,7 @@ import retrofit2.http.Header
 import retrofit2.http.Path
 
 internal data class TrackingDetailWire(val id: Long?, val driver: TrackingDriverWire?, val deliveryAddress: String?, val totalAmount: BigDecimal?,
-    val restaurant: TrackingRestaurantWire? = null)
+    val restaurant: TrackingRestaurantWire? = null, val paymentMethod: String? = null)
 internal data class TrackingRestaurantWire(val name: String?, val logoUrl: String?)
 internal data class TrackingDriverWire(val name: String?, val licensePlate: String?)
 internal interface TrackingDetailApi {
@@ -52,7 +52,8 @@ internal class TrackingOrderDetailsLoader @Inject constructor(retrofit: Retrofit
             catch (_: Exception) { return@launch }
             if (generation == expected && result.id == orderId) {
                 val info = TrackingOrderDetails(orderId, result.driver?.name, result.driver?.licensePlate,
-                    result.deliveryAddress, result.totalAmount, result.restaurant?.name, result.restaurant?.logoUrl)
+                    result.deliveryAddress, result.totalAmount, result.restaurant?.name, result.restaurant?.logoUrl,
+                    paymentMethod = result.paymentMethod)
                 state.value = info
                 if (result.driver == null) return@launch
                 val photo = try {
