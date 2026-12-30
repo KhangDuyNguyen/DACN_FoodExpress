@@ -1,6 +1,5 @@
 import axios from 'axios'
-
-const API_URL = import.meta.env.VITE_API_URL || '/api'
+import { api } from './client'
 
 export interface ActiveDeliveryOrder {
   orderId: number
@@ -26,12 +25,7 @@ export interface ActiveDeliveryOrder {
  */
 export async function fetchActiveDeliveryOrder(signal?: AbortSignal): Promise<ActiveDeliveryOrder | null> {
   try {
-    const response = await axios.get<ActiveDeliveryOrder>(`${API_URL}/customer/active-delivery-order`, {
-      signal,
-      headers: {
-        Authorization: `Bearer ${localStorage.getItem('token')}`,
-      },
-    })
+    const response = await api.get<ActiveDeliveryOrder>('/customer/active-delivery-order', { signal })
     return response.data
   } catch (error) {
     // 404 means no active delivery - this is normal, return null

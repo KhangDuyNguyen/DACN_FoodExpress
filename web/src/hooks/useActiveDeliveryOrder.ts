@@ -1,3 +1,5 @@
+import { useAuth } from '../auth/useAuth'
+import { tabSession } from '../api/client'
 import { useQuery } from '@tanstack/react-query'
 import { fetchActiveDeliveryOrder } from '../api/activeDelivery'
 
@@ -7,8 +9,11 @@ import { fetchActiveDeliveryOrder } from '../api/activeDelivery'
  * Returns null if no active delivery order exists.
  */
 export function useActiveDeliveryOrder() {
+  const { user, token } = useAuth()
+  const current = user?.role === 'CUSTOMER' && !!token && tabSession.owns('Bearer ' + token)
   const { data, isLoading, error, refetch } = useQuery({
-    queryKey: ['active-delivery-order'],
+    queryKey: ['active-delivery-order', user?.id],
+    enabled: current,
     queryFn: ({ signal }) => fetchActiveDeliveryOrder(signal),
     // Poll every 15 seconds
     refetchInterval: 15_000,
@@ -26,7 +31,7 @@ export function useActiveDeliveryOrder() {
   })
 
   return {
-    order: data,
+    order: current ? data : null,
     loading: isLoading,
     error,
     refetch,

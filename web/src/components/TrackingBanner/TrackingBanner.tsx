@@ -84,7 +84,7 @@ function TrackingBannerImpl() {
             </div>
             <div className="flex shrink-0 items-center gap-2">
               <Link
-                to={`/orders/${order.orderId}/tracking`}
+                to={`/orders/${order.orderId}`}
                 className="rounded-lg border border-green-600 bg-white px-3 py-1.5 text-sm font-medium text-green-700 hover:bg-green-50 focus:outline-none focus:ring-2 focus:ring-green-500"
               >
                 Xem chi tiết
@@ -132,7 +132,7 @@ function TrackingBannerImpl() {
                     </div>
                   </div>
                 }>
-                  <TrackingBannerMiniMap orderId={order.orderId} />
+                  <TrackingBannerMiniMap key={order.orderId} orderId={order.orderId} />
                 </Suspense>
               </div>
 
@@ -163,7 +163,7 @@ function TrackingBannerImpl() {
                 </div>
                 <div className="pt-2">
                   <Link
-                    to={`/orders/${order.orderId}/tracking`}
+                    to={`/orders/${order.orderId}`}
                     className="inline-block rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-offset-2"
                   >
                     Xem chi tiết đơn hàng
