@@ -79,7 +79,7 @@ public class DriverOrderService {
             if ("COD".equals(h.method()) && h.paymentCount() == 0 && h.paymentStatus() == null) {
                 collection = "COLLECT_CASH";
                 amount = h.total();
-            } else if (h.method() != null && Set.of("MOMO", "VNPAY").contains(h.method()) && h.method().equals(h.paymentMethod())
+            } else if (h.method() != null && Set.of("MOMO", "VNPAY", "VIETQR").contains(h.method()) && h.method().equals(h.paymentMethod())
                     && "SUCCESS".equals(h.paymentStatus()) && h.successfulPayments() == 1
                     && h.paymentAmount() != null && h.paymentAmount().compareTo(h.total()) == 0) {
                 collection = "NO_COLLECTION";

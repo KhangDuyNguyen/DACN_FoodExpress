@@ -4,6 +4,7 @@ import type { ColumnsType } from 'antd/es/table'
 import { useState } from 'react'
 import { getApiError } from '../../api/apiError'
 import {
+  vietQrDemo,
   fetchVietQrTransfers,
   markVietQrTransferReturned,
   VIETQR_TRANSFER_PAGE_SIZE,
@@ -32,7 +33,7 @@ export default function VietQrTransfers() {
     mutationFn: markVietQrTransferReturned,
     // Khong tra ve message.success(): no chi xong khi thong bao tat (3 giay), React Query se doi roi moi tai lai bang
     onSuccess: () => {
-      message.success('Đã ghi nhận trả lại tiền')
+      message.success(vietQrDemo ? 'Đã mô phỏng hoàn tiền' : 'Đã ghi nhận trả lại tiền')
     },
     onError: (error) => {
       message.error(getApiError(error).message)
@@ -88,14 +89,14 @@ export default function VietQrTransfers() {
       fixed: 'right',
       render: (_, t) => (
         <Popconfirm
-          title={`Bạn đã chuyển trả ${vnd(t.amount)} cho khách?`}
-          description="Hệ thống không tự chuyển tiền. Chỉ bấm khi ngân hàng báo chuyển xong."
-          okText="Đã chuyển trả"
+          title={vietQrDemo ? `Mô phỏng hoàn ${vnd(t.amount)}?` : `Bạn đã chuyển trả ${vnd(t.amount)} cho khách?`}
+          description={vietQrDemo ? 'Chỉ cập nhật giao dịch thử nghiệm. Không chuyển tiền thật.' : 'Hệ thống không tự chuyển tiền. Chỉ bấm khi ngân hàng báo chuyển xong.'}
+          okText={vietQrDemo ? 'Xác nhận mô phỏng' : 'Đã chuyển trả'}
           cancelText="Chưa"
           onConfirm={() => returnMutation.mutate(t.id)}
         >
           <Button size="small" loading={returnMutation.isPending && returnMutation.variables === t.id}>
-            Đã trả lại tiền
+            {vietQrDemo ? 'Mô phỏng hoàn tiền' : 'Đã trả lại tiền'}
           </Button>
         </Popconfirm>
       ),
@@ -105,8 +106,8 @@ export default function VietQrTransfers() {
   return (
     <>
       <Typography.Paragraph type="secondary">
-        Gọi khách để hỏi số tài khoản, chuyển trả bằng ứng dụng ngân hàng, rồi bấm Đã trả lại tiền. Khoản không có mã đơn
-        thì tìm người chuyển theo mã tham chiếu trong sao kê.
+        {vietQrDemo ? 'SePay Test Mode. Không liên hệ khách hoặc chuyển tiền thật.' :
+          'Gọi khách để hỏi số tài khoản, chuyển trả bằng ứng dụng ngân hàng, rồi bấm Đã trả lại tiền. Khoản không có mã đơn thì tìm người chuyển theo mã tham chiếu trong sao kê.'}
       </Typography.Paragraph>
       {transfers.isError && <Typography.Text type="danger">{getApiError(transfers.error).message}</Typography.Text>}
       <Table

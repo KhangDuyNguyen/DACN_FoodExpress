@@ -37,6 +37,15 @@ fun main() = runBlocking {
         check(loaded(dto().copy(payment=null)).details.payment == null)
         check(loaded(dto().copy(payment=dto().payment!!.copy(amountToCollect=null))).details.payment!!.collectionStatus == "UNCONFIRMED")
     }
+    test("VietQR: only verified payment with zero collection and no refund") {
+        val p = dto().payment!!.copy(method="VIETQR", status="SUCCESS", collectionStatus="NO_COLLECTION", amountToCollect=BigDecimal.ZERO)
+        check(loaded(dto().copy(payment=p)).details.payment!!.collectionStatus == "NO_COLLECTION")
+        for (bad in listOf(p.copy(status="PENDING"), p.copy(refundStatus="PENDING"),
+                p.copy(amountToCollect=BigDecimal.ONE), p.copy(collectionStatus="COLLECT_CASH"))) {
+            val result = loaded(dto().copy(payment=bad)).details.payment!!
+            check(result.collectionStatus == "UNCONFIRMED" && result.amountToCollect == null)
+        }
+    }
     test("Online requires SUCCESS and zero Backend collection") {
         val p = dto().payment!!.copy(method="MOMO",status="SUCCESS",collectionStatus="NO_COLLECTION",amountToCollect=BigDecimal.ZERO)
         check(loaded(dto().copy(payment=p)).details.payment!!.collectionStatus == "NO_COLLECTION")

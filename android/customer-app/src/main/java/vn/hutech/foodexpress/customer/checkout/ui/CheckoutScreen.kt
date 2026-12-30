@@ -174,6 +174,7 @@ fun CheckoutContent(state: CheckoutUiState, actions: CheckoutActions) {
                     Section("💳 Thanh toán") {
                         PaymentMethod.entries.filter { it == PaymentMethod.COD ||
                             (it == PaymentMethod.VNPAY && vn.hutech.foodexpress.customer.BuildConfig.VNPAY_SANDBOX_ENABLED) ||
+                            (it == PaymentMethod.VIETQR && vn.hutech.foodexpress.customer.BuildConfig.VIETQR_SANDBOX_ENABLED) ||
                             (it == PaymentMethod.MOMO && vn.hutech.foodexpress.customer.BuildConfig.MOMO_SANDBOX_ENABLED)
                         }.forEach { method ->
                             Row(

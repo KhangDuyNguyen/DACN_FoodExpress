@@ -27,6 +27,9 @@ export async function confirmMomoReturn(search: string): Promise<PaymentReturnRe
 
 // ── VietQR: khach chuyen khoan, SePay bao tien vao (docs/vietqr-sepay.md) ──
 
+// UI only. The server must be paired with SePay Test Mode credentials.
+export const vietQrDemo = import.meta.env.VITE_VIETQR_SANDBOX_ENABLED === 'true'
+
 export interface VietQrPayment {
   orderId: number
   orderCode: string

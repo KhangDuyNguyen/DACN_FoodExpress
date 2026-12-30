@@ -4,6 +4,7 @@ package vn.hutech.foodexpress.customer.checkout
 enum class PaymentMethod(val code: String, val label: String, val hint: String) {
     COD("COD", "Tiền mặt khi nhận hàng (COD)", "Trả tiền mặt cho tài xế"),
     VNPAY("VNPAY", "VNPay", "Mở trang thanh toán VNPay sau khi đặt"),
+    VIETQR("VIETQR", "VietQR (thử nghiệm)", "Mở mã QR của đơn thử. Không chuyển tiền thật."),
     MOMO("MOMO", "Ví MoMo", "Mở trang thanh toán MoMo sau khi đặt"),
 }
 

@@ -8,6 +8,7 @@ import { cartQueryKey, fetchCart } from '../../api/cart'
 import { createOrder, optionText, PAYMENT_METHOD_LABEL, previewOrder, type PaymentMethod } from '../../api/orders'
 import { fetchAvailableVouchers, type Voucher } from '../../api/voucher'
 import { previewEtaText } from './orderEta'
+import { vietQrDemo } from '../../api/payments'
 import { orderDestination } from './vietqr'
 
 // Trang so dia chi, luu xong quay lai day
@@ -27,8 +28,8 @@ const PAYMENT_OPTIONS: { value: PaymentMethod; label: string; hint: string }[] =
   },
   {
     value: 'VIETQR',
-    label: '🏦 Chuyển khoản quét mã VietQR',
-    hint: 'Quét mã bằng ứng dụng ngân hàng. Quán nhận đơn sau khi bạn chuyển khoản xong',
+    label: '🏦 VietQR (thử nghiệm)',
+    hint: 'Chỉ mô phỏng giao dịch bằng SePay Test Mode. Không chuyển tiền thật.',
   },
 ]
 
@@ -145,6 +146,7 @@ export default function Checkout() {
     if (redirecting) return `Đang chuyển sang ${PAYMENT_METHOD_LABEL[paymentMethod]}...`
     if (unknownOutcome) return 'Chờ xác minh đơn hàng'
     if (orderMutation.isPending) return 'Đang đặt hàng...'
+    if (paymentMethod === 'VIETQR' && vietQrDemo) return 'Đặt đơn thử và xem mã VietQR'
     return paymentMethod === 'COD' ? 'Đặt hàng' : `Đặt hàng và thanh toán ${PAYMENT_METHOD_LABEL[paymentMethod]}`
   }
 
@@ -219,7 +221,7 @@ export default function Checkout() {
             {PAYMENT_OPTIONS.filter(option => option.value === 'COD' ||
               (option.value === 'VNPAY' && import.meta.env.VITE_VNPAY_SANDBOX_ENABLED === 'true') ||
               (option.value === 'MOMO' && import.meta.env.VITE_MOMO_SANDBOX_ENABLED === 'true') ||
-              (option.value === 'VIETQR' && import.meta.env.VITE_VIETQR_SANDBOX_ENABLED === 'true')).map((option) => (
+              (option.value === 'VIETQR' && vietQrDemo)).map((option) => (
               <label
                 key={option.value}
                 className="flex cursor-pointer items-start gap-2 rounded border p-2 hover:bg-gray-50"

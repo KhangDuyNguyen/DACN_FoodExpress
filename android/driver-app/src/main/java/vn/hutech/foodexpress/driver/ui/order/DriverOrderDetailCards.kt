@@ -56,7 +56,7 @@ internal fun menuIllustrationUrl(
 
 @Composable
 internal fun PaymentDetails(payment: DriverOrderPaymentDto?, showAmount: Boolean = true) {
-    val method = when (payment?.method) { "COD" -> "COD"; "MOMO" -> "MoMo"; "VNPAY" -> "VNPay"; else -> "Chưa xác định" }
+    val method = when (payment?.method) { "COD" -> "COD"; "MOMO" -> "MoMo"; "VNPAY" -> "VNPay"; "VIETQR" -> "VietQR"; else -> "Chưa xác định" }
     val status = when {
         payment?.method == "COD" && payment.status == null -> "Thanh toán khi nhận hàng"
         else -> when (payment?.status) {

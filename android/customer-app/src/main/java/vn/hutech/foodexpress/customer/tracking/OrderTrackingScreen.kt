@@ -38,6 +38,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -125,6 +126,12 @@ internal fun OrderTrackingRoute(
         mapStatus = mapStatus,
         onRetryMap = onRetryMap,
         onRetryOrder = { retry++ },
+        pendingPayment = { code, amount ->
+            val token = currentToken
+            if (!token.isNullOrBlank()) {
+                VietQrCard(orderId, code, amount, token, onRefresh = { retry++ })
+            }
+        },
         mapContent = mapContent,
         eta = eta,
     )
@@ -144,6 +151,7 @@ internal fun OrderTrackingScreen(
     mapContent: (@Composable (TrackingMapLayers) -> Unit)? = null,
     eta: EtaView? = null,
     routeFailed: Boolean = false,
+    pendingPayment: (@Composable (String, BigDecimal) -> Unit)? = null,
 ) {
     Scaffold(
         containerColor = TrackingColors.Background,
@@ -211,6 +219,22 @@ internal fun OrderTrackingScreen(
                     )
                     is OrderTrackingContent.Order -> {
                         OrderHeader(content)
+                        if (content.status == "PENDING_PAYMENT") {
+                            val info = content.details
+                            val total = info?.totalAmount
+                            when {
+                                info?.paymentMethod == null || total == null -> {
+                                    Text("Đang kiểm tra thông tin thanh toán…")
+                                    if (onRetryOrder != null) TextButton(onClick = onRetryOrder) { Text("Tải lại") }
+                                }
+                                info.paymentMethod == "VIETQR" && vn.hutech.foodexpress.customer.BuildConfig.VIETQR_SANDBOX_ENABLED ->
+                                    pendingPayment?.invoke(content.orderCode, total)
+                                info.paymentMethod == "VIETQR" -> Text("Mở đơn trên trang Web Food Express để xem VietQR.")
+                                else -> Text("Đang chờ xác nhận từ cổng thanh toán.")
+                            }
+                            OrderDetailsCard(info)
+                            return@Column
+                        }
                         if (eta != null && content.status != "CANCELLED" &&
                             (content.status == "DELIVERED") == (eta.tone == vn.hutech.foodexpress.customer.orders.eta.EtaTone.Done)
                         ) OrderEtaCard(eta)
@@ -277,6 +301,7 @@ private fun OrderHeader(order: OrderTrackingContent.Order?) {
 @Composable
 private fun OrderStatusPill(status: String) {
     val label = when (status) {
+        "PENDING_PAYMENT" -> "Chờ thanh toán"
         "PLACED" -> "Chờ xác nhận"
         "PREPARING" -> "Đang chuẩn bị"
         "READY_FOR_PICKUP" -> "Chờ lấy món"
