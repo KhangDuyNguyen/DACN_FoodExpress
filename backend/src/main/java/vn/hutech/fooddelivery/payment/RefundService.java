@@ -12,7 +12,8 @@ import java.util.Set;
  *   1. requestRefundIfPaid: don bi huy ma da tra tien -> ghi 1 yeu cau hoan tien PENDING
  *      (trong cung transaction huy don);
  *   2. sendPendingRefunds: tac vu dinh ky (moi phut) gui cac yeu cau PENDING sang dung cong thanh toan
- *      (API refund cua VNPay hoac MoMo) va ghi ket qua.
+ *      (API refund cua VNPay hoac MoMo) va ghi ket qua. Rieng VietQR khong co API nay: yeu cau nam cho den khi
+ *      admin tu chuyen tra roi bam "Da tra lai tien" (VietQrService.markReturned).
  * Tach 2 buoc de huy don khong phai cho goi mang, va loi mang thi phut sau tu gui lai.
  */
 @Service

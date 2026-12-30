@@ -19,6 +19,15 @@ export const ORDER_STATUS_LABEL: Partial<Record<OrderStatus, string>> = {
   CANCELLED: 'Đã hủy',
 }
 
+export type PaymentMethod = 'COD' | 'VNPAY' | 'MOMO' | 'VIETQR'
+
+export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
+  COD: 'COD',
+  VNPAY: 'VNPay',
+  MOMO: 'MoMo',
+  VIETQR: 'VietQR',
+}
+
 export function statusLabel(status: OrderStatus): string {
   return ORDER_STATUS_LABEL[status] ?? status
 }
@@ -45,7 +54,7 @@ export interface OrderSummary {
 export interface MerchantOrderSummary extends OrderSummary {
   receiverPhone: string
   note: string | null
-  paymentMethod: 'COD' | 'VNPAY' | 'MOMO'
+  paymentMethod: PaymentMethod
   items: OrderItem[]
 }
 
@@ -146,7 +155,7 @@ export interface OrderDetail {
   receiverPhone: string
   deliveryAddress: string
   note: string | null
-  paymentMethod: 'COD' | 'VNPAY' | 'MOMO'
+  paymentMethod: PaymentMethod
   paymentStatus: PaymentStatus | null
   items: OrderItem[]
   subtotal: number
@@ -172,10 +181,10 @@ export interface CreateOrderBody {
   deliveryLng: number
   note?: string
   voucherCode?: string // server tu kiem tra lai va tu tinh so tien giam
-  paymentMethod: 'COD' | 'VNPAY' | 'MOMO'
+  paymentMethod: PaymentMethod
 }
 
-// Ket qua dat hang: chi tiet don + link sang trang thanh toan VNPay (COD thi null)
+// Ket qua dat hang: chi tiet don + link sang trang thanh toan VNPay, MoMo (COD, VietQR thi null)
 export interface CreatedOrder extends OrderDetail {
   paymentUrl: string | null
 }

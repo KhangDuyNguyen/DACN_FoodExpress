@@ -32,6 +32,6 @@ export function loginDestination(role: Role, redirect: string | null): string {
   const route = path.split(/[?#]/)[0].replace(/\/$/, '') || '/'
   if (role === 'ADMIN' && /^\/admin(\/(vouchers|merchants-approval|driver-monitoring|drivers-approval|support|users|orders|delivery-fees))?$/.test(route)) return path
   if (role === 'MERCHANT' && /^\/merchant(\/(branch|orders|notifications|menu|settings|vouchers|revenue|top-dishes|support|reviews))?$/.test(route)) return path
-  if (role === 'CUSTOMER' && /^\/(restaurants(\/\d+)?|cart|checkout|orders(\/\d+(\/success)?)?|notifications|payment\/(vnpay|momo)-return|profile(\/addresses)?|support)?$/.test(route)) return path
+  if (role === 'CUSTOMER' && /^\/(restaurants(\/\d+)?|cart|checkout|orders(\/\d+(\/(success|vietqr))?)?|notifications|payment\/(vnpay|momo)-return|profile(\/addresses)?|support)?$/.test(route)) return path
   return fallback
 }

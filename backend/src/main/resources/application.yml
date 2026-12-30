@@ -81,5 +81,16 @@ app:
     cleanup:
       # Moi phut hoi MoMo cac don MoMo qua han thanh toan. Dat false de tat.
       enabled: ${MOMO_CLEANUP_ENABLED:true}
+  vietqr:
+    # Chuyen khoan VietQR, SePay bao tien vao (Khang, tuan 11). Huong dan bat: docs/vietqr-sepay.md.
+    # KHONG commit gia tri that. Chua dien du 4 gia tri thi app van chay, chi rieng dat don VietQR bao loi.
+    bank: ${VIETQR_BANK:}
+    account-number: ${VIETQR_ACCOUNT_NUMBER:}
+    account-name: ${VIETQR_ACCOUNT_NAME:}
+    # Khoa bi mat cua webhook tren SePay, de kiem tra chu ky. Webhook goi vao /api/payments/vietqr/ipn
+    webhook-secret: ${SEPAY_WEBHOOK_SECRET:}
+    cleanup:
+      # Moi phut huy don VietQR qua 16 phut chua co tien. Khong goi ra ngoai. Dat false de tat.
+      enabled: ${VIETQR_CLEANUP_ENABLED:true}
 
 # Demo profile creation requires separate approval; existing profiles remain unchanged.

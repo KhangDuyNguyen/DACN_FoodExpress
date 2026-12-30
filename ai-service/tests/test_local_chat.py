@@ -201,7 +201,10 @@ def test_intents_answered_by_backend_from_database(message, intent):
 
 @pytest.mark.parametrize("message,expected", [
     ("thanh toán bằng cách nào", "VNPay"),
+    ("thanh toán bằng cách nào", "VietQR"),
     ("tôi muốn hủy đơn", "Chờ xác nhận"),
+    # VietQR khong co cong thanh toan nao tu hoan tien, nhan vien phai chuyen tra
+    ("tôi muốn hủy đơn", "VietQR thì nhân viên gọi bạn"),
     ("nhập mã giảm giá ở đâu", "Thanh toán"),
 ])
 def test_fixed_answers(message, expected):

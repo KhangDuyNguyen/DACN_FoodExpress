@@ -17,6 +17,7 @@ import vn.hutech.fooddelivery.order.dto.OrderPreviewRequest;
 import vn.hutech.fooddelivery.order.dto.PriceBreakdown;
 import vn.hutech.fooddelivery.order.event.OrderPlacedEvent;
 import vn.hutech.fooddelivery.payment.MomoService;
+import vn.hutech.fooddelivery.payment.VietQrService;
 import vn.hutech.fooddelivery.payment.VnPayService;
 import vn.hutech.fooddelivery.promotion.VoucherService;
 import vn.hutech.fooddelivery.promotion.dto.VoucherValidateRequest;
@@ -52,6 +53,8 @@ public class OrderService {
     private final VnPayService vnPayService;
     /** Tao giao dich va link thanh toan MoMo (package payment, tuan 7). */
     private final MomoService momoService;
+    /** Tao giao dich chuyen khoan VietQR (package payment, tuan 11). */
+    private final VietQrService vietQrService;
 
     // Chi 1 constructor: Spring tu dung no de tiem phu thuoc.
     // (Co them constructor thu 2 thi Spring khong biet chon cai nao, app bao "No default constructor found".)
@@ -60,13 +63,15 @@ public class OrderService {
                         ApplicationEventPublisher eventPublisher,
                         VoucherService voucherService,
                         VnPayService vnPayService,
-                        MomoService momoService) {
+                        MomoService momoService,
+                        VietQrService vietQrService) {
         this.cartRepository = cartRepository;
         this.orderRepository = orderRepository;
         this.eventPublisher = eventPublisher;
         this.voucherService = voucherService;
         this.vnPayService = vnPayService;
         this.momoService = momoService;
+        this.vietQrService = vietQrService;
     }
 
     /**
@@ -180,10 +185,10 @@ public class OrderService {
         }
 
         // 5. Ghi don, tung mon, lich su trang thai.
-        //    COD: quan xac nhan duoc ngay (PLACED). VNPay, MoMo: cho khach tra tien (PENDING_PAYMENT), quan chua thay don.
-        boolean payByVnPay = "VNPAY".equals(req.paymentMethod());
-        boolean payByMomo = "MOMO".equals(req.paymentMethod());
-        String status = (payByVnPay || payByMomo) ? "PENDING_PAYMENT" : "PLACED";
+        //    COD: quan xac nhan duoc ngay (PLACED). VNPay, MoMo, VietQR: cho khach tra tien (PENDING_PAYMENT),
+        //    quan chua thay don.
+        boolean payOnline = !"COD".equals(req.paymentMethod());
+        String status = payOnline ? "PENDING_PAYMENT" : "PLACED";
         long orderId = insertOrderWithNewCode(userId, restaurant.id(), req, price, status);
         if (checkoutKey != null) {
             orderRepository.recordCheckout(userId, checkoutKey, CodCheckout.requestHash(checkoutKey, req), orderId);
@@ -199,7 +204,7 @@ public class OrderService {
             voucherService.recordVoucherUsage(voucher.voucherId(), userId, orderId);
         }
 
-        // 7. Dat xong thi xoa gio (cart_items tu xoa theo nho ON DELETE CASCADE). Don VNPay, MoMo cung xoa:
+        // 7. Dat xong thi xoa gio (cart_items tu xoa theo nho ON DELETE CASCADE). Don tra truoc cung xoa:
         //    mon da nam trong don; thanh toan that bai thi don bi huy, khach dat lai.
         cartRepository.deleteCart(cart.id());
         OrderDetailResponse order = getDetail(orderId);
@@ -207,10 +212,17 @@ public class OrderService {
         // 8. VNPay, MoMo: ghi giao dich PENDING va lay link thanh toan (cung transaction nay; MoMo tu choi
         //    tao giao dich thi ca don rollback). Khi cong bao da tra tien (IPN hoac hoi lai luc khach quay ve),
         //    PaymentResultService moi chuyen don sang PLACED va bao quan, moi tai xe.
-        if (payByVnPay || payByMomo) {
-            String paymentUrl = payByVnPay
-                    ? vnPayService.createPayment(orderId, order.code(), order.totalAmount(), clientIp)
-                    : momoService.createPayment(orderId, order.code(), order.totalAmount());
+        //    VietQR khong co link: web tu mo trang quet ma cua don, SePay bao tien vao thi don moi duoc xac nhan.
+        if (payOnline) {
+            String paymentUrl = switch (req.paymentMethod()) {
+                case "VNPAY" -> vnPayService.createPayment(orderId, order.code(), order.totalAmount(), clientIp);
+                case "MOMO" -> momoService.createPayment(orderId, order.code(), order.totalAmount());
+                case "VIETQR" -> {
+                    vietQrService.createPayment(orderId, order.code(), order.totalAmount());
+                    yield null;
+                }
+                default -> throw new IllegalStateException("Cach thanh toan la: " + req.paymentMethod());
+            };
             // Doc lai de chi tiet don co trang thai thanh toan (PENDING) vua ghi
             return new CreateOrderResponse(getDetail(orderId), paymentUrl);
         }

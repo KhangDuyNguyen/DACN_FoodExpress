@@ -28,7 +28,7 @@ Bản V1 có 16 migration và 47 bảng trên schema mới, tính cả lịch s�
 | Web | React + TypeScript + Vite, Tailwind CSS, Ant Design, TanStack Query, Axios |
 | App | Kotlin + Jetpack Compose (Android) |
 | AI | Python FastAPI, scikit-learn, pandas, statsmodels, LLM API |
-| Thanh toán, thông báo | VNPay/MoMo sandbox, Firebase Cloud Messaging |
+| Thanh toán, thông báo | VNPay/MoMo sandbox, VietQR qua SePay, Firebase Cloud Messaging |
 
 ## Cấu trúc thư mục
 

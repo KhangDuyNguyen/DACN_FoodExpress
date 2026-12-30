@@ -77,6 +77,11 @@ services:
       MOMO_PARTNER_CODE: ""
       MOMO_ACCESS_KEY: ""
       MOMO_SECRET_KEY: ""
+      # VietQR: de trong la tat. Cach bat: docs/vietqr-sepay.md, muc "Bat tren foodexpress.cloud"
+      VIETQR_BANK: ${VIETQR_BANK:-}
+      VIETQR_ACCOUNT_NUMBER: ${VIETQR_ACCOUNT_NUMBER:-}
+      VIETQR_ACCOUNT_NAME: ${VIETQR_ACCOUNT_NAME:-}
+      SEPAY_WEBHOOK_SECRET: ${SEPAY_WEBHOOK_SECRET:-}
       VIETMAP_SERVICES_KEY: ""
       APP_FCM_PROJECT_ID: ""
       FCM_CREDENTIALS_FILE: ""
@@ -102,6 +107,7 @@ services:
         VITE_VIETMAP_TILEMAP_KEY: ${VITE_VIETMAP_TILEMAP_KEY:-}
         VITE_VNPAY_SANDBOX_ENABLED: ${VITE_VNPAY_SANDBOX_ENABLED:-false}
         VITE_MOMO_SANDBOX_ENABLED: ${VITE_MOMO_SANDBOX_ENABLED:-false}
+        VITE_VIETQR_SANDBOX_ENABLED: ${VITE_VIETQR_SANDBOX_ENABLED:-false}
     restart: unless-stopped
     networks: [app, edge]
     depends_on:

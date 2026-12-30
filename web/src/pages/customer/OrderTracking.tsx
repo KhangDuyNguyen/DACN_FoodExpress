@@ -7,6 +7,7 @@ import { getApiError } from '../../api/apiError'
 import {
   isFinished,
   optionText,
+  PAYMENT_METHOD_LABEL,
   PAYMENT_STATUS_LABEL,
   statusLabel,
   type OrderDetail,
@@ -34,13 +35,11 @@ function vnd(amount: number) {
   return `${amount.toLocaleString('vi-VN')}đ`
 }
 
-const METHOD_LABEL = { COD: 'COD', VNPAY: 'VNPay', MOMO: 'MoMo' }
-
 // Cach thanh toan kem tinh trang tra tien / hoan tien (server tinh paymentStatus, tuan 7)
 function paymentText(order: OrderDetail): string {
   if (order.paymentMethod === 'COD') return 'Thanh toán khi nhận hàng (COD)'
-  if (!order.paymentStatus) return METHOD_LABEL[order.paymentMethod]
-  return `${METHOD_LABEL[order.paymentMethod]} · ${PAYMENT_STATUS_LABEL[order.paymentStatus]}`
+  if (!order.paymentStatus) return PAYMENT_METHOD_LABEL[order.paymentMethod]
+  return `${PAYMENT_METHOD_LABEL[order.paymentMethod]} · ${PAYMENT_STATUS_LABEL[order.paymentStatus]}`
 }
 
 function subscribeToSessionChange(notify: () => void) {
@@ -261,15 +260,27 @@ function OrderTrackingDetails({ orderId, token }: { orderId: number; token: stri
               <div className="mt-2 text-sm text-slate-700">
                 <p>
                   {order.status === 'PENDING_PAYMENT'
-                    ? `Đơn đang chờ thanh toán qua ${METHOD_LABEL[order.paymentMethod]}. Quán chỉ nhận đơn sau khi thanh toán xong; hết hạn thanh toán mà chưa trả thì đơn tự hủy.`
+                    ? `Đơn đang chờ thanh toán qua ${PAYMENT_METHOD_LABEL[order.paymentMethod]}. Quán chỉ nhận đơn sau khi thanh toán xong; hết hạn thanh toán mà chưa trả thì đơn tự hủy.`
                     : order.status === 'CANCELLED' && order.cancelReason ? `Đơn đã hủy · ${order.cancelReason}` : statusLabel(order.status)}
                 </p>
+                {order.status === 'PENDING_PAYMENT' && order.paymentMethod === 'VIETQR' && (
+                  <Link to={`/orders/${order.id}/vietqr`}
+                    className="mt-3 inline-flex min-h-11 items-center rounded-lg bg-green-700 px-4 font-medium text-white hover:bg-green-800">
+                    Mở mã QR để thanh toán
+                  </Link>
+                )}
                 {/* Don da tra tien ma bi huy: bao tinh trang hoan tien (tuan 7) */}
                 {order.status === 'CANCELLED' && (order.paymentStatus === 'REFUNDING' || order.paymentStatus === 'REFUNDED') && (
                   <p className="mt-1 font-medium text-green-800">
-                    Tiền đã thanh toán qua {METHOD_LABEL[order.paymentMethod]}{' '}
-                    {order.paymentStatus === 'REFUNDED' ? 'đã được hoàn lại.' : 'đang được hoàn lại.'}
+                    Tiền đã thanh toán qua {PAYMENT_METHOD_LABEL[order.paymentMethod]}{' '}
+                    {order.paymentStatus === 'REFUNDED' ? 'đã được hoàn lại.'
+                      : order.paymentMethod === 'VIETQR' ? 'sẽ được chuyển trả. Nhân viên sẽ gọi bạn để hỏi số tài khoản nhận tiền.'
+                        : 'đang được hoàn lại.'}
                   </p>
+                )}
+                {/* VietQR: tien co the vao sau khi don da huy vi qua han */}
+                {order.status === 'CANCELLED' && order.paymentMethod === 'VIETQR' && order.paymentStatus === 'FAILED' && (
+                  <p className="mt-1">Nếu bạn đã chuyển khoản cho đơn này, nhân viên sẽ gọi cho bạn để chuyển trả.</p>
                 )}
                 {order.status === 'CANCELLED' && order.paymentStatus === 'REFUND_FAILED' && (
                   <p className="mt-1 font-medium text-red-700">Hoàn tiền chưa thành công, vui lòng liên hệ hỗ trợ.</p>

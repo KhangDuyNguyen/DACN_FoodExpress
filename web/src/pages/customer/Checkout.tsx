@@ -5,14 +5,13 @@ import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { addressesQueryKey, fetchMyAddresses } from '../../api/addresses'
 import { getApiError } from '../../api/apiError'
 import { cartQueryKey, fetchCart } from '../../api/cart'
-import { createOrder, optionText, previewOrder } from '../../api/orders'
+import { createOrder, optionText, PAYMENT_METHOD_LABEL, previewOrder, type PaymentMethod } from '../../api/orders'
 import { fetchAvailableVouchers, type Voucher } from '../../api/voucher'
 import { previewEtaText } from './orderEta'
+import { orderDestination } from './vietqr'
 
 // Trang so dia chi, luu xong quay lai day
 const ADDRESS_BOOK_LINK = '/profile/addresses?redirect=/checkout'
-
-type PaymentMethod = 'COD' | 'VNPAY' | 'MOMO'
 
 const PAYMENT_OPTIONS: { value: PaymentMethod; label: string; hint: string }[] = [
   { value: 'COD', label: '💵 Thanh toán khi nhận hàng (COD)', hint: 'Trả tiền mặt khi nhận món' },
@@ -26,10 +25,12 @@ const PAYMENT_OPTIONS: { value: PaymentMethod; label: string; hint: string }[] =
     label: '📱 Thanh toán qua ví MoMo',
     hint: 'Quét mã QR hoặc mở ứng dụng MoMo. Quán nhận đơn sau khi bạn thanh toán xong',
   },
+  {
+    value: 'VIETQR',
+    label: '🏦 Chuyển khoản quét mã VietQR',
+    hint: 'Quét mã bằng ứng dụng ngân hàng. Quán nhận đơn sau khi bạn chuyển khoản xong',
+  },
 ]
-
-// Ten cong thanh toan online, hien tren nut dat hang
-const GATEWAY_NAME: Record<PaymentMethod, string> = { COD: '', VNPAY: 'VNPay', MOMO: 'MoMo' }
 
 function vnd(amount: number) {
   return `${amount.toLocaleString('vi-VN')}đ`
@@ -117,9 +118,9 @@ export default function Checkout() {
         window.location.assign(order.paymentUrl)
         return
       }
-      // COD: server da xoa gio sau khi dat thanh cong
+      // COD, VietQR: server da xoa gio sau khi dat thanh cong
       queryClient.invalidateQueries({ queryKey: cartQueryKey })
-      navigate(`/orders/${order.id}/success`, { replace: true, state: { order } })
+      navigate(orderDestination(order), { replace: true, state: { order } })
     },
   })
 
@@ -141,15 +142,15 @@ export default function Checkout() {
   }
 
   function buttonText() {
-    if (redirecting) return `Đang chuyển sang ${GATEWAY_NAME[paymentMethod]}...`
+    if (redirecting) return `Đang chuyển sang ${PAYMENT_METHOD_LABEL[paymentMethod]}...`
     if (unknownOutcome) return 'Chờ xác minh đơn hàng'
     if (orderMutation.isPending) return 'Đang đặt hàng...'
-    return paymentMethod === 'COD' ? 'Đặt hàng' : `Đặt hàng và thanh toán ${GATEWAY_NAME[paymentMethod]}`
+    return paymentMethod === 'COD' ? 'Đặt hàng' : `Đặt hàng và thanh toán ${PAYMENT_METHOD_LABEL[paymentMethod]}`
   }
 
   // Preserve the successful destination while the cleared cart refetch completes.
   if (orderMutation.isSuccess && orderMutation.data && !orderMutation.data.paymentUrl) {
-    return <Navigate to={`/orders/${orderMutation.data.id}/success`} replace state={{ order: orderMutation.data }} />
+    return <Navigate to={orderDestination(orderMutation.data)} replace state={{ order: orderMutation.data }} />
   }
 
   if (isLoading || loadingAddresses) return <p className="text-gray-500">Đang tải...</p>
@@ -217,7 +218,8 @@ export default function Checkout() {
           <div className="mt-2 space-y-2">
             {PAYMENT_OPTIONS.filter(option => option.value === 'COD' ||
               (option.value === 'VNPAY' && import.meta.env.VITE_VNPAY_SANDBOX_ENABLED === 'true') ||
-              (option.value === 'MOMO' && import.meta.env.VITE_MOMO_SANDBOX_ENABLED === 'true')).map((option) => (
+              (option.value === 'MOMO' && import.meta.env.VITE_MOMO_SANDBOX_ENABLED === 'true') ||
+              (option.value === 'VIETQR' && import.meta.env.VITE_VIETQR_SANDBOX_ENABLED === 'true')).map((option) => (
               <label
                 key={option.value}
                 className="flex cursor-pointer items-start gap-2 rounded border p-2 hover:bg-gray-50"

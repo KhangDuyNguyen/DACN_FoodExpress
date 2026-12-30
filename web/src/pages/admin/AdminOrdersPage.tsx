@@ -1,14 +1,25 @@
 import { vietnamTime } from '../../utils/vietnamTime.ts'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { Button, Card, DatePicker, Descriptions, Input, Modal, Select, Space, Table, Tag, Typography } from 'antd'
+import { Button, Card, DatePicker, Descriptions, Input, Modal, Select, Space, Table, Tabs, Tag, Typography } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import type { Dayjs } from 'dayjs'
 import { useState } from 'react'
 import { getApiError } from '../../api/apiError'
 import { fetchAdminOrder, fetchAdminOrders, type AdminOrderSummary } from '../../api/adminOrders'
-import { ORDER_STATUS_LABEL, optionText, PAYMENT_STATUS_LABEL, statusLabel, type OrderStatus } from '../../api/orders'
+import {
+  ORDER_STATUS_LABEL,
+  optionText,
+  PAYMENT_METHOD_LABEL,
+  PAYMENT_STATUS_LABEL,
+  statusLabel,
+  type OrderStatus,
+  type PaymentMethod,
+} from '../../api/orders'
+import { fetchVietQrTransfers, vietQrTransfersQueryKey } from '../../api/payments'
+import VietQrTransfers from './VietQrTransfers'
 
 // Trang admin don toan san (Khang, tuan 6): loc, tim, xem chi tiet. Chi xem, khong doi trang thai.
+// Tuan 11 them tab chuyen khoan VietQR can tra lai khach.
 
 const STATUS_COLOR: Partial<Record<OrderStatus, string>> = {
   PENDING_PAYMENT: 'gold',
@@ -20,7 +31,6 @@ const STATUS_COLOR: Partial<Record<OrderStatus, string>> = {
   CANCELLED: 'default',
 }
 
-const PAYMENT_LABEL = { COD: 'COD', VNPAY: 'VNPay', MOMO: 'MoMo' }
 const PAGE_SIZE = 20
 
 function vnd(amount: number) {
@@ -32,8 +42,30 @@ function formatTime(value: string | null) {
 }
 
 export default function AdminOrdersPage() {
+  // Cung khoa voi trang dau cua tab, chi goi 1 lan; o day de hien so khoan dang cho ngay tren ten tab
+  const transfers = useQuery({ queryKey: [...vietQrTransfersQueryKey, 0], queryFn: () => fetchVietQrTransfers(0) })
+  const waiting = transfers.data?.totalItems
+
+  return (
+    <Card>
+      <Typography.Title level={4}>Đơn toàn sàn</Typography.Title>
+      <Tabs
+        items={[
+          { key: 'orders', label: 'Đơn hàng', children: <OrderList /> },
+          {
+            key: 'transfers',
+            label: `Chuyển khoản cần xử lý${waiting === undefined ? '' : ` (${waiting})`}`,
+            children: <VietQrTransfers />,
+          },
+        ]}
+      />
+    </Card>
+  )
+}
+
+function OrderList() {
   const [status, setStatus] = useState<OrderStatus | undefined>()
-  const [paymentMethod, setPaymentMethod] = useState<'COD' | 'VNPAY' | undefined>()
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | undefined>()
   const [keyword, setKeyword] = useState('')
   const [range, setRange] = useState<[Dayjs | null, Dayjs | null] | null>(null)
   const [page, setPage] = useState(0)
@@ -80,7 +112,7 @@ export default function AdminOrdersPage() {
       dataIndex: 'status',
       render: (s: OrderStatus) => <Tag color={STATUS_COLOR[s]}>{statusLabel(s)}</Tag>,
     },
-    { title: 'Thanh toán', dataIndex: 'paymentMethod', render: (p: AdminOrderSummary['paymentMethod']) => PAYMENT_LABEL[p] },
+    { title: 'Thanh toán', dataIndex: 'paymentMethod', render: (p: PaymentMethod) => PAYMENT_METHOD_LABEL[p] },
     { title: 'Tổng tiền', dataIndex: 'totalAmount', align: 'right', render: vnd },
     { title: 'Tài xế', dataIndex: 'driverName', render: (name: string | null) => name ?? '—' },
     { title: 'Đặt lúc', dataIndex: 'createdAt', render: formatTime },
@@ -98,8 +130,7 @@ export default function AdminOrdersPage() {
   const order = detail.data
 
   return (
-    <Card>
-      <Typography.Title level={4}>Đơn toàn sàn</Typography.Title>
+    <>
       <Space wrap style={{ marginBottom: 16 }}>
         <Select
           allowClear
@@ -115,10 +146,7 @@ export default function AdminOrdersPage() {
           style={{ width: 140 }}
           value={paymentMethod}
           onChange={(value) => changeFilter(() => setPaymentMethod(value))}
-          options={[
-            { value: 'COD', label: 'COD' },
-            { value: 'VNPAY', label: 'VNPay' },
-          ]}
+          options={Object.entries(PAYMENT_METHOD_LABEL).map(([value, label]) => ({ value, label }))}
         />
         <Input.Search
           allowClear
@@ -174,7 +202,7 @@ export default function AdminOrdersPage() {
                 {order.driver ? `${order.driver.name} · ${order.driver.phone}` : '—'}
               </Descriptions.Item>
               <Descriptions.Item label="Thanh toán">
-                {PAYMENT_LABEL[order.paymentMethod]}
+                {PAYMENT_METHOD_LABEL[order.paymentMethod]}
                 {order.paymentStatus && ` · ${PAYMENT_STATUS_LABEL[order.paymentStatus]}`}
               </Descriptions.Item>
               <Descriptions.Item label="Đặt lúc">{formatTime(order.createdAt)}</Descriptions.Item>
@@ -224,6 +252,6 @@ export default function AdminOrdersPage() {
           </Space>
         )}
       </Modal>
-    </Card>
+    </>
   )
 }
