@@ -109,5 +109,18 @@ Database (`V20261227_01__thanh_toan_vietqr.sql`): thêm `VIETQR` vào `orders.pa
 | Hiện `not responding` | Backend chưa chạy |
 | Hiện `200` mà đơn vẫn chờ | Sai số tiền hoặc nội dung: xem tab **Chuyển khoản cần xử lý**. Tab đó không có gì thì số tài khoản trong `.env` khác tài khoản thử |
 
-**Nhận tiền thật** cần thêm: tài khoản ngân hàng thật đã nối với SePay, máy chủ có tên miền và HTTPS (webhook điền `https://<tên miền>/api/payments/vietqr/ipn`). Lệnh `sepay webhook listen` chỉ chạy ở chế độ thử. Không dùng VietinBank cá nhân, vì ngân hàng này bắt buộc nội dung có chữ `SEVQR`.
-Bản deploy (`deploy/v2`, `web/Dockerfile`) chưa truyền các biến này nên VietQR đang tắt ở đó. Khi bật thì thêm `https://vietqr.app` vào `img-src` của CSP.
+**Nhận tiền thật** cần thêm: tài khoản ngân hàng thật đã nối với SePay, và webhook gọi thẳng tới máy chủ như mục dưới. Lệnh `sepay webhook listen` chỉ chạy ở chế độ thử. Không dùng VietinBank cá nhân, vì ngân hàng này bắt buộc nội dung có chữ `SEVQR`.
+
+## Bật trên foodexpress.cloud
+
+Mặc định VietQR tắt ở bản deploy. Máy chủ có địa chỉ công khai nên SePay gọi thẳng tới, không cần `sepay webhook listen`. Số bước nhắc tới dưới đây là của mục [Bật VietQR từng bước](#bật-vietqr-từng-bước).
+
+1. **Cập nhật database trước.** Flyway trên máy chủ mặc định tắt, nên phải chạy `V20261227_01__thanh_toan_vietqr.sql` theo cách nhóm vẫn chạy migration. Thiếu bước này thì đặt đơn VietQR và tab **Chuyển khoản cần xử lý** sẽ báo lỗi.
+2. **Sửa webhook trên SePay.** Ở bước 3, cách nhận sự kiện chọn **Gửi tới URL của tôi**, điền `https://foodexpress.cloud/api/payments/vietqr/ipn`. Các mục khác giữ nguyên.
+3. **Điền cấu hình.** Trong file env riêng của máy chủ, thêm bốn dòng `VIETQR_BANK`, `VIETQR_ACCOUNT_NUMBER`, `VIETQR_ACCOUNT_NAME`, `SEPAY_WEBHOOK_SECRET` như bước 4, và `VITE_VIETQR_SANDBOX_ENABLED=true`. File `deploy/v2/compose.base.yml` đọc các dòng này.
+4. **Dựng lại image web.** Lựa chọn VietQR có hiện hay không được quyết định lúc dựng, không phải lúc chạy. Dựng bằng `web/Dockerfile` thì bước 3 là đủ. Dựng bằng `images/web/Dockerfile` (chép sẵn thư mục `dist`) thì phải đặt `VITE_VIETQR_SANDBOX_ENABLED=true` trước khi chạy `npm run build`.
+5. Chạy lại backend và web, rồi thử một đơn như bước 6.
+
+Muốn tắt thì đổi `VITE_VIETQR_SANDBOX_ENABLED` về `false` và dựng lại web. Giữ bốn dòng còn lại tới khi không còn đơn VietQR nào chờ tiền, vì thiếu khóa thì máy chủ từ chối mọi webhook.
+
+Không tách phần này ra một file compose mới: `tools/renewal/v2_guard.py` chỉ nhận đúng danh sách file compose đã duyệt, thêm file thì việc gia hạn chứng chỉ HTTPS sẽ lỗi.
