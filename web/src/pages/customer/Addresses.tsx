@@ -18,6 +18,8 @@ import {
   type Address,
   type AddressBody,
 } from '../../api/addresses'
+import { tabSession } from '../../api/client'
+import { currentPositionCallbacks } from './currentPositionCallbacks'
 import { getApiError } from '../../api/apiError'
 import { safeRedirect } from '../../auth/homePath'
 import { useAuth } from '../../auth/useAuth'
@@ -86,7 +88,7 @@ export default function Addresses() {
   const [revision, setRevision] = useState(0)
   const [hint, setHint] = useState('')
   const lookup = useRef<AbortController | null>(null)
-  useEffect(() => () => lookup.current?.abort(), [])
+  useEffect(() => () => lookup.current?.abort(), [editing, token])
 
   // A short-lived, same-tab draft survives reload. Never persist search responses.
   useEffect(() => {
@@ -127,6 +129,12 @@ export default function Addresses() {
   }
 
   function search(value: string) {
+    // If no address entered, auto-locate instead
+    if (!value || value.trim().length === 0) {
+      autoLocateCurrentPosition()
+      return
+    }
+    
     cancelLookup()
     if (value.trim().length < 3 || value.trim().length > 160) {
       setHint('Nhập từ 3 đến 160 ký tự để tìm trên bản đồ.')
@@ -203,6 +211,46 @@ export default function Addresses() {
       if (!controller.signal.aborted) setHint('Đã chọn vị trí. Hãy nhập địa chỉ thủ công.')
     }, 600)
     controller.signal.addEventListener('abort', () => clearTimeout(timer), { once: true })
+  }
+
+
+  // Auto-locate and reverse geocode for current location
+  function autoLocateCurrentPosition() {
+    if (!window.isSecureContext) {
+      setHint('Cần HTTPS hoặc localhost để lấy vị trí.')
+      return
+    }
+    if (!navigator.geolocation) {
+      setHint('Trình duyệt không hỗ trợ vị trí.')
+      return
+    }
+    
+    cancelLookup()
+    setLocating(true)
+    setHint('Đang lấy vị trí hiện tại…')
+    
+    const controller = new AbortController()
+    lookup.current = controller
+    const callbacks = currentPositionCallbacks(
+      controller.signal,
+      () => !!token && tabSession.owns('Bearer ' + token),
+      (position) => {
+        const { latitude: lat, longitude: lng } = position.coords
+        setLocating(false)
+        pickPoint({ lat, lng })
+      },
+      (error) => {
+        setLocating(false)
+        setHint(
+          error.code === 1 ? 'Bạn chưa cấp quyền vị trí.' :
+          error.code === 2 ? 'Thiết bị chưa xác định được vị trí.' : 
+          'Lấy vị trí quá thời gian.'
+        )
+      },
+    )
+    navigator.geolocation.getCurrentPosition(callbacks.success, callbacks.failure, {
+      enableHighAccuracy: true, timeout: 10000, maximumAge: 0,
+    })
   }
 
   function openNew() {
@@ -359,10 +407,18 @@ export default function Addresses() {
                     if (!locating && !resolving) search(getValues('addressLine'))
                   }
                 }} className={fieldClass} autoComplete="street-address" placeholder="Số nhà, đường, phường" />
-              <button type="button" disabled={locating || resolving} onClick={() => search(getValues('addressLine'))}
-                className="mt-2 rounded-lg border border-green-500 px-3 py-2 text-sm font-medium text-green-700 disabled:opacity-50">Tìm trên bản đồ</button>
+              <div className="mt-2 flex gap-2">
+                <button type="button" disabled={locating || resolving} onClick={() => search(getValues('addressLine'))}
+                  className="rounded-lg border border-green-500 px-3 py-2 text-sm font-medium text-green-700 disabled:opacity-50">
+                  Tìm trên bản đồ
+                </button>
+                <button type="button" disabled={locating || resolving} onClick={autoLocateCurrentPosition}
+                  className="rounded-lg border border-green-500 px-3 py-2 text-sm font-medium text-green-700 disabled:opacity-50">
+                  📍 Vị trí của tôi
+                </button>
+              </div>
               <p id="address-lookup-hint" role="status" className="mt-2 text-sm text-gray-600">
-                {hint || 'Nhập địa chỉ rồi bấm Tìm trên bản đồ, hoặc chọn vị trí bên dưới.'}
+                {hint || 'Nhập địa chỉ và bấm Tìm, hoặc dùng Vị trí của tôi để lấy vị trí hiện tại.'}
               </p>
               {hits.length > 0 && <ul className="divide-y rounded-lg border">
                 {hits.map(hit => <li key={hit.refId}><button type="button" onClick={() => void selectPlace(hit)}

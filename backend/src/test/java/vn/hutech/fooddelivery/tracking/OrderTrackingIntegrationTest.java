@@ -36,6 +36,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Transactional
 class OrderTrackingIntegrationTest {
     private static final String URL = "/api/orders/{id}/tracking";
+    private static final String BANNER = "/api/customer/active-delivery-order";
     private static final long OWNER = 610001;
     private static final long OTHER_CUSTOMER = 610002;
     private static final long DRIVER_USER = 610003;
@@ -217,6 +218,45 @@ class OrderTrackingIntegrationTest {
         tracking(ORDER, DRIVER_USER, "DRIVER").andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.pickupPoint").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$.deliveryPoint").doesNotHaveJsonPath());
+    }
+
+    @Test
+    void activeDeliveryIsCustomerOnlyAndNeverReturnsAnotherOwnersOrder() throws Exception {
+        mockMvc.perform(get(BANNER)).andExpect(status().isUnauthorized());
+        mockMvc.perform(get(BANNER).header("Authorization", "Bearer " + jwt.generateToken(DRIVER_USER, "DRIVER")))
+                .andExpect(status().isForbidden());
+
+        String owner = "Bearer " + jwt.generateToken(OWNER, "CUSTOMER");
+        mockMvc.perform(get(BANNER).header("Authorization", owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.orderId").value(ORDER))
+                .andExpect(jsonPath("$.driver.name").value("Tracking Test"))
+                .andExpect(jsonPath("$.driver.phone").value("0900" + DRIVER_USER))
+                .andExpect(jsonPath("$.eta").value(nullValue()));
+        jdbc.update("UPDATE orders SET status = 'DELIVERED' WHERE id = :id", Map.of("id", ORDER));
+        mockMvc.perform(get(BANNER).header("Authorization", owner)).andExpect(status().isNotFound());
+        mockMvc.perform(get(BANNER).header("Authorization", "Bearer " + jwt.generateToken(OTHER_CUSTOMER, "CUSTOMER")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.orderId").value(OTHER_ORDER));
+    }
+
+    @Test
+    void activeDeliveryRoundsRemainingTimeUpAndKeepsOverdueEtaAtZero() throws Exception {
+        String owner = "Bearer " + jwt.generateToken(OWNER, "CUSTOMER");
+        jdbc.update("UPDATE orders SET distance_km = 3.26 WHERE id = :id", Map.of("id", ORDER));
+        jdbc.update("""
+                INSERT INTO delivery_time_predictions (order_id, predicted_minutes, created_at)
+                VALUES (:id, 12, NOW() - INTERVAL 150 SECOND)
+                """, Map.of("id", ORDER));
+        mockMvc.perform(get(BANNER).header("Authorization", owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.eta.minutes").value(10))
+                .andExpect(jsonPath("$.eta.distanceKm").value(3.3));
+        jdbc.update("UPDATE delivery_time_predictions SET created_at = NOW() - INTERVAL 15 MINUTE WHERE order_id = :id",
+                Map.of("id", ORDER));
+        mockMvc.perform(get(BANNER).header("Authorization", owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.eta.minutes").value(0));
     }
 
     private ResultActions tracking(long orderId, long userId, String role) throws Exception {
