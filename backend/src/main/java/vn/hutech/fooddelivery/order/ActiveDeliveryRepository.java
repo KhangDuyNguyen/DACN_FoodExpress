@@ -32,15 +32,16 @@ public class ActiveDeliveryRepository {
                     o.distance_km,
                     r.name as restaurant_name,
                     d.id as driver_id,
-                    d.full_name as driver_name,
-                    d.phone as driver_phone,
+                    du.full_name as driver_name,
+                    du.phone as driver_phone,
                     d.vehicle_type,
                     d.license_plate,
-                    p.predicted_minutes,
-                    p.remaining_minutes
+                    TIMESTAMPDIFF(SECOND, NOW(), DATE_ADD(p.created_at, INTERVAL p.predicted_minutes MINUTE))
+                        AS remaining_seconds
                 FROM orders o
                 JOIN restaurants r ON o.restaurant_id = r.id
                 LEFT JOIN drivers d ON o.driver_id = d.id
+                LEFT JOIN users du ON du.id = d.user_id
                 LEFT JOIN delivery_time_predictions p ON o.id = p.order_id
                 WHERE o.customer_id = :customerId 
                   AND o.status = 'DELIVERING'
@@ -67,8 +68,9 @@ public class ActiveDeliveryRepository {
 
             // ETA info (null if not available)
             ActiveDeliveryResponse.EtaInfo eta = null;
-            Integer remainingMinutes = rs.getObject("remaining_minutes", Integer.class);
-            if (remainingMinutes != null && remainingMinutes > 0) {
+            Long remainingSeconds = rs.getObject("remaining_seconds", Long.class);
+            if (remainingSeconds != null) {
+                int remainingMinutes = (int) Math.max(0, Math.ceilDiv(remainingSeconds, 60));
                 double distanceKm = rs.getDouble("distance_km");
                 eta = new ActiveDeliveryResponse.EtaInfo(
                         remainingMinutes,

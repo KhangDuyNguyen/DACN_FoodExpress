@@ -77,6 +77,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/driver/**").hasRole("DRIVER")
                         // "/**" khop ca "/api/cart" lan "/api/cart/items/5"
                         .requestMatchers("/api/cart/**", "/api/orders/**").hasRole("CUSTOMER")
+                        .requestMatchers(HttpMethod.GET, "/api/customer/active-delivery-order").hasRole("CUSTOMER")
                         .anyRequest().authenticated())
                 .addFilterBefore(new JwtAuthFilter(jwtService, userRepository),
                         UsernamePasswordAuthenticationFilter.class);

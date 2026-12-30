@@ -18,6 +18,8 @@ import {
   type Address,
   type AddressBody,
 } from '../../api/addresses'
+import { tabSession } from '../../api/client'
+import { currentPositionCallbacks } from './currentPositionCallbacks'
 import { getApiError } from '../../api/apiError'
 import { safeRedirect } from '../../auth/homePath'
 import { useAuth } from '../../auth/useAuth'
@@ -86,7 +88,7 @@ export default function Addresses() {
   const [revision, setRevision] = useState(0)
   const [hint, setHint] = useState('')
   const lookup = useRef<AbortController | null>(null)
-  useEffect(() => () => lookup.current?.abort(), [])
+  useEffect(() => () => lookup.current?.abort(), [editing, token])
 
   // A short-lived, same-tab draft survives reload. Never persist search responses.
   useEffect(() => {
@@ -227,7 +229,11 @@ export default function Addresses() {
     setLocating(true)
     setHint('Đang lấy vị trí hiện tại…')
     
-    navigator.geolocation.getCurrentPosition(
+    const controller = new AbortController()
+    lookup.current = controller
+    const callbacks = currentPositionCallbacks(
+      controller.signal,
+      () => !!token && tabSession.owns('Bearer ' + token),
       (position) => {
         const { latitude: lat, longitude: lng } = position.coords
         setLocating(false)
@@ -241,8 +247,10 @@ export default function Addresses() {
           'Lấy vị trí quá thời gian.'
         )
       },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
     )
+    navigator.geolocation.getCurrentPosition(callbacks.success, callbacks.failure, {
+      enableHighAccuracy: true, timeout: 10000, maximumAge: 0,
+    })
   }
 
   function openNew() {
